@@ -2,9 +2,9 @@
 
 **Public beta – please test it and tell me what you find.**
 
-[![The HF-9000PH panel – click to watch the 50-second video](screenshot.jpg)](HF9000PH_promo.mp4)
+[![The HF-9000PH panel – click to watch the 50-second video](screenshot.jpg)](https://sparks72.github.io/HF-9000PH/video.html)
 
-### ▶ [Open the HF-9000PH](https://sparks72.github.io/HF-9000PH/)  ·  🎬 [Watch the 50-second video](HF9000PH_promo.mp4)
+### ▶ [Open the HF-9000PH](https://sparks72.github.io/HF-9000PH/)  ·  🎬 [Watch the 50-second video](https://sparks72.github.io/HF-9000PH/video.html)
 
 The HF-9000PH turns your PC screen into the front panel of a full-size HF transceiver
 and really controls your radio over its USB (CAT) connection: frequency, mode, band,
