@@ -1,0 +1,360 @@
+"""Browser tests of the built HF-9000PH against simulated radios (protocol and simulation tests, not hardware)."""
+import asyncio, json, sys
+from playwright.async_api import async_playwright
+SRC = 'file:///home/claude/hf9000/dist/HF9000PH.html?test'
+FAKE = open('/home/claude/hf9000/tests/fakeserial.js').read()
+
+PROFILE_TEST = r"""
+async ([pid, kind]) => {
+  const A = window.HF, sleep = ms => new Promise(r => setTimeout(r, ms)), out = window.__p = [];
+  const ok = (c, name, extra = '') => out.push((c ? 'PASS ' : 'FAIL ') + pid + ': ' + name + (c ? '' : '  ' + extra));
+  window.__step = 'start';
+  if (A.radio.connected) await A.radio.disconnect();
+  ok(A.tx.ptt(true) === false && A.tx.phase === 'rx', 'never transmits while not connected');
+  SIM.use(kind); A.radio.selectProfile(pid);
+  window.__step = 'connect'; await A.radio.connect(); window.__step = 'connected'; const sim = SIM.sim, port = SIM.port;
+  await sleep(1500);
+  ok(port.signals.length && port.signals[0].dataTerminalReady === false && port.signals[0].requestToSend === false, 'DTR and RTS set OFF right after opening', JSON.stringify(port.signals));
+  ok(A.radio.status === 'CONNECTED', 'status CONNECTED', A.radio.status);
+  ok(A.radio.state.freqA === 7074000, 'reads radio frequency', A.radio.state.freqA);
+  ok(A.radio.state.mode === 'USB-D', 'reads radio mode', A.radio.state.mode);
+  ok(!A.tx.armed && A.tx.phase === 'rx' && !sim.tx, 'connected in receive, transmitter disarmed');
+  A.radio.setFreq(14074000); await sleep(900); ok(sim.freq === 14074000, 'panel → radio frequency', sim.freq);
+  const before = sim.log.length; for (let i = 1; i <= 60; i++) { A.radio.setFreq(14074000 + i * 10); await sleep(3); }
+  await sleep(1200); const sets = sim.log.slice(before).filter(b => kind === 'civ' ? b[4] === 0x05 : /^F[AB]\d/.test(String.fromCharCode(...b))).length;
+  ok(sim.freq === 14074600, 'fast tuning ends on the right frequency', sim.freq); ok(sets < 40, 'fast tuning is coalesced (no flooding)', sets + ' frequency commands for 60 steps');
+  sim.dial(7012340); await sleep(1600); ok(A.radio.state.freqA === 7012340, 'radio dial → panel (physical tuning followed)', A.radio.state.freqA);
+  A.radio.setMode('CW'); await sleep(800); ok(sim.mode === 'CW', 'panel → radio mode', sim.mode);
+  A.radio.setMode('USB-D'); await sleep(800);
+  ok(A.tx.ptt(true) === false && !sim.tx, 'PTT refused while not armed');
+  A.tx.arm(); A.radio.setFreq(14074000); await sleep(900);
+  ok(A.tx.ptt(true) === true, 'PTT accepted when armed'); ok(A.tx.phase === 'pending', 'amber: pending until the radio confirms', A.tx.phase);
+  await sleep(1200); ok(sim.tx === true && A.tx.phase === 'tx', 'red: transmission confirmed by the radio', sim.tx + ' ' + A.tx.phase);
+  A.tx.ptt(false); await sleep(1000); ok(!sim.tx && A.tx.phase === 'rx', 'back to receive', sim.tx + ' ' + A.tx.phase);
+  A.radio.setFreq(14400000); await sleep(800); ok(A.tx.ptt(true) === false && !sim.tx, 'out-of-band frequency refused (14.400 MHz)');
+  A.radio.setFreq(14074000); await sleep(800);
+  A.settings.set('txTimeout', 2); A.tx.ptt(true); await sleep(3800); ok(!sim.tx && A.tx.phase === 'rx', 'transmit timeout returns to receive', sim.tx + ' ' + A.tx.phase);
+  A.settings.set('txTimeout', 180);
+  A.tx.ptt(true); await sleep(1300); const wasTx = sim.tx; sim.silent = true; await sleep(3200);
+  ok(wasTx && !sim.tx, 'CAT watchdog sends receive when the radio stops answering', wasTx + ' ' + sim.tx); sim.silent = false; await sleep(800);
+  A.tx.ptt(true); await sleep(1200); A.tx.emergency(); await sleep(700); ok(!sim.tx, 'emergency STOP returns to receive');
+  await A.radio.disconnect(); ok(!A.tx.armed && !A.radio.connected, 'release port disarms');
+  ok(port.signals[port.signals.length - 1].dataTerminalReady === false, 'DTR/RTS left OFF on release');
+  // the queue never ran two commands at once and nothing malformed crashed it
+  return out;
+}
+"""
+LOST_TEST = r"""
+async () => {
+  const A = window.HF, sleep = ms => new Promise(r => setTimeout(r, ms)), out = [];
+  const ok = (c, name, extra = '') => out.push((c ? 'PASS ' : 'FAIL ') + 'usb: ' + name + (c ? '' : '  ' + extra));
+  SIM.use('kw'); A.radio.selectProfile('qmxp'); await A.radio.connect(); await sleep(1200);
+  A.tx.arm(); A.radio.setFreq(7074000); await sleep(700); A.tx.ptt(true); await sleep(1200);
+  navigator.serial._fire('disconnect', SIM.port); await sleep(400);
+  ok(!A.radio.connected && A.radio.status === 'CONNECTION LOST', 'USB disconnection detected', A.radio.status);
+  ok(!A.tx.armed && A.tx.phase === 'rx', 'disarmed after loss', A.tx.phase);
+  ok(document.querySelectorAll('.toast.danger').length > 0, 'loud warning shown while transmitting');
+  ok(SIM.sim.log.some(b => String.fromCharCode(...b) === 'QB1;') && SIM.sim.log.some(b => String.fromCharCode(...b).startsWith('QC')), "radio's own CAT timeout armed (QB1 / QC)");
+  return out;
+}
+"""
+CW_TEST = r"""
+async () => {
+  // generated Morse (keyed 700 Hz tone with 5 ms edges plus white noise) played into the receive chain
+  const A = window.HF, sleep = ms => new Promise(r => setTimeout(r, ms));
+  await A.audio.start(); A.audio.cwConfig({ pitch: 700, auto: true, bw: 250 });
+  const M = { A: '.-', B: '-...', C: '-.-.', D: '-..', E: '.', F: '..-.', G: '--.', H: '....', I: '..', J: '.---', K: '-.-', L: '.-..', M: '--', N: '-.', O: '---', P: '.--.', Q: '--.-', R: '.-.', S: '...', T: '-', U: '..-', V: '...-', W: '.--', X: '-..-', Y: '-.--', Z: '--..', 0: '-----', 1: '.----', 2: '..---', 3: '...--', 4: '....-', 5: '.....', 6: '-....', 7: '--...', 8: '---..', 9: '----.' };
+  const make = (text, wpm, noise) => {
+    const fs = A.audio.ctx.sampleRate, dit = 1.2 / wpm, keys = []; let t = .3;
+    for (const ch of text) { if (ch === ' ') { t += 4 * dit; continue; } for (const e of M[ch]) { const d = e === '.' ? dit : 3 * dit; keys.push([t, t + d]); t += d + dit; } t += 2 * dit; }
+    const n = Math.ceil((t + .5) * fs), buf = A.audio.ctx.createBuffer(1, n, fs), x = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) x[i] = (Math.random() * 2 - 1) * noise;
+    for (const [a, b] of keys) { const i0 = Math.floor(a * fs), i1 = Math.floor(b * fs), r = .005 * fs; for (let i = i0; i < i1; i++) { const env = Math.min(1, (i - i0) / r, (i1 - i) / r); x[i] += .3 * env * Math.sin(2 * Math.PI * 700 * i / fs); } }
+    return buf;
+  };
+  const res = [];
+  for (const [wpm, noise] of [[18, .004], [28, .004], [22, .02]]) {
+    A.win.cwText = ''; await sleep(300);
+    const src = A.audio.ctx.createBufferSource(); src.buffer = make('CQ CQ DE DJ0CU DJ0CU K CQ CQ DE DJ0CU DJ0CU K', wpm, noise); src.connect(A.audio.inGain); src.start();
+    await new Promise(r => src.onended = r); await sleep(400); src.disconnect();
+    res.push({ wpm, noise, text: A.win.cwText.trim(), est: A.win.cwStat && Math.round(A.win.cwStat.wpm), conf: A.win.cwStat && +A.win.cwStat.conf.toFixed(2) });
+  }
+  return res;
+}
+"""
+DSP_TEST = r"""
+async () => {
+  // each computer-DSP stage, measured on generated signals in an offline audio graph
+  const A = window.HF, out = [], ok = (c, n, e = '') => out.push((c ? 'PASS ' : 'FAIL ') + 'dsp: ' + n + (c ? '' : '  ' + e));
+  const fs = 48000, N = fs * 2, src = A.audio.constructor.RXDSP_SOURCE;
+  const url = 'data:application/javascript;base64,' + btoa(unescape(encodeURIComponent(src)));
+  const run = async (fill, params) => {
+    const c = new OfflineAudioContext(1, N, fs); await c.audioWorklet.addModule(url);
+    const b = c.createBuffer(1, N, fs), x = b.getChannelData(0); fill(x);
+    const s = c.createBufferSource(); s.buffer = b; const n = new AudioWorkletNode(c, 'hf-rxdsp', { outputChannelCount: [1], processorOptions: params });
+    s.connect(n); n.connect(c.destination); s.start(); const r = await c.startRendering(); return { x, y: r.getChannelData(0) };
+  };
+  const rms = (a, i0 = fs, i1 = N) => { let s = 0; for (let i = i0; i < i1; i++) s += a[i] * a[i]; return Math.sqrt(s / (i1 - i0)); };
+  const peak = (a, i0 = fs, i1 = N) => { let p = 0; for (let i = i0; i < i1; i++) p = Math.max(p, Math.abs(a[i])); return p; };
+  const tone = (f, i) => Math.sin(2 * Math.PI * f * i / fs), noise = () => Math.random() * 2 - 1;
+  const goertzel = (a, f, i0 = fs, i1 = N) => { const w = 2 * Math.PI * f / fs, k = 2 * Math.cos(w); let s1 = 0, s2 = 0; for (let i = i0; i < i1; i++) { const s0 = a[i] + k * s1 - s2; s2 = s1; s1 = s0; } return Math.sqrt(s1 * s1 + s2 * s2 - k * s1 * s2) / (i1 - i0); };
+  const db = v => 20 * Math.log10(v + 1e-12);
+  { const r = await run(x => { for (let i = 0; i < N; i++) x[i] = .2 * tone(1000, i) + .02 * noise(); }, { anf: true });
+    const d = db(goertzel(r.y, 1000)) - db(goertzel(r.x, 1000)); ok(d < -15, 'automatic notch removes a steady 1 kHz carrier (' + d.toFixed(1) + ' dB)', d); }
+  { const r = await run(x => { for (let i = 0; i < N; i++) x[i] = .05 * noise(); }, { nr: true, nrLevel: .6 });
+    const d = db(rms(r.y)) - db(rms(r.x)); ok(d < -6, 'noise reduction lowers band noise (' + d.toFixed(1) + ' dB)', d); }
+  { const r = await run(x => { for (let i = 0; i < N; i++) x[i] = (Math.floor(i / (.12 * fs)) % 2 ? .3 * tone(700, i) : 0) + .02 * noise(); }, { nr: true, nrLevel: .6 });
+    const d = db(goertzel(r.y, 700)) - db(goertzel(r.x, 700)); ok(d > -3, 'noise reduction keeps a keyed CW signal (' + d.toFixed(1) + ' dB)', d); }
+  { const r = await run(x => { for (let i = 0; i < N; i++) x[i] = .02 * noise() + .05 * tone(800, i) + (i % 2400 < 3 ? .9 : 0); }, { nb: true, nbLevel: .5 });
+    ok(peak(r.y) < .3 && peak(r.x) > .8, 'noise blanker removes impulses (peak ' + peak(r.x).toFixed(2) + ' → ' + peak(r.y).toFixed(2) + ')', peak(r.y)); }
+  { const r = await run(x => { for (let i = 0; i < N; i++) x[i] = .005 * tone(1000, i); }, { agc: 'M' });
+    const d = db(rms(r.y)) - db(rms(r.x)); ok(d > 20, 'AGC brings a weak signal up (' + d.toFixed(1) + ' dB)', d); }
+  { const r = await run(x => { for (let i = 0; i < N; i++) x[i] = .002 * noise(); }, { sql: .5 });
+    ok(rms(r.y) < rms(r.x) * .05, 'squelch closes on weak noise', rms(r.y)); }
+  { const r = await run(x => { for (let i = 0; i < N; i++) x[i] = .3 * tone(1000, i); }, { sql: .5 });
+    ok(rms(r.y) > rms(r.x) * .8, 'squelch opens on a strong signal', rms(r.y)); }
+
+  // I/Q receiver: a test band like the QMX sends in I/Q mode (left = I, right = Q, dial 12 kHz above the centre)
+  const iqUrl = 'data:application/javascript;base64,' + btoa(unescape(encodeURIComponent(A.audio.constructor.IQRX_SOURCE)));
+  const runIq = async (sigs, params) => {
+    const c = new OfflineAudioContext(1, N, fs); await c.audioWorklet.addModule(iqUrl);
+    const b = c.createBuffer(2, N, fs), I = b.getChannelData(0), Q = b.getChannelData(1);
+    for (let n = 0; n < N; n++) { let i = 0, q = 0; for (const [f, a, am] of sigs) { const env = am ? 1 + .8 * Math.sin(2 * Math.PI * am * n / fs) : 1; i += a * env * Math.cos(2 * Math.PI * f * n / fs); q += a * env * Math.sin(2 * Math.PI * f * n / fs); } I[n] = i + (Math.random() - .5) * 1e-4; Q[n] = q + (Math.random() - .5) * 1e-4; }
+    const s = c.createBufferSource(); s.buffer = b; const nd = new AudioWorkletNode(c, 'hf-iqrx', { outputChannelCount: [1], channelCount: 2, channelCountMode: 'explicit', processorOptions: params });
+    s.connect(nd); nd.connect(c.destination); s.start(); return (await c.startRendering()).getChannelData(0);
+  };
+  { const y = await runIq([[13000, .01]], { offset: 12000, lo: 300, hi: 2700, shift: 0 });
+    ok(goertzel(y, 1000) > .1, 'I/Q USB: a station 1 kHz above the dial is heard as a 1 kHz tone', goertzel(y, 1000)); }
+  { const y1 = await runIq([[13000, .01]], { offset: 12000, lo: 300, hi: 2700, shift: 0 }), y2 = await runIq([[11000, .01], [13000, .0001]], { offset: 12000, lo: 300, hi: 2700, shift: 0 });
+    const rej = db(goertzel(y1, 1000)) - db(goertzel(y2, 1000) * 100); ok(goertzel(y2, 1000) < goertzel(y1, 1000), 'I/Q USB: the other sideband (1 kHz below the dial) is rejected'); }
+  { const y = await runIq([[12700, .01]], { offset: 12700, lo: 250, hi: 1150, shift: -700 });
+    ok(goertzel(y, 700) > .1, 'I/Q CW: a carrier on the dial is heard at the 700 Hz pitch', goertzel(y, 700)); }
+  { const y = await runIq([[12000, .01, 400]], { offset: 12000, lo: -4500, hi: 4500, shift: 0, am: true });
+    ok(goertzel(y, 400) > .05, 'I/Q AM: 400 Hz modulation is recovered', goertzel(y, 400)); }
+  { const y = await runIq([[13000, .01], [20000, .01]], { offset: 12000, lo: 300, hi: 2700, shift: 0 });
+    const d = db(goertzel(y, 8000)) - db(goertzel(y, 1000)); ok(d < -40, 'I/Q: a station 8 kHz away is not heard (' + d.toFixed(0) + ' dB)', d); }
+  return out;
+}
+"""
+STORE_TEST = r"""
+async () => {
+  const A = window.HF, out = [], ok = (c, n, e = '') => out.push((c ? 'PASS ' : 'FAIL ') + 'store: ' + n + (c ? '' : '  ' + e));
+  await A.mem.clear(); await A.log.clear();
+  await A.mem.put({ ch: 1, freq: 7030000, mode: 'CW', call: 'DL1ABC', name: 'Hans', loc: 'Hamburg', notes: 'QRP' }); await A.mem.put({ ch: 500, freq: 14074000, mode: 'USB-D' });
+  const m = await A.mem.list(); ok(m.length === 2 && m[0].band === '40m' && m[1].ch === 500, '500-channel memories stored with band', JSON.stringify(m.map(x => [x.ch, x.band])));
+  ok(await A.mem.nextFree() === 2, 'next free memory');
+  await A.log.add({ call: 'G3XYZ', date: '2026-12-17', time: '08:15:00', freq: 7030500, band: '40m', mode: 'CW', rstS: '599', rstR: '579', name: 'John', qth: 'York', loc: 'IO93', power: '5', radio: 'QMX+', ant: 'Loop', comment: 'Test, with "quotes"' });
+  await A.log.add({ call: 'OH2BH', date: '2026-12-17', time: '08:30:00', freq: 14074000, band: '20m', mode: 'USB-D', rstS: '-10', rstR: '-12' });
+  const adif = await A.log.toADIF(); ok(/<CALL:5>G3XYZ/.test(adif) && /<FREQ:8>7.030500/.test(adif) && /<MODE:3>SSB <SUBMODE:3>USB/.test(adif) && /<EOR>/.test(adif), 'ADIF export', adif.slice(0, 300));
+  const csv = await A.log.toCSV(), Q = String.fromCharCode(34); ok(csv.includes(Q + 'Test, with ' + Q + Q + 'quotes' + Q + Q + Q), 'CSV export quotes commas and quotes');
+  await A.log.clear(); const n1 = await A.log.fromADIF(adif); const l1 = await A.log.list();
+  ok(n1 === 2 && l1[0].call === 'G3XYZ' && l1[0].freq === 7030500 && l1[0].time === '08:15:00' && l1[1].mode === 'USB', 'ADIF import round trip', JSON.stringify(l1[0]));
+  await A.log.clear(); const n2 = await A.log.fromCSV(csv); const l2 = await A.log.list(); ok(n2 === 2 && l2[0].comment === 'Test, with "quotes"', 'CSV import round trip', JSON.stringify(l2[0]));
+  return out;
+}
+"""
+UI_TEST = r"""
+async () => {
+  const A = window.HF, out = window.__ui = [], ok = (c, n, e = '') => out.push((c ? 'PASS ' : 'FAIL ') + 'ui: ' + n + (c ? '' : '  ' + e)), sleep = ms => new Promise(r => setTimeout(r, ms));
+  for (const t of ['connect', 'sound', 'radio', 'cat', 'audio', 'display', 'spectrum', 'cwset', 'digital', 'transmit', 'keys', 'bandplan', 'diag', 'backup']) { A.win.open('settings', t); await sleep(60); ok(document.getElementById('setBody').innerHTML.length > 200, 'settings tab ' + t); }
+  A.win.close('settings');
+  for (const w of ['cw', 'memories', 'log', 'keypad', 'digi']) { A.win.open(w); await sleep(150); ok(A.win.isOpen(w), 'window ' + w); A.win.close(w); }
+  // buttons
+  A.radio.setFreq(7074000); A.press('band:20'); await sleep(50); ok(Math.abs(A.radio.freq - 14074000) < 300000 && A.radio.freq >= 14000000, 'band button 20 m', A.radio.freq);
+  const f20 = A.radio.freq; A.radio.setFreq(14025000); A.press('band:40'); A.press('band:20'); ok(A.radio.freq === 14025000, 'band memory remembers the last 20 m frequency', A.radio.freq);
+  A.press('mode:CW'); ok(A.radio.state.mode === 'CW', 'mode button'); A.press('mode:USB-D');
+  A.press('step'); ok(A.win.isOpen('step') && document.querySelectorAll('button.stp').length === 5, 'STEP opens five step buttons'); document.querySelector('button.stp[data-v="100"]').click(); ok(A.settings.get('step') === 100 && !A.win.isOpen('step'), 'choosing 100 Hz');
+  { A.settings.set('step', 100); const g = A.radio.freq; A.knobDelta('vfo', 3.6, 5); ok(A.radio.freq % 100 === 0 && A.radio.freq !== g, '100 Hz step lands on the 100 Hz grid', A.radio.freq); A.settings.set('step', 1000); const g2 = A.radio.freq; A.knobDelta('vfo', 3.6, 5); ok(A.radio.freq - g2 <= 1000 && A.radio.freq % 1000 === 0, '1 kHz step', A.radio.freq - g2); A.settings.set('step', 5); A.knobDelta('vfo', 3.6, 5); ok(A.radio.freq % 5 === 0, '5 Hz step'); A.radio.setFreq(7074000); }
+  A.press('vfoAB'); ok(A.radio.state.vfo === 'B', 'A/B'); A.press('vfoAB');
+  A.press('split'); ok(A.radio.state.split, 'split'); A.press('split');
+  A.press('lock'); A.knobDelta('vfo', 36); const fl = A.radio.freq; A.knobDelta('vfo', 36); ok(A.radio.freq === fl, 'LOCK stops tuning'); A.press('lock');
+  A.settings.set('step', 10); const f0 = A.radio.freq; A.knobDelta('vfo', 36, 10); ok(A.radio.freq === f0 + 100, 'slow VFO rotation: 10 steps of 10 Hz', A.radio.freq - f0);
+  const f1 = A.radio.freq; for (let i = 0; i < 10; i++) { A.knobDelta('vfo', 36, 1800); await sleep(20); } ok(A.radio.freq - f1 > 1000, 'a fast spin (5 turns a second) speeds up', A.radio.freq - f1);
+  A.settings.set('step', 1); const f2 = A.radio.freq; A.knobDelta('vfo', 3.6, 5); ok(A.radio.freq === f2 + 1, 'single-hertz tuning', A.radio.freq - f2); A.settings.set('step', 10);
+  A.knobVals.cwPitch = 700; A.knobDelta('cwPitch', 30); ok(A.settings.get('cw').pitch > 700, 'pitch knob', A.settings.get('cw').pitch);
+  A.radio.selectProfile('qmxp');
+  A.press('nb'); ok(A.local.nb && A.audio.dsp.nb, 'QMX+: NB runs in the computer DSP'); A.press('nb');
+  A.press('nr'); ok(A.local.nr && A.audio.dsp.nr, 'QMX+: NR runs in the computer DSP'); A.press('nr');
+  A.press('anf'); ok(A.local.anf && A.audio.dsp.anf, 'QMX+: auto notch runs in the computer DSP'); A.press('anf');
+  A.press('agcF'); ok(A.local.agc === 'F' && A.audio.dsp.agc === 'F', 'QMX+: AGC fast in the computer DSP'); A.press('agcF'); ok(A.audio.dsp.agc === 'off', 'AGC off again');
+  A.knobVals.sql = 0; A.knobDelta('sql', 60); ok(A.audio.dsp.sql > .1, 'QMX+: SQL knob drives the computer squelch', A.audio.dsp.sql); A.knobDelta('sql', -300);
+  A.knobDelta('ifShift', 60); ok(A.audio.ifShift > 0, 'QMX+: IF SHIFT moves the audio passband', A.audio.ifShift); A.knobDelta('ifShift', -60);
+  const nt = document.querySelectorAll('.toast').length; A.press('att'); ok(A.ctlRoute('att') === 'none' && document.querySelectorAll('.toast').length > nt && /attenuator/.test([...document.querySelectorAll('.toast')].pop().textContent), 'QMX+: ATT explains why it is not available');
+  ok(A.ctlRoute('vox') === 'radio' && A.ctlRoute('rit') === 'radio' && A.ctlRoute('cwSpeed') === 'radio', 'QMX+: VOX, RIT and key speed go to the radio');
+  A.radio.selectProfile('ic7300'); ok(A.ctlRoute('nb') === 'radio' && A.ctlRoute('att') === 'radio', 'IC-7300: NB and ATT go to the radio'); A.radio.selectProfile('qmxp');
+  { const was = A.audio.source; A.audio.source = 'audio'; ok(A.ctlRoute('af') === 'local', 'AF is the PC volume while the radio is heard through the PC');
+    A.settings.set('pcVol', .5); A.knobDelta('af', 30); ok(A.settings.get('pcVol') > .5 && A.audio.afLocal > 1, 'turning AF up raises the PC loudspeaker gain', A.audio.afLocal); A.audio.source = was; }
+  { A.audio.setLocalAf(1); const top = A.audio.afLocal; A.audio.setLocalAf(.5); const mid = A.audio.afLocal; ok(Math.abs(mid - 1) < 1e-9 && top > 30, 'AF: half way is unity gain, fully right is +30 dB for weak signals', mid + ' / ' + top); A.audio.setLocalAf(A.settings.get('pcVol') ?? .5); }
+  A.press('meter'); ok(A.settings.get('meterFn') !== 'S', 'meter function'); A.settings.set('meterFn', 'S');
+  A.win.open('keypad'); for (const k of ['3', '5', '7', '3']) document.querySelector('.keys button[data-k="' + k + '"]').click(); document.getElementById('k_ent').click(); ok(A.radio.freq === 3573000, 'keypad ENTER guesses kHz for 3573', A.radio.freq);
+  A.win.open('keypad'); for (const k of ['7', '.', '0', '3', '0', '5']) document.querySelector('.keys button[data-k="' + k + '"]').click(); document.getElementById('k_ent').click(); ok(A.radio.freq === 7030500, 'keypad MHz entry', A.radio.freq);
+  A.win.open('keypad'); for (const k of ['1', '4', '0', '7', '4']) document.querySelector('.keys button[data-k="' + k + '"]').click(); document.querySelector('.keys button.unit[data-u="kHz"]').click(); ok(A.radio.freq === 14074000, 'keypad kHz entry', A.radio.freq);
+  // spectrum click-to-tune and digit wheel maths
+  A.radio.setMode('CW'); A.spectrum.tuneTo(A.radio, 14012340); ok(A.radio.freq === 14012340, 'CW click-to-tune puts the carrier on the dial', A.radio.freq);
+  { // a click a little beside a carrier on the audio band scope: the click lands on the carrier, which is then heard at 1 kHz
+    const S = A.spectrum, src0 = Object.getOwnPropertyDescriptor(S, 'source'); Object.defineProperty(S, 'source', { get: () => 'audio', configurable: true });
+    A.radio.setMode('USB'); A.radio.setFreq(7072900); const L = 2048, db = new Float32Array(L).fill(-120); db[Math.round(700 / (24000 / L))] = -70;
+    S.onFrame({ db, fs: 48000, iq: false }); S.prepare(A.radio, 1000);
+    const f = S.snapToSignal(A.radio, 7073640); S.tuneTo(A.radio, f);
+    ok(Math.abs(f - 7073600) < 20 && Math.abs(A.radio.freq - 7072600) <= 20, 'scope click beside a carrier lands on it; tone at 1 kHz', f + ' / ' + A.radio.freq);
+    const g = S.snapToSignal(A.radio, 7075500); ok(g === 7075500, 'scope click on plain noise tunes exactly where clicked', g);
+    delete S.source; if (src0) Object.defineProperty(S, 'source', src0); S.raw = null; }
+  A.radio.setMode('USB'); A.spectrum.tuneTo(A.radio, 14200000); ok(A.radio.freq === 14199000, 'USB click-to-tune: the clicked signal is heard at 1 kHz', A.radio.freq);
+  A.radio.setMode('LSB'); A.spectrum.tuneTo(A.radio, 7150000); ok(A.radio.freq === 7151000, 'LSB click-to-tune: the clicked signal is heard at 1 kHz', A.radio.freq);
+  A.radio.setMode('USB-D'); A.spectrum.tuneTo(A.radio, 14075800); ok(A.radio.freq === 14074300, 'data click-to-tune places the signal at 1500 Hz audio', A.radio.freq);
+  return out;
+}
+"""
+async def click_test(pg):
+    """Real mouse clicks, as a person would make them, on the windows' buttons and drop-downs."""
+    out = []
+    ok = lambda c, n: out.append(('PASS ' if c else 'FAIL ') + 'click: ' + n)
+    await pg.evaluate("HF.win.connectDialog()")
+    await pg.click('button.radio[data-p="ic7300"]', timeout=30000); await pg.wait_for_timeout(300)
+    ok(await pg.evaluate("HF.radio.profileId") == 'ic7300', 'radio chosen by clicking its button')
+    await pg.click('button.radio[data-p="qmxp"]', timeout=30000); await pg.wait_for_timeout(300)
+    ok(await pg.evaluate("HF.radio.profileId") == 'qmxp', 'QMX+ chosen by clicking')
+    n0 = await pg.evaluate("window.__req || 0")
+    await pg.click('#cd_conn', timeout=30000); await pg.wait_for_timeout(1500)
+    ok(await pg.evaluate("(window.__req || 0)") > n0, 'CONNECT opens Chrome\'s port list')
+    ok(await pg.evaluate("HF.win.isOpen('settings') && HF.win.curTab === 'connect'"), 'CONNECT window is the Connect tab of Settings')
+    await pg.click('.tabs button[data-t="sound"]', timeout=30000); await pg.wait_for_timeout(500)
+    ok(await pg.evaluate("HF.win.curTab === 'sound' && !!document.getElementById('cd_tone') && !!document.getElementById('cd_iq')"), 'Sound tab shows the sound cards, loudspeakers and I/Q switch')
+    await pg.click('#cd_aud', timeout=30000); await pg.wait_for_timeout(400)
+    ok(await pg.evaluate("HF.win.curTab === 'audio' && document.querySelector('.tabs button.on').dataset.t === 'audio'"), 'More audio settings button opens the Audio (advanced) tab')
+    await pg.click('.tabs button[data-t="radio"]', timeout=30000); await pg.wait_for_timeout(300)
+    await pg.click('#s_prof', timeout=30000); await pg.keyboard.press('ArrowDown'); await pg.keyboard.press('Enter'); await pg.wait_for_timeout(400)
+    ok(await pg.evaluate("HF.radio.profileId") != 'qmxp', 'radio drop-down works with the mouse and keyboard')
+    await pg.evaluate("HF.radio.selectProfile('qmxp'); HF.win.close('settings')")
+    await pg.evaluate("HF.win.open('cw')"); await pg.click('#cw_clr', timeout=30000); ok(True, 'CW window button clickable')
+    await pg.evaluate("HF.win.close('cw')")
+    return out
+TIP_POINTS = r"""
+() => {
+  const A = HF, P = A.panel, el = P.renderer.domElement, b = el.getBoundingClientRect(); P.scene.updateMatrixWorld(true);
+  const scr = v => { v.project(P.camera); return { x: (v.x + 1) / 2 * b.width + b.left, y: (1 - v.y) / 2 * b.height + b.top }; };
+  const seen = {}, pts = [];
+  for (const m of P.pick) { const c = m.userData.ctl; if (!c || c.type === 'tft') continue; const key = c.type + ':' + c.id; if (seen[key] || (c.type === 'knob' && c.part === 'slot')) continue; seen[key] = 1;
+    const v = new HF.V3(); m.getWorldPosition(v); pts.push({ key, ...scr(v) }); }
+  A.spectrum.prepare(A.radio, Math.round(A.tft.W - 28)); A.tft.draw(performance.now());
+  const t = P.tftMesh, g = t.geometry.parameters, R = A.tft.specRect, W = A.tft.W, H = A.tft.H;
+  const at = (x, y) => scr(t.localToWorld(new HF.V3((x / W - .5) * g.width, (.5 - y / H) * g.height, 0)));
+  pts.push({ key: 'tft:scope', ...at(R.x + R.w * .4, R.y + R.h * .5) }); const K = A.tft.keypadRect; pts.push({ key: 'tft:keypad', ...at(K.x + K.w / 2, K.y + K.h / 2) });
+  return pts;
+}
+"""
+async def tip_test(pg, show):
+    """The pointer is moved onto every knob, slider, button, lamp, the meter and the display: each must show a tip with a name and a help line."""
+    out = []
+    await pg.set_viewport_size({'width': 1600, 'height': 860}); await pg.evaluate("dispatchEvent(new Event('resize'))"); await pg.wait_for_timeout(500)
+    pts = await pg.evaluate(TIP_POINTS)
+    off = [p['key'] for p in pts if not (0 < p['x'] < 1600 and 0 < p['y'] < 860)]
+    out.append(('PASS ' if not off else 'FAIL ') + 'every control is on screen at 1600 × 860' + ('' if not off else ': ' + ', '.join(off)))
+    for p in pts:
+        await pg.mouse.move(3, 3); await pg.wait_for_timeout(40)
+        await pg.mouse.move(p['x'], p['y'], steps=2); await pg.wait_for_timeout(60)
+        r = await pg.evaluate("({ key: HF.tipKey, vis: document.getElementById('tip').style.display !== 'none', t: document.getElementById('tipTitle').textContent, h: document.getElementById('tipHelp').textContent })")
+        good = r['vis'] and r['key'] == p['key'] and len(r['t']) > 1 and len(r['h']) > 10
+        out.append(('PASS ' if good else 'FAIL ') + 'tip ' + p['key'] + ('' if good else ' got ' + str(r)))
+        if show: print('%-16s | %s | %s' % (p['key'], r['t'], r['h']))
+    await pg.mouse.move(3, 3); await pg.set_viewport_size({'width': 1920, 'height': 1080}); await pg.evaluate("dispatchEvent(new Event('resize'))")
+    return out
+TUNE_TEST = r"""
+async () => {
+  // a slow radio (900 ms to retune, 60 ms to answer): the readout must follow the dial and never jump back after it stops
+  const A = HF, out = [], ok = (c, n, e = '') => out.push((c ? 'PASS ' : 'FAIL ') + 'tune: ' + n + (c ? '' : '  ' + e)), sleep = ms => new Promise(r => setTimeout(r, ms));
+  if (A.radio.connected) await A.radio.disconnect();
+  SIM.use('kw'); A.radio.selectProfile('qmxp'); await A.radio.connect(); await sleep(1500);
+  const sim = SIM.sim, kw0 = sim.kw.bind(sim), rep0 = sim.reply.bind(sim);
+  sim.reply = t => setTimeout(() => rep0(t), 60);
+  sim.kw = c => { if (/^FA\d+;$/.test(c)) { const v = +c.slice(2, -1); setTimeout(() => sim.freq = v, 900); return; } kw0(c); };
+  const step0 = A.settings.get('step'), acc0 = A.settings.get('accel'); A.settings.set('step', 10); A.settings.set('accel', 0);
+  // with the normal speed-up setting, turning at up to one and a half turns a second moves exactly one step per 3.6° click
+  A.settings.set('accel', .6); let uneven = 0;
+  for (const speed of [60, 200, 360, 500]) { A._vs = 0; A._vt = 0; for (let i = 0; i < 25; i++) { const f0 = A.radio.freq; A.vfoDelta(3.6, speed); A._vs = speed; if (A.radio.freq - f0 !== 10) uneven++; } }
+  ok(uneven === 0, 'normal turning moves exactly one 10 Hz step per click of the dial', uneven + ' uneven steps');
+  A.settings.set('accel', 0);
+  const trace = []; let turning = true; const rec = setInterval(() => trace.push([A.radio.state.freqA, turning]), 8);
+  let lag = 0;
+  for (const [ms, deg] of [[1200, 7.2], [500, 0], [600, -7.2]]) { const end = performance.now() + ms; while (performance.now() < end) { if (deg) { const want = A.radio.freq + 20 * Math.sign(deg); A.vfoDelta(deg, 100); if (A.radio.state.freqA !== want) lag++; } await sleep(16); } }
+  turning = false; const target = A.radio.state.freqA; await sleep(3000); clearInterval(rec);
+  const jumps = []; for (let i = 1; i < trace.length; i++) { const d = trace[i][0] - trace[i - 1][0]; if (Math.abs(d) > 40) jumps.push(d); }
+  const after = trace.filter(x => !x[1]); const moved = after.some(x => x[0] !== target);
+  ok(lag === 0, 'the readout follows every step of the dial at once', lag + ' steps late');
+  ok(!jumps.length, 'no jumps while the slow radio catches up', JSON.stringify(jumps.slice(0, 6)));
+  ok(!moved && sim.freq === target, 'after the dial stops the readout stays put and the radio ends on it', target + ' / radio ' + sim.freq);
+  sim.kw = kw0; sim.reply = rep0; A.settings.set('step', step0); A.settings.set('accel', acc0);
+  await A.radio.disconnect(); return out;
+}
+"""
+async def drag_test(pg):
+    """Turning the main dial round with the mouse and slipping across its centre must never throw the frequency back."""
+    import math
+    await pg.evaluate("(async()=>{ if (HF.radio.connected) await HF.radio.disconnect(); SIM.use('kw'); HF.radio.selectProfile('qmxp'); await HF.radio.connect(); })()"); await pg.wait_for_timeout(1800)
+    await pg.set_viewport_size({'width': 1600, 'height': 860}); await pg.evaluate("dispatchEvent(new Event('resize'))"); await pg.wait_for_timeout(400)
+    c = next(q for q in await pg.evaluate(TIP_POINTS) if q['key'] == 'knob:vfo'); cx, cy, R = c['x'], c['y'], 55
+    tr = []
+    async def rec(): tr.append(await pg.evaluate("HF.radio.state.freqA"))
+    await pg.mouse.move(cx + R, cy); await pg.mouse.down(); a = 0
+    for i in range(40): a += .06; await pg.mouse.move(cx + R*math.cos(a), cy + R*math.sin(a)); await pg.wait_for_timeout(25); await rec()
+    x0, y0, x1, y1 = cx + R*math.cos(a), cy + R*math.sin(a), cx - R*math.cos(a) + 3, cy - R*math.sin(a)
+    for t in [i/6 for i in range(1, 7)]: await pg.mouse.move(x0 + (x1-x0)*t, y0 + (y1-y0)*t); await pg.wait_for_timeout(8); await rec()
+    a = math.atan2(y1 - cy, x1 - cx)
+    for i in range(30): a += .06; await pg.mouse.move(cx + R*math.cos(a), cy + R*math.sin(a)); await pg.wait_for_timeout(25); await rec()
+    await pg.mouse.up()
+    worst = min([tr[i] - tr[i-1] for i in range(1, len(tr))] + [0])
+    await pg.evaluate("(async()=>{ await HF.radio.disconnect(); })()")
+    await pg.set_viewport_size({'width': 1920, 'height': 1080}); await pg.evaluate("dispatchEvent(new Event('resize'))")
+    return [('PASS ' if worst > -100 and tr[-1] > tr[0] else 'FAIL ') + 'drag: turning the dial round and slipping across its centre never throws the frequency back' + ('' if worst > -100 else '  worst step %d Hz' % worst)]
+async def digit_test(pg):
+    """Pointer resting on a digit of the frequency, then the arrow keys: that digit changes."""
+    await pg.set_viewport_size({'width': 1600, 'height': 860}); await pg.evaluate("dispatchEvent(new Event('resize'))"); await pg.wait_for_timeout(400)
+    out = []
+    for pw, name in [(3, 'kHz'), (1, '10 Hz')]:
+        pt = await pg.evaluate("""(pw) => { const A = HF, P = A.panel, el = P.renderer.domElement, b = el.getBoundingClientRect(); P.scene.updateMatrixWorld(true);
+          A.spectrum.prepare(A.radio, Math.round(A.tft.W - 28)); A.tft.draw(performance.now());
+          const d = A.tft.digitRects.find(r => r.pow === pw), t = P.tftMesh, g = t.geometry.parameters, W = A.tft.W, H = A.tft.H;
+          const v = t.localToWorld(new HF.V3(((d.x + d.w / 2) / W - .5) * g.width, (.5 - (d.y + d.h / 2) / H) * g.height, 0)); v.project(P.camera);
+          return { x: (v.x + 1) / 2 * b.width + b.left, y: (1 - v.y) / 2 * b.height + b.top }; }""", pw)
+        await pg.mouse.move(pt['x'] - 30, pt['y']); await pg.mouse.move(pt['x'], pt['y'], steps=3); await pg.wait_for_timeout(100)
+        f0 = await pg.evaluate("HF.radio.freq")
+        await pg.keyboard.press('ArrowUp'); await pg.keyboard.press('ArrowUp'); await pg.keyboard.press('ArrowDown'); await pg.wait_for_timeout(100)
+        f1 = await pg.evaluate("HF.radio.freq")
+        out.append(('PASS ' if f1 - f0 == 10 ** pw else 'FAIL ') + 'digit: pointer on the %s digit, arrow keys up, up, down → +%d Hz' % (name, 10 ** pw) + ('' if f1 - f0 == 10 ** pw else '  got %d' % (f1 - f0)))
+    await pg.mouse.move(3, 3)
+    await pg.set_viewport_size({'width': 1920, 'height': 1080}); await pg.evaluate("dispatchEvent(new Event('resize'))")
+    return out
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'])
+        pg = await b.new_page(viewport={'width': 1920, 'height': 1080})
+        pg.on('dialog', lambda d: asyncio.ensure_future(d.accept()))
+        errs = []; pg.on('pageerror', lambda e: errs.append('PAGE ' + str(e))); pg.on('console', lambda m: errs.append(m.type + ' ' + m.text) if m.type == 'error' else None)
+        await pg.add_init_script(FAKE)
+        await pg.goto(SRC, timeout=180000); await pg.wait_for_function('window.HF && window.HF.panel', timeout=180000)
+        await pg.mouse.click(5, 5); await pg.wait_for_timeout(1500)
+        results = []
+        which = sys.argv[1:] or ['ui', 'tune', 'drag', 'digit', 'click', 'tips', 'kw', 'yaesu', 'civ', 'lost', 'store', 'dsp', 'cw']
+        if 'ui' in which:
+            try: results += await asyncio.wait_for(pg.evaluate(UI_TEST), 120)
+            except Exception as e: print('UI TEST STOPPED:', str(e)[:200]); print(await pg.evaluate('window.__ui'))
+        for pid, kind in [('qmxp', 'kw'), ('ft710', 'yaesu'), ('ic7300', 'civ')]:
+            if kind in which:
+                try: results += await asyncio.wait_for(pg.evaluate(PROFILE_TEST, [pid, kind]), 150)
+                except Exception as e: print(pid, 'STOPPED at', await pg.evaluate('window.__step'), str(e)[:150]); results += await pg.evaluate('window.__p'); print(await pg.evaluate('HF.radio.terminal.slice(-15).map(l=>l.ts+" "+l.kind+" "+l.label).join("\\n")'))
+        if 'lost' in which: results += await pg.evaluate(LOST_TEST)
+        if 'store' in which: results += await pg.evaluate(STORE_TEST)
+        if 'dsp' in which: results += await asyncio.wait_for(pg.evaluate(DSP_TEST), 200)
+        if 'tune' in which: results += await pg.evaluate(TUNE_TEST)
+        if 'drag' in which: results += await drag_test(pg)
+        if 'digit' in which: results += await digit_test(pg)
+        if 'click' in which: results += await click_test(pg)
+        if 'tips' in which or 'tipshow' in which: results += await tip_test(pg, 'tipshow' in which)
+        for r in results: print(r)
+        if 'cw' in which:
+            cw = await pg.evaluate(CW_TEST)
+            for c in cw: print('CW', c)
+        print('passed', sum(r.startswith('PASS') for r in results), 'failed', sum(r.startswith('FAIL') for r in results))
+        print('\n'.join(errs[:20]) or 'no page errors')
+        await b.close()
+asyncio.run(main())

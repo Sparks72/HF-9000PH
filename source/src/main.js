@@ -1,0 +1,563 @@
+/* ==========================================================================
+   G4ADF HF-9000PH – Universal HF Transceiver Console
+   Designed by DJ0CU
+   Application controller: wires the managers together and handles every
+   interaction with the front panel (mouse, wheel, keyboard, touch).
+   ========================================================================== */
+import { RadeV1, RADE_BANDS } from './dsp/rade.js';
+import * as T from 'three';
+import { SettingsManager } from './settings.js';
+import { RadioManager } from './radio/manager.js';
+import { TransmitProtection } from './radio/tx.js';
+import { BANDS, bandOf, STEPS, MODES, clamp } from './radio/common.js';
+import { FrontPanel } from './ui/panel.js';
+import { TFTRenderer } from './ui/tft.js';
+import { MeterManager, METER_FNS } from './ui/meter.js';
+import { AudioEngine, TxAudio, afDb } from './dsp/audio.js';
+import { SpectrumAnalyser } from './dsp/spectrum.js';
+import { SoundEffects } from './dsp/sfx.js';
+import { MemoryManager, LogbookManager } from './store.js';
+import { Windows } from './ui/windows.js';
+import { tipFor, knobLine } from './ui/tips.js';
+
+/* recent errors, for the problem report (Settings → Diagnostics) */
+window.__hfErrors = window.__hfErrors || [];
+const noteErr = t => { const a = window.__hfErrors; a.push(new Date().toISOString().slice(11, 19) + '  ' + t); if (a.length > 60) a.shift(); };
+window.addEventListener('error', e => noteErr((e.message || 'error') + (e.lineno ? ' (line ' + e.lineno + ')' : '')));
+window.addEventListener('unhandledrejection', e => noteErr('Unhandled: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
+
+const $ = id => document.getElementById(id);
+// buttons the computer can do itself on the radio's USB receive audio when the radio cannot
+const LOCAL_BUTTONS = ['nb', 'nr', 'anf', 'agcF', 'agcM', 'agcS', 'moni', 'mute', 'notch', 'lock'];
+const TEST = /[?&]test/.test(location.search);
+
+class App {
+  constructor() {
+    this.settings = new SettingsManager();
+    this.radio = new RadioManager(this.settings);
+    this.sfx = new SoundEffects(this.settings);
+    this.audio = new AudioEngine(this.settings); this.txAudio = new TxAudio(this.settings);
+    this.spectrum = new SpectrumAnalyser(this.audio, this.settings); this.spectrum.app = this;
+    this.txAudio.rx = this.audio;
+    this.rade = new RadeV1(this);   // RADE V1 (rade-tx engines), started the first time RADE is chosen
+    this.radio.iqWanted = !!this.settings.get('audio').iq;   // put the radio back into I/Q mode when it connects
+    // version 1.9: the old I/Q wording invited ticking it for an ordinary QMX, which silences the speakers – reset it once
+    if (!this.settings.get('iqReset19')) { this.settings.patch('audio', { iq: false }); this.settings.set('iqReset19', true); }
+    this.audio.addEventListener('source', () => { delete this.knobVals.af; this.audio.setLocalAf(this.audio.source !== 'none' ? (this.settings.get('pcVol') ?? .5) : .5); });
+    this.audio.onOutput = id => { this.sfx.setSink(id); this.rade.setSpeakerSink(id); }; const o0 = this.settings.get('audio').outId; if (o0) this.sfx.setSink(o0);
+    this.mem = new MemoryManager(); this.log = new LogbookManager();
+    this.tx = new TransmitProtection(this.radio, this.settings, (m, k) => this.toast(m, k));
+    this.powered = true; this.knobVals = {}; this.local = { mute: false, notch: false, lock: false, nb: false, nr: false, anf: false, agc: 'off', moni: false };
+    this.panel = new FrontPanel($('stage'), { test: TEST });
+    const ctx = { radio: this.radio, settings: this.settings, spectrum: this.spectrum, tx: this.tx, rade: this.rade, powered: () => this.powered };
+    this.tft = new TFTRenderer(this.panel.tftCanvas, ctx);
+    this.meter = new MeterManager(this.panel.meterCanvas, ctx);
+    this.win = new Windows(this);
+    this.radio.driver.onScope = d => this.spectrum.nativeFrame(d);
+    this.radio.addEventListener('profile', () => { this.radio.driver.onScope = d => this.spectrum.nativeFrame(d); this.syncKnobs(true); });
+    this.radio.addEventListener('connected', () => { this.radio.driver.onScope = d => this.spectrum.nativeFrame(d); this.sfx.play('connect'); this.syncKnobs(true); if (this.rade && this.rade.active) setTimeout(() => this.rade.applySideband(true), 600); });
+    this.radio.addEventListener('disconnected', () => this.sfx.play('disconnect'));
+    this.radio.addEventListener('lost', () => { this.sfx.play('warn'); this.toast('Connection to the radio lost', 'danger'); });
+    this.radio.addEventListener('externalTune', () => this.saveBandState());
+    this.tx.addEventListener('phase', e => { if (e.detail === 'tx') this.sfx.play('relay'); if (e.detail === 'rx') this.sfx.play('relay', .7, 1.1);
+      this.txAudio.setActive(e.detail === 'tx' && !this.radio.state.mode.startsWith('CW') && !this.rade.active);   // in RADE the modem audio goes to the radio, never the raw microphone
+      if (e.detail === 'rx' && this.rade.tx.on && !this.rade.tx.ending) this.rade.abort(); });
+    this.audio.addEventListener('cw', e => this.win.cwUpdate(e.detail));
+    this.bindPointer(); this.bindKeys();
+    this.syncKnobs(true);
+    // the first user gesture starts audio (browsers require it)
+    const go = () => { this.sfx.init(); this.audio.start().then(() => { this.audio.cwConfig(this.settings.get('cw')); this.spectrum.applyConfig(); this.safeOutput(); }); };
+    addEventListener('pointerdown', go, { once: true, capture: true }); addEventListener('keydown', go, { once: true, capture: true });
+    if (TEST) { window.HF = this; this.V3 = T.Vector3; } else requestAnimationFrame(t => this.loop(t));
+    window.HF = this;
+    this.last = performance.now();
+    if (!TEST && this.settings.get('autoConnect') !== false) setTimeout(() => this.autoConnect(), 300);
+  }
+  /* ---------------- connecting the radio ---------------- */
+  /** Previously used port for this radio: reopen it without asking (Chrome remembers the permission). */
+  async autoConnect() {
+    const r = this.radio, pi = r.cfg.portInfo; if (!('serial' in navigator) || !pi || r.connected) return;
+    try {
+      const port = (await navigator.serial.getPorts()).find(p => { const i = p.getInfo(); return i.usbVendorId === pi.vid && i.usbProductId === pi.pid; });
+      if (!port) return;
+      await r.connect(port); this.toast('Connected to the ' + r.profile.name + ': ' + r.status, r.status === 'CONNECTED' ? 'info' : 'warn', 4500);
+      await this.autoAudio();
+    } catch (e) { this.toast('Could not reconnect the ' + r.profile.name + ': ' + this.portError(e), 'warn', 6000); }
+  }
+  /** CONNECT pressed: Chrome's port list (the user gesture allows it), open, then start the radio's USB audio. */
+  async connectRadio() {
+    const r = this.radio;
+    if (!('serial' in navigator)) { this.toast('This browser has no Web Serial: open the file in Chrome or Edge', 'warn', 6000); return false; }
+    let port;
+    try { port = await r.serial.choose(); } catch (e) { this.toast(e.name === 'NotFoundError' ? 'No port chosen' : this.portError(e), 'info'); return false; }
+    try {
+      if (r.connected || r.serial.isOpen) await r.disconnect();
+      await r.connect(port);
+      const i = port.getInfo(); r.cfg.portInfo = { vid: i.usbVendorId, pid: i.usbProductId }; this.settings.save();
+      this.toast('Connected to the ' + r.profile.name + ': ' + r.status, r.status === 'CONNECTED' ? 'info' : 'warn', 5000);
+      if (r.status !== 'CONNECTED') this.toast('No CAT reply. Check that this is the radio\'s CAT port (not its second port) and the radio is switched on.', 'warn', 9000);
+      await this.autoAudio(); return true;
+    } catch (e) { this.toast('Could not open the port: ' + this.portError(e), 'warn', 8000); return false; }
+  }
+  portError(e) {
+    const m = (e && e.message) || String(e);
+    if (/Failed to open|in use|NetworkError|InvalidState/i.test(m + e.name)) return 'the port is busy – close WSJT-X, fldigi, the QMX terminal or any other program using it, then try again';
+    return m;
+  }
+  /* ---------------- I/Q mode ---------------- */
+  /** Where the dial sits in the I/Q band: the QMX puts it 12 kHz above the centre, plus the CW pitch in CW (as Radio Room). */
+  iqDialOffset() {
+    const r = this.radio, st = r.state, a = this.settings.get('audio');
+    const pitch = st.cwPitch ?? this.settings.get('cw').pitch ?? 700, cw = /^CW/.test(st.mode);
+    const base = /^q/.test(r.profileId) ? 12000 + (cw ? pitch : 0) : 0;
+    return base - (a.iqOffset || 0);
+  }
+  /** Keep the PC receiver on the dial, in the right passband for the mode. */
+  updateIq() {
+    if (this.audio.source !== 'iq') return;
+    const st = this.radio.state, m = st.mode || 'USB', pitch = st.cwPitch ?? this.settings.get('cw').pitch ?? 700;
+    let pb;
+    if (/^CW/.test(m)) pb = { lo: pitch - 450, hi: pitch + 450, shift: -pitch };
+    else if (m === 'LSB') pb = { lo: -2700, hi: -300, shift: 0 };
+    else if (m === 'LSB-D') pb = { lo: -3000, hi: -100, shift: 0 };
+    else if (m === 'AM' || m === 'FM') pb = { lo: -4500, hi: 4500, shift: 0, am: true };
+    else if (m === 'USB-D' || m === 'DATA') pb = { lo: 100, hi: 3000, shift: 0 };
+    else pb = { lo: 300, hi: 2700, shift: 0 };
+    this.audio.setIqParams(Object.assign({ offset: this.iqDialOffset(), am: false }, pb));
+  }
+  /** I/Q mode on or off: the radio's sound card switches (Q91 / Q90) and the input is reopened in stereo or mono. */
+  async setIqMode(on) {
+    this.settings.patch('audio', { iq: on });
+    this.radio.setIq(on);
+    if (this.audio.source !== 'none' && this.audio.deviceId) { await new Promise(r => setTimeout(r, 250)); await this.audio.useDevice(this.audio.deviceId, on); }
+    this.toast(on ? 'I/Q mode: the waterfall shows 48 kHz of the band; the computer plays the station on the dial' : 'Normal audio mode', 'info', 4500);
+  }
+  /** START RADIO SOUND: permission, the radio's sound card, safe PC loudspeakers and a test beep – in one press. */
+  async quickSound() {
+    await this.audio.start();
+    if (!(await this.allowAudioNames())) return false;
+    const ok = await this.autoAudio(); await this.safeOutput();
+    this.audio.testTone(); return ok;
+  }
+  /** Chrome only reveals sound-card names after microphone permission has been given once. */
+  async allowAudioNames() {
+    try {
+      const ask = navigator.mediaDevices.getUserMedia({ audio: true });
+      const t = setTimeout(() => this.toast(location.protocol === 'file:' ? 'Chrome has not shown its microphone question. Pages opened as a file often get none – start the HF-9000PH with Start_HF9000PH.bat.' : 'Waiting for Chrome\'s microphone question – look for it under the address bar and press Allow (Zulassen).', 'warn', 12000), 6000);
+      const st = await ask; clearTimeout(t); st.getTracks().forEach(t => t.stop()); return true;
+    }
+    catch (e) { this.toast('Chrome did not allow access to the sound cards: ' + e.name + ' – ' + e.message + (e.name === 'NotFoundError' ? ' (Windows reports no recording device: check the QMX USB cable)' : ''), 'danger', 20000); return false; }
+  }
+  /** Names of transceiver USB sound cards: received audio must never be played into one of these. */
+  radioAudioPattern() { return /QMX|QDX|QRP|Digital Audio Interface|USB Audio CODEC|IC-7300|FT-710/i; }
+  /** Make sure the loudspeaker output is NOT the radio's sound card (Windows often makes the radio the default device). */
+  async safeOutput() {
+    const pat = this.radioAudioPattern(), a = this.settings.get('audio');
+    try {
+      await this.audio.start();
+      const outs = (await this.audio.devices()).outputs; if (!outs.some(d => d.label)) return;
+      const chosen = a.outId && outs.find(d => d.deviceId === a.outId), def = outs.find(d => d.deviceId === 'default');
+      const bad = chosen ? pat.test(chosen.label) : def && pat.test(def.label);
+      if (chosen && !bad) { if (this.audio.outId !== a.outId) await this.audio.setOutput(a.outId); return; }
+      if (!bad) return;
+      const alt = outs.find(d => !/^(default|communications)$/.test(d.deviceId) && !pat.test(d.label));
+      if (!alt) { this.audio.setMuted(true); this.toast('The only loudspeaker output is the radio itself – receive audio is muted so it cannot be fed back into the radio', 'danger'); return; }
+      await this.audio.setOutput(alt.deviceId); this.settings.patch('audio', { outId: alt.deviceId });
+      this.toast('Windows was sending sound to the radio. The HF-9000PH now plays the radio on: ' + alt.label, 'warn', 9000);
+    } catch (e) { }
+  }
+  /** Pick the radio's own USB sound card as the receive input (QMX / QDX by name, Icom and Yaesu "USB Audio CODEC"). */
+  async autoAudio() {
+    const a = this.settings.get('audio'), pid = this.radio.profileId;
+    const pat = /^q/.test(pid) ? /QMX|QDX|QRP|Digital Audio Interface/i : /USB Audio CODEC/i;
+    try {
+      await this.audio.start();
+      let list = (await this.audio.devices()).inputs;
+      if (!list.some(d => d.label)) { if (!(await this.allowAudioNames())) return false; list = (await this.audio.devices()).inputs; }
+      let dev = a.inId && list.find(d => d.deviceId === a.inId);
+      if (!dev || (!pat.test(dev.label) && list.some(d => pat.test(d.label)))) dev = list.find(d => pat.test(d.label) && !/^(default|communications)$/.test(d.deviceId)) || dev;
+      if (!dev) { this.toast('Receive audio: press the ' + this.radio.profile.name + ' sound card on the Sound tab of SETTINGS', 'warn', 8000); this.win.connectDialog('sound'); return false; }
+      if (this.audio.source !== 'none' && this.audio.deviceId === dev.deviceId) return true;
+      await this.safeOutput();
+      await this.audio.useDevice(dev.deviceId, a.iq); this.audio.deviceId = dev.deviceId;
+      this.settings.patch('audio', { inId: dev.deviceId });
+      this.toast('Receive audio: ' + dev.label, 'info', 4000); return true;
+    } catch (e) { this.toast('Receive audio not started: ' + e.message, 'warn', 6000); return false; }
+  }
+  /* ---------------- main loop ---------------- */
+  loop(now) {
+    if (!TEST) requestAnimationFrame(t => this.loop(t));
+    const dt = Math.min(.1, (now - this.last) / 1000); this.last = now; this.frames = (this.frames || 0) + 1;
+    this.frame(dt, now);
+    // automatic graphics quality: if the computer cannot keep ~45 frames a second, lower the resolution and effects
+    const want = this.settings.get('gfx') || 'auto';
+    if (want !== 'auto') { const q = { high: 0, medium: 1, low: 2 }[want]; if (this.panel.quality !== q) this.panel.setQuality(q); }
+    else if (document.visibilityState === 'visible') {
+      this.ft = this.ft ? this.ft * .95 + dt * .05 : dt; this.ftN = (this.ftN || 0) + 1;
+      if (this.ftN > 120 && this.ft > 1 / 45 && this.panel.quality < 2) { this.panel.setQuality(this.panel.quality + 1); this.ftN = 0; this.ft = 1 / 60; }
+    }
+  }
+  frame(dt, now) {
+    this.updateIq();
+    if (this.rade.active) { this.rade.applySideband(false); this.rade.setVolume(); }
+    this.spectrum.prepare(this.radio, Math.round(this.tft.W - 28));
+    this.tft.draw(now); this.panel.tftTex.needsUpdate = true;
+    this.meter.update(dt); this.panel.meterTex.needsUpdate = true;
+    this.animate(dt);
+    this.panel.render(this.moving);
+  }
+  /* ---------------- knobs ---------------- */
+  knobDef(id) {
+    const r = this.radio, st = r.state, caps = r.profile.caps, cw = this.settings.get('cw'), a = this.settings.get('audio');
+    const lvl = (key, local) => ({ min: 0, max: 1, get: () => st[key] ?? this.knobVals[id] ?? .5, fmt: v => Math.round(v * 100) + ' %', local });
+    const defs = {
+      // AF: when the radio is heard through the PC, AF is the PC loudspeaker volume; otherwise it is the radio's own volume
+      af: Object.assign(lvl('af', true), { get: () => this.audio.source !== 'none' ? (this.settings.get('pcVol') ?? .5) : (st.af ?? this.knobVals.af ?? .5), localFn: v => { this.audio.setLocalAf(v); this.settings.set('pcVol', v); }, localTxt: v => 'PC VOLUME ' + Math.round(v * 100) + ' %  (' + (v <= 0 ? 'off' : (afDb(v) >= 0 ? '+' : '') + Math.round(afDb(v)) + ' dB') + ')', localTag: 'PC LOUDSPEAKERS' }),
+      rf: lvl('rf'),
+      sql: Object.assign(lvl('sql', true), { get: () => st.sql ?? this.knobVals.sql ?? 0, localFn: v => this.audio.setDsp({ sql: v }), localTxt: v => v < .01 ? 'SQUELCH OPEN' : 'SQL ' + Math.round(v * 100) + ' %' }),
+      mic: Object.assign(lvl('mic', true), { localFn: v => this.txAudio.setMicGain(v * 2) }),
+      monLevel: Object.assign(lvl('monLevel', true), { localFn: v => this.txAudio.setMonitor(this.local.moni, v) }),
+      nrLevel: Object.assign(lvl('nrLevel', true), { localFn: v => this.audio.setDsp({ nrLevel: v, nbLevel: v }) }),
+      pwr: { min: caps.qrp ? .5 : 5, max: Math.min(caps.maxPower, this.settings.get('maxPower') || caps.maxPower), get: () => st.pwr ?? this.knobVals.pwr ?? caps.maxPower, fmt: v => v.toFixed(caps.qrp ? 1 : 0) + ' W' },
+      cwSpeed: { min: 5, max: 60, get: () => st.cwSpeed ?? cw.wpm, fmt: v => Math.round(v) + ' WPM', localFn: v => this.settings.patch('cw', { wpm: Math.round(v) }), local: true },
+      cwPitch: { min: 300, max: 1000, get: () => st.cwPitch ?? cw.pitch, fmt: v => Math.round(v / 10) * 10 + ' Hz', localFn: v => { this.settings.patch('cw', { pitch: Math.round(v / 10) * 10 }); this.audio.cwConfig({ pitch: Math.round(v / 10) * 10 }); this.audio.applyFilters(); }, local: true },
+      ifShift: { min: -1200, max: 1200, get: () => st.ifShift ?? this.knobVals.ifShift ?? 0, fmt: v => (v > 0 ? '+' : '') + Math.round(v / 20) * 20 + ' Hz', local: true, localFn: v => this.audio.setIfShift(Math.round(v / 20) * 20) },
+      width: { min: 50, max: 4000, get: () => a.bpWidth, fmt: v => Math.round(v / 10) * 10 + ' Hz', localFn: v => { this.settings.patch('audio', { bp: true, bpWidth: Math.round(v), bpCenter: st.mode.startsWith('CW') ? cw.pitch : 1500 }); this.settings.patch('cw', { bw: Math.round(v) }); this.audio.applyFilters(); this.audio.cwConfig({ bw: Math.round(v) }); }, local: true },
+      notchFreq: { min: 200, max: 3200, get: () => st.notchFreq ?? a.notchHz, fmt: v => Math.round(v / 10) * 10 + ' Hz', localFn: v => { this.settings.patch('audio', { notchHz: Math.round(v) }); this.audio.applyFilters(); }, local: true },
+    };
+    return defs[id];
+  }
+  /** Is this knob or button handled by the radio, by local audio processing, or not at all? */
+  ctlRoute(id) {
+    const r = this.radio;
+    if (id === 'af') return this.audio.source === 'none' && r.connected && r.supports('af') ? 'radio' : 'local';
+    if (r.supports(id)) return 'radio';
+    const d = this.knobDef(id); if (d && d.local) return 'local';
+    if (LOCAL_BUTTONS.includes(id)) return 'local';
+    return 'none';
+  }
+  syncKnobs(force) {
+    for (const id in this.panel.knobs) {
+      const d = this.knobDef(id); if (!d) continue; const v = d.get();
+      if (force || !this.dragging || this.dragging.id !== id) this.knobVals[id] = v;
+      const k = this.panel.knobs[id], f = (this.knobVals[id] - d.min) / (d.max - d.min);
+      k.target = -(-150 + 300 * clamp(f, 0, 1)) * Math.PI / 180;
+    }
+  }
+  knobDelta(id, deg, speed = 0) {
+    if (!this.powered) return;
+    const k = this.panel.knobs[id];
+    if (id === 'vfo') return this.vfoDelta(deg, speed);
+    if (id === 'ritKnob' || id === 'multi') {
+      k.acc = (k.acc || 0) + deg; const steps = Math.trunc(k.acc / 15); if (!steps) { k.target -= deg * Math.PI / 180; return; }
+      k.acc -= steps * 15; k.target -= deg * Math.PI / 180; this.sfx.play('detent', .8, 1.1);
+      if (id === 'ritKnob') { const st = this.radio.state, kind = st.xit && !st.rit ? 'xit' : 'rit'; if (!st.rit && !st.xit) { this.toast('Switch RIT or XIT on first', 'info'); return; } this.radio.setRit(kind, true, clamp(st.ritOffset + steps * 10, -9990, 9990)); }
+      else { const st = this.radio.state, other = st.vfo === 'A' ? 'B' : 'A'; this.radio.setFreq((other === 'B' ? st.freqB : st.freqA) + steps * this.settings.get('step'), other); }
+      return;
+    }
+    const d = this.knobDef(id); if (!d) return;
+    const route = this.ctlRoute(id); if (route === 'none') { this.flashUnsupported(id); return; }
+    const v0 = this.knobVals[id] ?? d.get(), v = clamp(v0 + deg / 300 * (d.max - d.min), d.min, d.max);
+    if (v === v0) return;
+    this.knobVals[id] = v; const f = (v - d.min) / (d.max - d.min); k.target = -(-150 + 300 * f) * Math.PI / 180;
+    if (Math.floor(v0 / (d.max - d.min) * 40) !== Math.floor(v / (d.max - d.min) * 40)) this.sfx.play('detent', .35, 1.25);
+    if (route === 'radio') this.radio.setControl(id, v); else if (d.localFn) d.localFn(v);
+    if (id === 'af' && route === 'radio') this.audio.setLocalAf(.5);   // unity gain in the PC when the radio's own volume is used
+    this.showTip(id, knobLine(this, id, v));
+  }
+  vfoDelta(deg, speed) {
+    const k = this.panel.knobs.vfo; k.target -= deg * Math.PI / 180;
+    if (this.radio.state.lock || this.local.lock) { this.showTip('vfo', 'VFO LOCKED'); return; }
+    k.acc = (k.acc || 0) + deg; const per = 3.6; const steps = Math.trunc(k.acc / per); if (!steps) return; k.acc -= steps * per;
+    // acceleration from the turning speed averaged over about 150 ms (two mouse events 1 ms apart must not look like a
+    // fast spin), and never more than about ten times the step; keys (speed 0) never accelerate
+    const now = performance.now(), dt = Math.max(10, now - (this._vt || 0)); this._vt = now;
+    if (dt > 250) this._vs = 0;
+    this._vs = (this._vs || 0) + (Math.abs(deg) / dt * 1000 - (this._vs || 0)) * Math.min(1, dt / 150);
+    // Normal turning, up to about one and a half turns a second (540°/s), moves exactly one STEP per click.
+    // Only a fast spin speeds up, and then by whole steps (2×, 3× …), so the last digits stay in step with the dial.
+    const accel = this.settings.get('accel'), sp = Math.min(speed, this._vs);
+    const mult = sp > 540 ? Math.floor(clamp(1 + accel * Math.pow((sp - 540) / 360, 1.3) * 3, 1, 1 + accel * 15)) : 1;
+    const step = this.settings.get('step'), delta = Math.round(steps * mult) * step;
+    const f = this.radio.freq, nf = Math.round((f + delta) / step) * step;
+    if (Math.abs(nf - f) >= 500) this.radio.logLine('info', null, `Main dial: ${nf - f > 0 ? '+' : ''}${nf - f} Hz in one move (turned ${deg.toFixed(1)}°, speed ${Math.round(speed)}°/s, ×${mult.toFixed(1)})`);
+    this.radio.setFreq(nf);
+    if (this.settings.get('encoderClicks')) this.sfx.play('detent', .5, .9 + Math.random() * .2);
+  }
+  /* ---------------- buttons ---------------- */
+  press(id) {
+    const r = this.radio, st = r.state, s = this.settings;
+    if (id === 'power') { this.powered = !this.powered; this.sfx.play('power'); if (!this.powered) this.audio.setMuted(true); else this.audio.setMuted(this.local.mute); return; }
+    if (!this.powered) return;
+    if (id === 'ptt') return this.pttPress();
+    this.sfx.play('button');
+    if (id.startsWith('band:')) return this.bandPress(id.slice(5));
+    if (id === 'mode:RADE') return this.radeMode();
+    if (id.startsWith('mode:')) { const m = id.slice(5); if (this.rade.active) this.rade.exit(); if (!r.setMode(m)) this.toast(m + ' is not available on the ' + r.profile.name, 'info'); else { this.audio.applyFilters(); this.saveBandState(); } return; }
+    switch (id) {
+      case 'agcF': case 'agcM': case 'agcS': case 'att': case 'pre': case 'nb': case 'nr': case 'anf': case 'vox': case 'bkin': case 'keyer': case 'tuner': case 'moni': {
+        const route = this.ctlRoute(id);
+        if (route === 'radio') return r.setControl(id, id.startsWith('agc') ? true : !st[id]);
+        if (route === 'local') return this.localButton(id);
+        return this.flashUnsupported(id);
+      }
+      case 'notch': if (this.ctlRoute(id) === 'radio') return r.setControl('notch', !st.notch); this.local.notch = !this.local.notch; s.patch('audio', { notchOn: this.local.notch }); this.audio.applyFilters(); return this.toast('Manual notch ' + (this.local.notch ? 'on' : 'off') + ' (local audio filter)', 'info');
+      case 'mute': this.local.mute = !this.local.mute; this.audio.setMuted(this.local.mute); return;
+      case 'lock': if (this.ctlRoute(id) === 'radio') return r.setControl('lock', !st.lock); this.local.lock = !this.local.lock; return;
+      case 'vfoAB': return r.vfoOp(st.vfo === 'A' ? 'B' : 'A');
+      case 'aeqb': case 'swap': case 'split': if (!r.supports(id)) return this.flashUnsupported(id); this.sfx.play('relay', .4); return r.vfoOp(id);
+      case 'rit': case 'xit': if (!r.supports(id)) return this.flashUnsupported(id); return r.setRit(id, !st[id]);
+      case 'step': return this.win.stepDialog();
+      case 'keypad': return this.win.open('keypad');
+      case 'clicks': { const on = !this.settings.get('encoderClicks'); this.settings.set('encoderClicks', on); this.showTip('clicks', 'DIAL CLICKS ' + (on ? 'ON' : 'OFF')); return; }
+      case 'mrcl': return this.win.open('memories');
+      case 'mwr': return this.win.quickMemory();
+      case 'bstk': return this.bandPress((bandOf(r.freq) || {}).id, true);
+      case 'cw': return this.win.open('cw');
+      case 'digi': return this.win.open('digi');
+      case 'pactor': return this.win.open('pactor');
+      case 'log': return this.win.open('log');
+      case 'audio': return this.win.connectDialog('sound');
+      case 'meter': { const fns = METER_FNS.map(f => f.id), i = fns.indexOf(s.get('meterFn')); s.set('meterFn', fns[(i + 1) % fns.length]); return; }
+      case 'scope': return this.win.open('settings', 'spectrum');
+      case 'menu': return this.win.open('settings');
+      case 'txen': return this.tx.armed ? this.tx.disarm('operator') : this.win.confirmArm();
+      case 'stop': this.tx.emergency(); r.stopCW(); return;
+      case 'cat': return this.win.connectDialog();
+      case 'full': return this.win.open('settings');
+      case 'multi': return;
+    }
+  }
+  /** RADE mode: FreeDV's digital voice, decoded and encoded in this computer. */
+  async radeMode() {
+    if (this.rade.active) { this.toast('RADE is on. Choose another mode to leave it.', 'info'); return; }
+    if (!this.rade.loaded) this.toast('Starting RADE V1…', 'info', 2500);
+    if (await this.rade.enter()) {
+      this.toast('RADE V1: listening' + (this.audio.source === 'none' ? ' – choose the radio\'s sound card under Settings → Sound' : '') + '. PTT transmits a RADE over.', 'info', 5000);
+      if (this.audio.source === 'none') this.autoAudio();
+    }
+  }
+  pttPress() {
+    if (this.rade.active) { if (!this.rade.tx.on) this.rade.startOver(); else this.rade.endOver(); return; }
+    const mode = this.settings.get('pttMode') || 'toggle', ph = this.tx.phase;
+    if (mode === 'toggle') { if (ph === 'rx') this.tx.ptt(true); else this.tx.ptt(false); }
+    else this.tx.ptt(true);
+  }
+  /** the PTC was connected or released: the PACTOR lamp follows, and a toast says so */
+  pactorChanged() { const on = this.win.pactor.active; this.toast(on ? 'PTC connected in host mode – Pactor and Winlink ready' : 'PTC released – Pactor is off', on ? 'info' : 'info', 3500); }
+  pttRelease() { if ((this.settings.get('pttMode') || 'toggle') !== 'hold') return; if (this.rade.active) { if (this.rade.tx.on) this.rade.endOver(); return; } if (this.tx.phase !== 'rx') this.tx.ptt(false); }
+  /* band memories and band-stacking registers (three per band) */
+  saveBandState() {
+    const st = this.radio.state, b = bandOf(this.radio.freq); if (!b) return;
+    const rc = this.settings.radio(this.radio.profileId), stack = rc.bandMem[b.id] || (rc.bandMem[b.id] = { i: 0, regs: [] });
+    stack.regs[stack.i] = { f: this.radio.freq, mode: st.mode, filter: st.filter, step: this.settings.get('step') }; this.settings.save();
+  }
+  bandPress(id, cycle = false) {
+    if (!id) return; const r = this.radio, b = BANDS.find(x => x.id === id);
+    if (!r.bandOk(id)) return this.toast(b.label + ' is not available on this radio (set its bands in Settings → Radio)', 'info');
+    if (this.rade.active && RADE_BANDS[id]) { this.saveBandState(); r.setFreq(RADE_BANDS[id]); this.rade.applySideband(true); this.toast('RADE: ' + (RADE_BANDS[id] / 1e6).toFixed(3) + ' MHz ' + (RADE_BANDS[id] < 10e6 && id !== '60' ? 'LSB' : 'USB') + ' – the usual FreeDV frequency', 'info', 3000); return; }   // RADE: FreeDV's frequency on that band
+    const rc = this.settings.radio(r.profileId), cur = bandOf(r.freq);
+    this.saveBandState();
+    const stack = rc.bandMem[id] || (rc.bandMem[id] = { i: 0, regs: [] });
+    if (cur && cur.id === id || cycle) stack.i = (stack.i + 1) % 3;
+    const reg = stack.regs[stack.i] || { f: b.def, mode: b.defMode, step: this.settings.get('step') };
+    if (!stack.regs[stack.i]) stack.regs[stack.i] = reg;
+    r.setFreq(reg.f); if (reg.mode && r.modeOk(reg.mode)) r.setMode(reg.mode); if (reg.step) this.settings.set('step', reg.step);
+    this.sfx.play('relay', .5); this.settings.save();
+    this.toast(b.label + '  ·  band stack ' + (stack.i + 1) + ' of 3', 'info', 900);
+  }
+  /** Receive functions done in the computer for radios that cannot do them over CAT. */
+  localButton(id) {
+    const L = this.local, a = this.audio;
+    if (id === 'nb' || id === 'nr' || id === 'anf') { L[id] = !L[id]; a.setDsp({ [id]: L[id] }); }
+    else if (id.startsWith('agc')) { const m = id.slice(3); L.agc = L.agc === m ? 'off' : m; a.setDsp({ agc: L.agc }); }
+    else if (id === 'moni') { L.moni = !L.moni; this.txAudio.setMonitor(L.moni); }
+    const names = { nb: 'Noise blanker', nr: 'Noise reduction', anf: 'Automatic notch', moni: 'Transmit monitor' };
+    const txt = id.startsWith('agc') ? (L.agc === 'off' ? 'AGC off' : 'AGC ' + { F: 'fast', M: 'medium', S: 'slow' }[L.agc]) : names[id] + (L[id] ? ' on' : ' off');
+    this.showTip(id, txt + '  ·  COMPUTER DSP');
+    if (a.source === 'none') this.toast(txt + ' – works on the radio\'s USB receive audio once that is connected', 'info');
+  }
+  flashUnsupported(id) { this.toast('The ' + this.radio.profile.name + ' ' + this.unsupportedReason(id), 'info', 4200); }
+  /** why the selected radio cannot do this control, e.g. 'has no attenuator that can be switched over CAT' */
+  unsupportedReason(id) {
+    const r = this.radio;
+    return { att: 'has no attenuator that can be switched over CAT', pre: 'has no preamplifier that can be switched over CAT', bkin: 'cannot switch break-in over CAT',
+      keyer: 'cannot switch its keyer over CAT', tuner: 'has no antenna tuner that can be controlled over CAT', vox: 'cannot switch VOX over CAT', xit: 'has no XIT over CAT',
+      rit: 'has no RIT over CAT', split: 'has no split over CAT', aeqb: 'has no A=B over CAT', swap: 'has no VFO swap over CAT', rf: 'has no RF gain control over CAT',
+      cwSpeed: 'has no keyer speed control over CAT',
+      sql: 'has no squelch control over CAT', mic: 'has no microphone gain control over CAT', monLevel: 'has no monitor level control over CAT', nrLevel: 'has no noise reduction level over CAT',
+      pwr: r.profileId.startsWith('q') ? 'sets its output power from the supply voltage – it cannot be set over CAT' : 'has no power control over CAT' }[id] || 'cannot do this over CAT';
+  }
+  /* ---------------- per-frame animation of lights and moving parts ---------------- */
+  animate(dt) {
+    const p = this.panel, r = this.radio, st = r.state, br = this.settings.get('bright'), pw = this.powered;
+    this.syncKnobs(false);
+    // knobs: the one being turned follows the hand exactly; others glide to their new position
+    let moving = false;
+    for (const [id, k] of Object.entries(p.knobs)) {
+      const d = k.target - k.angle; if (Math.abs(d) < 1e-4) continue; if (k.apply) moving = true;   // a round knob turning casts the same shadow: no shadow redraw (smoother turning)
+      k.angle = this.dragging && this.dragging.id === id ? k.target : k.angle + d * (1 - Math.exp(-dt * 30)); if (k.apply) k.apply(k.angle); else k.rot.rotation.z = k.angle;
+    }
+    const band = bandOf(r.freq);
+    for (const [id, o] of Object.entries(p.buttons)) {
+      let on = false, enabled = true, col = 0xffa630;
+      if (id.startsWith('band:')) { on = band && band.id === id.slice(5); enabled = r.bandOk(id.slice(5)); }
+      else if (id === 'mode:RADE') { on = this.rade.active; enabled = r.modeOk('USB'); }
+      else if (id.startsWith('mode:')) { on = !this.rade.active && st.mode === id.slice(5); enabled = r.modeOk(id.slice(5)); }
+      else switch (id) {
+        case 'agcF': case 'agcM': case 'agcS': { const rt = this.ctlRoute(id); on = rt === 'radio' ? st.agc === id.slice(3) : this.local.agc === id.slice(3); enabled = rt !== 'none'; col = 0x5bff8a; break; }
+        case 'att': case 'pre': case 'nb': case 'nr': case 'anf': case 'vox': case 'bkin': case 'keyer': case 'tuner': case 'moni': { const rt = this.ctlRoute(id); on = rt === 'radio' ? !!st[id] : !!this.local[id]; enabled = rt !== 'none'; col = 0x5bff8a; break; }
+        case 'notch': on = this.ctlRoute(id) === 'radio' ? !!st.notch : this.local.notch; col = 0x5bff8a; break;
+        case 'mute': on = this.local.mute; col = 0xff6a3a; break;
+        case 'lock': on = st.lock || this.local.lock; col = 0xff6a3a; break;
+        case 'split': on = st.split; enabled = r.supports('split'); break;
+        case 'rit': case 'xit': on = st[id]; enabled = r.supports(id); break;
+        case 'aeqb': case 'swap': enabled = r.supports(id); break;
+        case 'vfoAB': on = st.vfo === 'B'; break;
+        case 'clicks': on = !!this.settings.get('encoderClicks'); col = 0x5bff8a; break;
+        case 'pactor': on = this.win.pactor.active; col = 0x5bff8a; break;
+        case 'txen': on = this.tx.armed; enabled = r.connected; col = 0xffa020; break;
+        case 'stop': on = this.tx.phase !== 'rx'; col = 0xff2a1a; break;
+        case 'cat': on = r.connected; col = r.status === 'CONNECTED' ? 0x5bff8a : 0xffc040; break;
+        case 'power': on = pw; break;
+      }
+      if (!pw && id !== 'power') { on = false; }
+      if (o.enabled !== enabled) { o.enabled = enabled; o.lmat && (o.lmat.opacity = enabled ? 1 : .28); }
+      if (o.press > 0) moving = true; o.press = Math.max(0, o.press - dt * 6); o.grp.position.z = -o.press * .1;
+      if (o.round) continue;
+      const lit = pw ? (on ? 1 : 0) : 0;
+      o.ledMat.color.setHex(lit ? col : 0x120a03).multiplyScalar(lit ? 2.2 * br.leds : 1);
+      o.lmat.emissiveIntensity = pw ? (enabled ? .55 : .12) * br.buttons * (on ? 1.4 : 1) : 0;
+      o.lmat.emissive.setHex(on ? col : 0xfff2de);
+    }
+    // power and PTT rings
+    p.buttons.power.ringMat.color.setHex(pw ? 0x22ff66 : 0xff2a10).multiplyScalar(pw ? 1.6 * br.leds : .6);
+    const ph = this.tx.phase, pc = ph === 'tx' || ph === 'tx-ext' ? 0xff2010 : ph.startsWith('pending') ? 0xffa010 : 0x20ff60;
+    p.buttons.ptt.ringMat.color.setHex(pw ? pc : 0x050505).multiplyScalar(pw ? 2 * br.leds : 1);
+    const led = (id, c, on) => p.leds[id].color.setHex(on && pw ? c : 0x0c0c0c).multiplyScalar(on && pw ? 2.4 * br.leds : 1);
+    led('cat', r.status === 'CONNECTED' ? 0x30ff60 : 0xffb020, r.connected); led('rxaudio', 0x30ff60, this.audio.source !== 'none'); led('armed', 0xffa020, this.tx.armed);
+    led('rx', 0x30ff60, !st.tx && ph === 'rx'); led('tx', 0xff2a10, st.tx || ph === 'tx');
+    this.win.tick(dt); this.moving = moving;
+  }
+  /* ---------------- pointer, wheel, touch ---------------- */
+  bindPointer() {
+    const el = this.panel.renderer.domElement, ray = new T.Raycaster(), ndc = new T.Vector2();
+    const hit = e => { const b = el.getBoundingClientRect(); ndc.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1); ray.setFromCamera(ndc, this.panel.camera); const h = ray.intersectObjects(this.panel.pick, false)[0]; return h ? { ctl: h.object.userData.ctl, uv: h.uv, point: h.point } : null; };
+    const centrePx = k => { const v = new T.Vector3(); k.grp.getWorldPosition(v); v.project(this.panel.camera); const b = el.getBoundingClientRect(); return { x: (v.x + 1) / 2 * b.width + b.left, y: (1 - v.y) / 2 * b.height + b.top }; };
+    const radiusPx = k => { const c = centrePx(k), v = new T.Vector3(); k.grp.getWorldPosition(v); v.x += k.r / 10; v.project(this.panel.camera); const b = el.getBoundingClientRect(); return Math.abs((v.x + 1) / 2 * b.width + b.left - c.x); };
+    const tftPx = uv => ({ x: uv.x * this.tft.W, y: (1 - uv.y) * this.tft.H });
+    el.addEventListener('contextmenu', e => e.preventDefault());
+    el.addEventListener('pointerleave', () => { this.tipKey = null; this.hideTip(); this.tft.cursor = null; this.tft.hoverDigit = null; });
+    el.addEventListener('pointerdown', e => {
+      const h = hit(e); if (!h) return; el.setPointerCapture(e.pointerId);
+      if (h.ctl.type === 'knob' && this.panel.knobs[h.ctl.id].slider) {   // fader: drag the cap; a click in the slot moves it a notch that way
+        const k = this.panel.knobs[h.ctl.id], b = el.getBoundingClientRect(), px = dx => { const v = new T.Vector3(); k.grp.getWorldPosition(v); v.x += dx; v.project(this.panel.camera); return (v.x + 1) / 2 * b.width + b.left; };
+        const left = px(-k.len / 20), lenPx = Math.max(20, px(k.len / 20) - left);
+        if (h.ctl.part !== 'cap') { const d = this.knobDef(h.ctl.id), v0 = this.knobVals[h.ctl.id] ?? (d ? d.get() : 0), f0 = d ? (v0 - d.min) / (d.max - d.min) : .5, f = (e.clientX - left) / lenPx; this.knobDelta(h.ctl.id, Math.sign(f - f0) * Math.min(30, Math.abs(f - f0) * 300)); }
+        this.dragging = { id: h.ctl.id, slider: true, x: e.clientX, lenPx, t: performance.now() };
+      }
+      else if (h.ctl.type === 'knob') { const k = this.panel.knobs[h.ctl.id], c = centrePx(k), rp = radiusPx(k), d = Math.hypot(e.clientX - c.x, e.clientY - c.y); this.dragging = { id: h.ctl.id, c, rp, circ: d > rp * .35, a: Math.atan2(e.clientY - c.y, e.clientX - c.x), y: e.clientY, t: performance.now() }; }
+      else if (h.ctl.type === 'button') { const o = this.panel.buttons[h.ctl.id]; o.press = 1; this.pressed = h.ctl.id; this.press(h.ctl.id); this.refreshTipAfterPress(h.ctl); }
+      else if (h.ctl.type === 'tft') { const p = tftPx(h.uv), f = this.tft.freqAt(p.x, p.y);
+        if (f != null && e.button === 0) { const f0 = this.radio.freq; this.spectrum.tuneTo(this.radio, this.spectrum.snapToSignal(this.radio, f)); this.radio.logLine('info', null, `Band scope click: ${(f0 / 1e6).toFixed(6)} → ${(this.radio.freq / 1e6).toFixed(6)} MHz`); this.sfx.play('detent'); }
+        else if (e.button === 0 && this.tft.inKeypad(p.x, p.y)) { this.sfx.play('button'); this.win.open('keypad'); } }   // the KEYPAD button in the display opens the frequency pad; a click on a digit does nothing
+      else if (h.ctl.type === 'meter') { if (e.button === 2) { const s = this.settings; s.set('meterStyle', s.get('meterStyle') === 'digital' ? 'analogue' : 'digital'); } else this.press('meter'); }
+    });
+    el.addEventListener('pointermove', e => {
+      const d = this.dragging;
+      if (d) {
+        const now = performance.now(), dtm = Math.max(1, now - d.t); let deg;
+        if (d.slider) deg = (e.clientX - d.x) / d.lenPx * 300, d.x = e.clientX;
+        else if (d.circ) {
+          // turning round the knob: near its centre the angle swings wildly (a small slip across the middle looks like half a turn
+          // backwards), so there the movement is ignored, and no single mouse event may turn the knob more than 45°
+          const a = Math.atan2(e.clientY - d.c.y, e.clientX - d.c.x), r = Math.hypot(e.clientX - d.c.x, e.clientY - d.c.y);
+          let da = a - d.a; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI; d.a = a;
+          deg = r < d.rp * .3 || Math.abs(da) > Math.PI / 2 ? 0 : clamp(da * 180 / Math.PI, -45, 45);
+          if (!deg) { d.t = now; return; }
+        }
+        else { deg = clamp((d.y - e.clientY) * 1.2, -45, 45); d.y = e.clientY; }
+        d.t = now; this.knobDelta(d.id, deg, Math.abs(deg) / dtm * 1000); return;
+      }
+      const h = hit(e); el.style.cursor = h && (h.ctl.type === 'knob' || h.ctl.type === 'button' || h.ctl.type === 'meter') ? 'pointer' : 'default';
+      if (h && h.ctl.type === 'tft') { const p = tftPx(h.uv); this.tft.cursor = p; this.tft.hoverDigit = this.tft.digitAt(p.x, p.y); if (this.tft.freqAt(p.x, p.y) != null) el.style.cursor = 'default'; else if (this.tft.inKeypad(p.x, p.y) || this.tft.hoverDigit != null) el.style.cursor = 'pointer'; }
+      else { this.tft.cursor = null; this.tft.hoverDigit = null; }
+      this.hoverTip(h, e);
+    });
+    const up = e => { this.dragging = null; if (this.pressed === 'ptt') this.pttRelease(); this.pressed = null; };
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    el.addEventListener('wheel', e => {
+      const h = hit(e); if (!h) return; e.preventDefault(); const dir = e.deltaY < 0 ? 1 : -1;
+      if (h.ctl.type === 'knob') { const now = performance.now(), sp = this._wt ? 1000 / Math.max(8, now - this._wt) * 25 : 0; this._wt = now; this.knobDelta(h.ctl.id, h.ctl.id === 'vfo' ? dir * 3.6 : dir * (h.ctl.id === 'ritKnob' || h.ctl.id === 'multi' ? 15 : 6), sp); }
+      else if (h.ctl.type === 'tft') {
+        const p = tftPx(h.uv), dg = this.tft.digitAt(p.x, p.y);
+        if (dg != null) { if (!(this.radio.state.lock || this.local.lock)) { this.radio.tune(dir * Math.pow(10, dg)); this.sfx.play('detent', .5); } }
+        else if (this.tft.freqAt(p.x, p.y) != null) { const s = this.settings.get('spectrum'); if (e.ctrlKey || e.altKey) { if (s.autoScope !== false) { const fp = clamp(Math.round(((s.floorPos ?? .2) + dir * .05) * 20) / 20, 0, .6); this.settings.patch('spectrum', { floorPos: fp }); this.toast('Noise floor at ' + Math.round(fp * 100) + '% of the scope height', 'info', 1200); } else { const rf = clamp((s.ref ?? -20) - dir * 2, -80, 20); this.settings.patch('spectrum', { ref: rf }); this.toast('Reference level ' + rf + ' dB', 'info', 1200); } } else if (e.shiftKey) this.settings.patch('spectrum', { pan: clamp((s.pan || 0) - dir * .1, -1, 1) }); else this.settings.patch('spectrum', { zoom: clamp((s.zoom || 1) * (dir > 0 ? 1.25 : .8), 1, 32) }); }
+      }
+    }, { passive: false });
+  }
+  bindKeys() {
+    addEventListener('keydown', e => {
+      if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+      const step = this.settings.get('step'), k = e.key;
+      // pointer resting on a digit of the frequency: the arrow keys (and + / −) change that digit
+      const dg = this.tft.hoverDigit, up = k === 'ArrowUp' || k === 'ArrowRight' || k === '+', dn = k === 'ArrowDown' || k === 'ArrowLeft' || k === '-';
+      if (dg != null && (up || dn)) { e.preventDefault(); if (this.radio.state.lock || this.local.lock) return this.showTip('lock', 'LOCKED – press LOCK to tune'); this.radio.tune((up ? 1 : -1) * Math.pow(10, dg)); this.sfx.play('detent', .5); return; }
+      if (k === 'ArrowUp' || k === 'ArrowRight') { e.preventDefault(); this.knobDelta('vfo', 3.6 * (e.shiftKey ? 10 : 1)); }
+      else if (k === 'ArrowDown' || k === 'ArrowLeft') { e.preventDefault(); this.knobDelta('vfo', -3.6 * (e.shiftKey ? 10 : 1)); }
+      else if (k === 'PageUp') this.radio.tune(step * 100); else if (k === 'PageDown') this.radio.tune(-step * 100);
+      else if (k === 'Escape') { if (this.tx.phase !== 'rx') this.tx.emergency(); this.win.closeTop(); }
+      else if (k === 'F11') { e.preventDefault(); this.fullscreen(); }
+      else if (/^F[1-8]$/.test(k) && this.win.isOpen('cw')) { e.preventDefault(); this.win.cwMemory(+k.slice(1) - 1); }
+      else if (k === 's' || k === 'S') this.press('step');
+      else if (k === 'l' && e.ctrlKey) { e.preventDefault(); this.win.open('log'); }
+      else if (k === 'Enter' && e.ctrlKey) this.win.open('keypad');
+      else if (k === ' ' && (this.settings.get('spaceIsPtt'))) { e.preventDefault(); this.pttPress(); }
+    });
+    addEventListener('keyup', e => { if (e.key === ' ' && this.settings.get('spaceIsPtt')) this.pttRelease(); });
+  }
+  /** Pointer over a control: its tip appears when the pointer arrives, stays up to 7 s, and goes when the pointer leaves.
+      Moving within the same control only moves the tip (knob values are refreshed). */
+  hoverTip(h, e) {
+    let key = null, extra = {};
+    if (h && h.ctl.type === 'tft') { const p = { x: h.uv.x * this.tft.W, y: (1 - h.uv.y) * this.tft.H }; extra.zone = this.tft.freqAt(p.x, p.y) != null ? 'scope' : this.tft.inKeypad(p.x, p.y) ? 'keypad' : null; if (extra.zone) key = 'tft:' + extra.zone; }   // no tip over the digits: it would cover them
+    else if (h) key = h.ctl.type + ':' + h.ctl.id;
+    if (!key) { this.tipKey = null; this.hideTip(); return; }
+    const t = $('tip');
+    this._tipBelow = key === 'tft:keypad';   // under the pointer, so it does not cover the frequency
+    if (key !== this.tipKey) { this.tipKey = key; const tip = tipFor(this, h.ctl, extra); if (!tip) { this.hideTip(); return; } this.showTip(key, tip, e, extra.zone === 'scope' ? 4000 : 7000); return; }
+    if (t.style.display === 'none') return;
+    if (h.ctl.type === 'knob') { const tip = tipFor(this, h.ctl, extra); if (tip) $('tipTitle').textContent = tip.title; }
+    this.placeTip(e);
+  }
+  /** after a switch-type button is pressed, the tip shows its new state (buttons that open windows hide the tip) */
+  refreshTipAfterPress(ctl) {
+    const key = 'button:' + ctl.id, live = /^(band:|mode:)/.test(ctl.id) || ['att', 'pre', 'agcF', 'agcM', 'agcS', 'nb', 'nr', 'anf', 'notch', 'vox', 'bkin', 'keyer', 'tuner', 'moni', 'mute', 'lock', 'vfoAB', 'aeqb', 'swap', 'split', 'rit', 'xit', 'meter', 'bstk', 'power', 'ptt', 'stop'].includes(ctl.id);
+    if (!live) { this.hideTip(); return; }
+    setTimeout(() => { if (this.tipKey !== key || $('tip').style.display === 'none') return; const tip = tipFor(this, ctl); if (tip) this.showTip(key, tip, null, 5000); }, 250);
+  }
+  /** text: a line, or { title, help } */
+  showTip(id, text, e, ms = 1600) {
+    const t = $('tip'); if (!text) return; const o = typeof text === 'string' ? { title: text } : text;
+    $('tipTitle').textContent = o.title || ''; $('tipHelp').textContent = o.help || ''; $('tipHelp').style.display = o.help ? 'block' : 'none';
+    t.style.display = 'block'; if (e) this.placeTip(e);
+    clearTimeout(this.tipT); this.tipT = setTimeout(() => this.hideTip(), ms);
+  }
+  placeTip(e) {
+    const t = $('tip'), w = t.offsetWidth, hgt = t.offsetHeight;
+    let x = e.clientX + 18, y = this._tipBelow ? e.clientY + 28 : e.clientY - hgt - 14; if (x + w > innerWidth - 8) x = Math.max(8, e.clientX - w - 18); if (y < 8) y = e.clientY + 24;
+    t.style.left = x + 'px'; t.style.top = y + 'px';
+  }
+  hideTip() { $('tip').style.display = 'none'; }
+  toast(msg, kind = 'info', ms = 3200) {
+    const d = document.createElement('div'); d.className = 'toast ' + kind; d.textContent = msg; $('toasts').appendChild(d);
+    if (kind === 'danger' || kind === 'warn') this.sfx.play('warn', kind === 'danger' ? 1 : .5);
+    setTimeout(() => { d.style.opacity = 0; setTimeout(() => d.remove(), 400); }, kind === 'danger' ? 9000 : ms);
+  }
+  fullscreen() { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => { }); }
+}
+// The embedded fonts must be ready before the panel engraving and display are painted.
+window.addEventListener('DOMContentLoaded', async () => {
+  try { await Promise.all(['500 20px Roboto', '600 20px Roboto', 'italic 900 20px Inter', '600 20px Inter', '300 20px "Inter Display"', '400 20px "Inter Display"'].map(f => document.fonts.load(f))); } catch (e) { }
+  try { new App(); } catch (e) { console.error(e); document.body.insertAdjacentHTML('beforeend', '<pre style="color:#f88;position:fixed;top:10px;left:10px;z-index:200">' + e.stack + '</pre>'); }
+});
