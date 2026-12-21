@@ -41,6 +41,7 @@ export const BUTTONS = [
   // beside the main dial: its step, and its click sound
   { id: 'step', label: 'STEP', x: 316, y: 100, w: 18, h: 8 },
   { id: 'clicks', label: 'CLICKS', x: 316, y: 113, w: 18, h: 8 },
+  { id: 'voice', label: 'VOICE', x: 316, y: 126, w: 18, h: 8 },
 ];
 export const POWER = { x: 14, y: 31, r: 5.2 };
 export const PTT = { x: 420, y: 158, r: 10 };

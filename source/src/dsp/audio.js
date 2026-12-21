@@ -92,9 +92,17 @@ export class AudioEngine extends EventTarget {
     this.notch.type = a.notchOn ? 'notch' : 'allpass'; this.notch.frequency.value = a.notchHz;
     this.eq.forEach((e, i) => e.gain.setTargetAtTime(a.eq[i] || 0, t, .05));
     this.outGain.gain.setTargetAtTime(this.afLocal ?? 1, t, .03);
-    this.mute.gain.setTargetAtTime(this.muted || this.iqMute || this.radeMute ? 0 : 1, t, .02);
+    this.mute.gain.setTargetAtTime(this.muted || this.iqMute || this.radeMute || this.txMute ? 0 : 1, t, this.txMute ? .003 : .02);
   }
   setMuted(m) { this.muted = m; this.applyFilters(); }
+  /** While the radio transmits, its USB "receive" audio is only noise from the transmitter (a user heard a harsh buzz
+      when keying a QMX into a dummy load). Muted at once on transmit; back 300 ms after receive, when the receiver has settled.
+      The scope and decoders still get the audio – only the PC loudspeaker is muted. */
+  setTxMute(on) {
+    clearTimeout(this._txm);
+    if (on) { if (!this.txMute) { this.txMute = true; this.applyFilters(); } }
+    else if (this.txMute) this._txm = setTimeout(() => { this.txMute = false; this.applyFilters(); }, 300);
+  }
   /** PC loudspeaker volume: 0…1 knob. Half way = unity gain; from there up to +30 dB, because the QMX's USB audio is quiet
       and weak signals need it (a limiter keeps strong ones in check). */
   setLocalAf(v) { this.afLocal = afGain(v); if (this.started) this.applyFilters(); }

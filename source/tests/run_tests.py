@@ -306,6 +306,69 @@ async def drag_test(pg):
     await pg.evaluate("(async()=>{ await HF.radio.disconnect(); })()")
     await pg.set_viewport_size({'width': 1920, 'height': 1080}); await pg.evaluate("dispatchEvent(new Event('resize'))")
     return [('PASS ' if worst > -100 and tr[-1] > tr[0] else 'FAIL ') + 'drag: turning the dial round and slipping across its centre never throws the frequency back' + ('' if worst > -100 else '  worst step %d Hz' % worst)]
+VOICE_TEST = r"""
+async () => {
+  const A = HF, V = A.voice, out = [], ok = (c, n, e = '') => out.push((c ? 'PASS ' : 'FAIL ') + 'voice: ' + n + (c ? '' : '  ' + e)), sleep = ms => new Promise(r => setTimeout(r, ms));
+  if (A.radio.connected) await A.radio.disconnect();
+  SIM.use('kw'); A.radio.selectProfile('qmxp'); await A.radio.connect(); await sleep(1500);
+  const sim = SIM.sim, say = t => { V.quietUntil = 0; V.armedUntil = V.armedUntil; return V.handleText(t); };
+  A.local.lock = false;
+  say('radio forty metres'); await sleep(900); ok(A.radio.freq >= 7e6 && A.radio.freq < 7.3e6 && sim.freq === A.radio.freq, '"Radio, forty metres" → 40 m band', A.radio.freq + ' ' + sim.freq);
+  say('radio seven oh seven four'); await sleep(900); ok(A.radio.freq === 7074000 && sim.freq === 7074000, '"Radio, seven oh seven four" → 7.074 MHz on the radio', A.radio.freq + ' ' + sim.freq);
+  ok(V.lastSaid === '7.074', 'spoken reply "7.074"', V.lastSaid);
+  say('radio upper sideband'); await sleep(900); ok(A.radio.state.mode === 'USB', '"Radio, upper sideband" → USB', A.radio.state.mode);
+  say('radio up five hundred'); await sleep(900); ok(A.radio.freq === 7074500, '"Radio, up five hundred" → +500 Hz', A.radio.freq);
+  say('radio undo'); await sleep(900); ok(A.radio.freq === 7074000, '"Radio, undo" → back to 7.074', A.radio.freq);
+  say('forty metres twenty metres'); await sleep(300); ok(A.radio.freq === 7074000, 'nothing happens without the call word', A.radio.freq);
+  say('Radio.'); ok(V.armedUntil > performance.now(), 'a bare "Radio" waits for the command');
+  say('twenty metres'); await sleep(900); ok(A.radio.freq >= 14e6 && A.radio.freq < 14.35e6, '…then "twenty metres" works without the call word', A.radio.freq);
+  say('radio cw'); await sleep(900); ok(A.radio.state.mode === 'CW', '"Radio, CW" → CW', A.radio.state.mode);
+  A.radio.setFreq(14230000); await sleep(800);
+  say('radio what frequency'); ok(/^14\.230, C W/.test(V.lastSaid), '"Radio, what frequency" reads back frequency and mode', V.lastSaid);
+  say('radio transmit'); await sleep(400); ok(A.tx.phase === 'rx' && !sim.tx && V.lastSaid === 'Transmit is not enabled', '"Radio, transmit" refused while TX ENABLE is off', A.tx.phase + ' ' + V.lastSaid);
+  const af0 = A.knobVals.af ?? A.knobDef('af').get(); say('radio louder'); ok((A.knobVals.af ?? 0) > af0 + .05, '"Radio, louder" raises AF', af0 + ' → ' + A.knobVals.af);
+  say('radio mute'); ok(A.local.mute === true, '"Radio, mute"'); say('radio unmute'); ok(A.local.mute === false, '"Radio, unmute"');
+  say('radio step one k'); ok(A.settings.get('step') === 1000, '"Radio, step one k"', A.settings.get('step')); A.settings.set('step', 10);
+  say('radio lock'); ok(A.local.lock || A.radio.state.lock, '"Radio, lock"'); const fl = A.radio.freq; say('radio ten metres'); await sleep(300); ok(A.radio.freq === fl && V.lastSaid === 'The dial is locked', 'locked dial: band change refused'); say('radio unlock'); await sleep(700); ok(!(A.local.lock || A.radio.state.lock), '"Radio, unlock"');
+  say('radio banana split sundae'); ok(V.lastSaid === 'Say again', 'nonsense after "Radio" → "Say again"', V.lastSaid);
+  await A.mem.put({ ch: 7, freq: 3573000, mode: 'USB-D' }); say('radio memory seven'); await sleep(1200); ok(A.radio.freq === 3573000, '"Radio, memory seven" recalls the memory', A.radio.freq); await A.mem.del(7);
+  // the VOICE button: without speech recognition it explains and stays off
+  const SR0 = V.SR; V.SR = null; A.press('voice'); await sleep(50); const bn = document.getElementById('voiceBanner');
+  ok(!V.on && bn && /Chrome/.test(bn.textContent), 'VOICE button without speech recognition explains why', bn && bn.textContent); V.SR = SR0; bn.style.display = 'none';
+  ok(!!A.panel.buttons.voice, 'VOICE button on the panel');
+  V.SR = function () { }; await V.start(); ok(!V.on && /cannot run from a file/.test(document.getElementById('voiceBanner').textContent), 'opened as a file: says to use the .bat or the website'); V.SR = SR0;
+  V.micFail({ name: 'NotReadableError', message: 'Could not start audio source' }); const t2 = document.getElementById('voiceBanner').textContent;
+  ok(/Windows would not open the microphone/.test(t2) && /NotReadableError/.test(t2) && !/blocked/.test(t2), 'a busy microphone is reported as busy, with Chrome\'s own error', t2);
+  // listening banner: microphone name, what was heard (even without "Radio"), and why there is an echo
+  V.on = true; V.state = 'listening'; V.micName = 'Headset Microphone (USB)'; V.quietUntil = 0; V.handleText('hello there'); V.idleBanner();
+  let t3 = document.getElementById('voiceBanner').textContent; ok(/Headset Microphone/.test(t3) && /Heard: "hello there"/.test(t3), 'listening banner names the microphone and shows what was heard', t3);
+  const src0 = A.audio.source, lab0 = A.audio.deviceLabel; A.audio.source = 'audio'; A.audio.deviceLabel = 'Mikrofon (Realtek(R) Audio)'; V.idleBanner(); t3 = document.getElementById('voiceBanner').textContent;
+  ok(/not the radio – that is the echo/.test(t3), 'receive audio from a PC microphone is named as the echo', t3);
+  A.audio.deviceLabel = 'Lautsprecher (QMX Digital Audio Interface)'; V.idleBanner(); ok(!/echo/.test(document.getElementById('voiceBanner').textContent), 'no echo warning when receive audio is the QMX');
+  // choosing the voice microphone in the banner saves it and restarts listening on it
+  const dv0 = A.audio.devices, rs0 = V.restartMic; let restarted = 0; V.restartMic = () => restarted++;
+  A.audio.devices = async () => ({ inputs: [{ deviceId: 'qmx1', label: 'Mikrofon (QMX Digital Audio Interface)' }, { deviceId: 'desk1', label: 'Mikrofon (Desk USB)' }], outputs: [] });
+  V.idleBanner(); await sleep(100); const sel = document.getElementById('voiceMicSel');
+  ok(sel && sel.options.length === 2 && /the radio – not for voice/.test(sel.options[0].text), 'banner lists the microphones and marks the QMX', sel && [...sel.options].map(o => o.text).join(' | '));
+  sel.value = 'desk1'; sel.dispatchEvent(new Event('change')); ok(A.settings.get('voiceMic') === 'desk1' && restarted === 1, 'choosing the desk microphone saves it and restarts listening');
+  // buttons in the box: Commands → list with ✕ Close back to listening; Hide; VOICE shows it again
+  const btn = t => [...document.querySelectorAll('#voiceBanner button')].find(b => b.textContent.includes(t)), bnr = () => document.getElementById('voiceBanner');
+  document.getElementById('voiceMain').click(); ok(/Listening/.test(document.getElementById('voiceMain').textContent), 'clicking the box itself does not open the list');
+  btn('Commands').click(); ok(/You can say/.test(bnr().textContent) && !!btn('Close'), '📋 Commands shows the list with a Close button');
+  btn('Close').click(); ok(/Listening/.test(document.getElementById('voiceMain').textContent) && !!btn('Hide'), '✕ Close goes back to the listening box');
+  btn('Hide').click(); ok(bnr().style.display === 'none' && V.on, '▁ Hide hides the box, still listening');
+  A.press('voice'); ok(bnr().style.display !== 'none' && V.on, 'VOICE shows the hidden box again (does not stop)');
+  A.audio.devices = dv0; V.restartMic = rs0; A.settings.set('voiceMic', null);
+  A.audio.source = src0; A.audio.deviceLabel = lab0; V.on = false; V.state = 'off'; V.lastHeard = '';
+  document.getElementById('voiceBanner').style.display = 'none';
+  // keyed from the radio itself (paddle on the QMX): the PC loudspeaker is muted at once, back 300 ms after receive
+  sim.tx = true; let w = 0; while (!A.audio.txMute && w < 40) { await sleep(25); w++; }
+  ok(A.audio.txMute === true && A.tx.phase === 'tx-ext', 'radio keyed by its own paddle → PC loudspeaker muted', 'after ' + w * 25 + ' ms, phase ' + A.tx.phase);
+  sim.tx = false; await sleep(450); ok(A.audio.txMute === true || A.tx.phase !== 'rx', 'still muted just after receive (receiver settling)'); await sleep(400);
+  ok(!A.audio.txMute && A.tx.phase === 'rx', 'sound back after receive', A.tx.phase);
+  await A.radio.disconnect(); return out;
+}
+"""
 async def digit_test(pg):
     """Pointer resting on a digit of the frequency, then the arrow keys: that digit changes."""
     await pg.set_viewport_size({'width': 1600, 'height': 860}); await pg.evaluate("dispatchEvent(new Event('resize'))"); await pg.wait_for_timeout(400)
@@ -334,7 +397,7 @@ async def main():
         await pg.goto(SRC, timeout=180000); await pg.wait_for_function('window.HF && window.HF.panel', timeout=180000)
         await pg.mouse.click(5, 5); await pg.wait_for_timeout(1500)
         results = []
-        which = sys.argv[1:] or ['ui', 'tune', 'drag', 'digit', 'click', 'tips', 'kw', 'yaesu', 'civ', 'lost', 'store', 'dsp', 'cw']
+        which = sys.argv[1:] or ['ui', 'tune', 'drag', 'digit', 'click', 'tips', 'kw', 'yaesu', 'civ', 'lost', 'store', 'dsp', 'cw', 'voice']
         if 'ui' in which:
             try: results += await asyncio.wait_for(pg.evaluate(UI_TEST), 120)
             except Exception as e: print('UI TEST STOPPED:', str(e)[:200]); print(await pg.evaluate('window.__ui'))
@@ -346,6 +409,7 @@ async def main():
         if 'store' in which: results += await pg.evaluate(STORE_TEST)
         if 'dsp' in which: results += await asyncio.wait_for(pg.evaluate(DSP_TEST), 200)
         if 'tune' in which: results += await pg.evaluate(TUNE_TEST)
+        if 'voice' in which: results += await asyncio.wait_for(pg.evaluate(VOICE_TEST), 120)
         if 'drag' in which: results += await drag_test(pg)
         if 'digit' in which: results += await digit_test(pg)
         if 'click' in which: results += await click_test(pg)

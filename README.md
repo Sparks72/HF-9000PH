@@ -50,6 +50,7 @@ number pad.
 | IC-7300, FT-710, generic Icom / Yaesu / Kenwood | **written from the manuals, never tried on a real radio** |
 | **RADE V1** digital voice (FreeDV's RADE) | **experimental** – decodes in tests; not yet tried on the air |
 | **Pactor 1–4 and Winlink** through an SCS PTC (host mode) | **experimental** – tested against a simulated PTC and gateway only |
+| **Voice control** ("Radio, forty metres") | **new in 3.18** – commands tested; the speech recognition itself not yet tried at a real station |
 
 Reports from other radios are especially welcome.
 
@@ -81,6 +82,14 @@ If the radio did something unexpected, say what you pressed just before.
 - **PACTOR · WINLINK**: an SCS PTC on its own USB port in host mode – Pactor terminal
   (connect, robust connect, long path) and a Winlink mail client with inbox, outbox,
   attachments and a gateway list that tunes the radio (experimental).
+- **Voice control** (VOICE button or the V key): say "Radio" and a command –
+  "Radio, forty metres", "Radio, seven oh seven four", "Radio, upper sideband",
+  "Radio, up five hundred", "Radio, louder", "Radio, what frequency?". "Stop" always
+  works. English, recognised on your PC by Chrome 139 or newer (it fetches its English
+  speech pack once), with short spoken replies. Transmitting by voice still needs
+  TX ENABLE, and while transmitting only "Receive" and "Stop" are heard.
+- The PC loudspeaker is muted while the radio transmits (also when keyed from the
+  radio's own paddle), so you never hear the transmitter's noise on the USB audio.
 - Complete backup and restore of settings, memories and logbook.
 
 ## Running it from your own PC

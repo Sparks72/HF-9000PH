@@ -99,7 +99,7 @@ ul.checks { line-height: 1.8; color: #cfd3da; }
 </style>
 </head>
 <body>
-<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 3.17 BETA</div></div>
+<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 3.18 BETA</div></div>
 <div id="stage"></div>
 <div id="tip"><div id="tipTitle"></div><div id="tipHelp"></div></div>
 <div id="windows"></div>
@@ -25487,7 +25487,8 @@ registerProcessor('rade-down8k', Down8k);
     // id kept; full screen is on F11
     // beside the main dial: its step, and its click sound
     { id: "step", label: "STEP", x: 316, y: 100, w: 18, h: 8 },
-    { id: "clicks", label: "CLICKS", x: 316, y: 113, w: 18, h: 8 }
+    { id: "clicks", label: "CLICKS", x: 316, y: 113, w: 18, h: 8 },
+    { id: "voice", label: "VOICE", x: 316, y: 126, w: 18, h: 8 }
   ];
   var POWER = { x: 14, y: 31, r: 5.2 };
   var PTT = { x: 420, y: 158, r: 10 };
@@ -25800,15 +25801,11 @@ registerProcessor('rade-down8k', Down8k);
   }
   function legend(text, w, h, dim = false) {
     const K = 16, c = mk(Math.round(w * K), Math.round(h * K)), x = c.getContext("2d");
-    let size = h * K * 0.42;
-    x.font = `600 ${size}px ${FONT_UI}`;
-    try {
-      x.fontStretch = "condensed";
-    } catch (e) {
-    }
-    while (x.measureText(text).width > c.width * 0.86 && size > 6) {
+    let size = h * K * 0.5;
+    x.font = `700 ${size}px ${FONT_UI}`;
+    while (x.measureText(text).width > c.width * 0.88 && size > 6) {
       size -= 1;
-      x.font = `600 ${size}px ${FONT_UI}`;
+      x.font = `700 ${size}px ${FONT_UI}`;
     }
     x.textAlign = "center";
     x.textBaseline = "middle";
@@ -25881,7 +25878,7 @@ registerProcessor('rade-down8k', Down8k);
       this.container = container;
       const r = this.renderer = new WebGLRenderer({ antialias: false, powerPreference: "high-performance", preserveDrawingBuffer: !!opts.test });
       this.quality = 0;
-      r.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
+      r.setPixelRatio(Math.max(1, Math.min(1.5, window.devicePixelRatio || 1)));
       r.toneMapping = ACESFilmicToneMapping;
       r.toneMappingExposure = 1;
       r.shadowMap.enabled = true;
@@ -26333,7 +26330,7 @@ registerProcessor('rade-down8k', Down8k);
     setQuality(q) {
       this.quality = q;
       const dpr = window.devicePixelRatio || 1;
-      this.renderer.setPixelRatio([Math.min(1.5, dpr), Math.min(1.15, dpr), Math.min(1, dpr) * 0.85][q]);
+      this.renderer.setPixelRatio([Math.max(1, Math.min(1.5, dpr)), Math.max(1, Math.min(1.15, dpr)), 1][q]);
       const n = q >= 2 ? 0 : Math.min(4, this.renderer.capabilities.maxSamples || 0);
       for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) if (t.samples !== n) {
         t.samples = n;
@@ -27565,11 +27562,26 @@ function pcm(m) {
       this.notch.frequency.value = a.notchHz;
       this.eq.forEach((e, i) => e.gain.setTargetAtTime(a.eq[i] || 0, t, 0.05));
       this.outGain.gain.setTargetAtTime(this.afLocal ?? 1, t, 0.03);
-      this.mute.gain.setTargetAtTime(this.muted || this.iqMute || this.radeMute ? 0 : 1, t, 0.02);
+      this.mute.gain.setTargetAtTime(this.muted || this.iqMute || this.radeMute || this.txMute ? 0 : 1, t, this.txMute ? 3e-3 : 0.02);
     }
     setMuted(m) {
       this.muted = m;
       this.applyFilters();
+    }
+    /** While the radio transmits, its USB "receive" audio is only noise from the transmitter (a user heard a harsh buzz
+        when keying a QMX into a dummy load). Muted at once on transmit; back 300 ms after receive, when the receiver has settled.
+        The scope and decoders still get the audio – only the PC loudspeaker is muted. */
+    setTxMute(on) {
+      clearTimeout(this._txm);
+      if (on) {
+        if (!this.txMute) {
+          this.txMute = true;
+          this.applyFilters();
+        }
+      } else if (this.txMute) this._txm = setTimeout(() => {
+        this.txMute = false;
+        this.applyFilters();
+      }, 300);
     }
     /** PC loudspeaker volume: 0…1 knob. Half way = unity gain; from there up to +30 dB, because the QMX's USB audio is quiet
         and weak signals need it (a limiter keeps strong ones in check). */
@@ -28180,11 +28192,11 @@ function pcm(m) {
       return n;
     }
     async toCSV() {
-      const rows = await this.list(), esc3 = (v) => {
+      const rows = await this.list(), esc4 = (v) => {
         const s = v == null ? "" : String(v);
         return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
       };
-      return [LOG_FIELDS.join(","), ...rows.map((q) => LOG_FIELDS.map((k) => esc3(q[k])).join(","))].join("\r\n");
+      return [LOG_FIELDS.join(","), ...rows.map((q) => LOG_FIELDS.map((k) => esc4(q[k])).join(","))].join("\r\n");
     }
     async fromCSV(text) {
       const rows = parseCSV(text);
@@ -29132,7 +29144,7 @@ function pcm(m) {
   };
 
   // src/version.js
-  var VERSION = "3.17 beta";
+  var VERSION = "3.18 beta";
   var WL_VERSION = "3.7";
 
   // src/ptc/station.js
@@ -30230,7 +30242,7 @@ function pcm(m) {
         <div class="row">${chk("t_cut", "Return to receive on high SWR (genuine telemetry only)", s.get("swrCut"))}${chk("t_rto", "Also arm the radio's own CAT transmit timeout where it has one (QMX / QDX)", s.get("useRadioTimeout"))}</div>
         <div class="row">${chk("t_inh", "TX INHIBIT (block all transmission)", A.tx.inhibit)}${sel("t_ptt", [["toggle", "PTT: click on / click off"], ["hold", "PTT: hold to transmit"]], s.get("pttMode") || "toggle")}${chk("t_space", "Space bar works as PTT", s.get("spaceIsPtt"))}</div>
         <p class="note warn">A browser cannot guarantee to end a transmission after a USB disconnection, crash or computer failure. Keep the radio's own timeout (time-out timer) switched on.</p><div class="row"><button class="big" id="t_save">Save</button></div>`,
-        keys: () => `<table class="keys">${[["\u2191 / \u2192", "Tune up one step (Shift: ten steps)"], ["\u2193 / \u2190", "Tune down one step (Shift: ten steps)"], ["Page Up / Down", "Tune 100 steps"], ["S", "Next tuning step"], ["Ctrl + Enter", "Frequency keypad"], ["Ctrl + L", "Logbook"], ["F1 \u2026 F8", "CW memories (CW window open)"], ["Esc", "Emergency receive while transmitting; close window"], ["F11", "Full screen"], ["Space", "PTT (if enabled under Transmit protection)"], ["Mouse wheel on a digit", "Change that digit"], ["Double-click the frequency", "Keypad"], ["Mouse wheel on the spectrum", "Zoom (Shift: pan)"], ["Right-click the meter", "Analogue / digital meter"]].map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join("")}</table>`,
+        keys: () => `<table class="keys">${[["\u2191 / \u2192", "Tune up one step (Shift: ten steps)"], ["\u2193 / \u2190", "Tune down one step (Shift: ten steps)"], ["Page Up / Down", "Tune 100 steps"], ["S", "Next tuning step"], ["V", 'Voice control on / off (say "Radio" and a command)'], ["Ctrl + Enter", "Frequency keypad"], ["Ctrl + L", "Logbook"], ["F1 \u2026 F8", "CW memories (CW window open)"], ["Esc", "Emergency receive while transmitting; close window"], ["F11", "Full screen"], ["Space", "PTT (if enabled under Transmit protection)"], ["Mouse wheel on a digit", "Change that digit"], ["Double-click the frequency", "Keypad"], ["Mouse wheel on the spectrum", "Zoom (Shift: pan)"], ["Right-click the meter", "Analogue / digital meter"]].map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join("")}</table>`,
         bandplan: () => `<p class="note">IARU Region 1 by default. Edit the edges for your licence; only bands ticked for transmit can be used.</p><table class="bp"><tr><th>Band</th><th>Lower edge (Hz)</th><th>Upper edge (Hz)</th><th>Transmit</th></tr>${BANDS.map((b) => `<tr><td>${b.label}</td><td><input id="b_lo_${b.id}" type="number" value="${b.lo}"></td><td><input id="b_hi_${b.id}" type="number" value="${b.hi}"></td><td><input type="checkbox" id="b_tx_${b.id}" ${!s.get("txBands") || s.get("txBands").includes(b.id) ? "checked" : ""}></td></tr>`).join("")}</table><div class="row"><button class="big" id="b_save">Save band plan</button></div>`,
         diag: () => `<div class="row"><span class="stat">${esc2(r.profile.name)} \xB7 ${esc2(r.status)} \xB7 sent ${r.queue.sent} \xB7 missed replies ${r.queue.misses}</span><button class="big go" id="g_rep" title="Version, browser, radio, sound, recent errors and the CAT log in one file \u2013 without your Winlink password">Save problem report</button> <button id="g_clear">Clear</button><button id="g_dl">Save log</button></div>
         <div class="term" id="term"></div><div class="row">${sel("g_kind", [["ascii", "ASCII"], ["hex", "Hex bytes"]], "ascii")}<input id="g_cmd" placeholder="Raw command (experts only \u2013 can change radio settings)" style="flex:1"><button id="g_send" ${r.connected ? "" : "disabled"}>Send</button></div>`,
@@ -31269,6 +31281,10 @@ function pcm(m) {
         return r.supports(id) ? { title: "XIT  \xB7  " + onOff(st.xit), help: "Transmit incremental tuning: moves only your transmit frequency. Set the offset with the RIT / XIT knob." } : notHere("XIT");
       case "step":
         return { title: "STEP  \xB7  " + stepTxt(s.get("step")), help: "Chooses how far one click of the main dial moves the frequency. The S key does the same." };
+      case "voice": {
+        const v = A.voice || {};
+        return { title: "VOICE  \xB7  " + (v.on ? "LISTENING" : "OFF"), help: v.on ? 'Say "Radio" and a command, for example "Radio, forty metres" or "Radio, upper sideband". "Stop" always works. If the box is hidden, press VOICE (or V) to show it again; otherwise it stops listening.' : 'Control the radio by voice through the PC microphone. Say "Radio" and a command. Recognition runs on this PC in Chrome. Key: V' };
+      }
       case "clicks":
         return { title: "CLICKS  \xB7  " + onOff(s.get("encoderClicks")), help: "Switches the main dial's click sound on or off." };
       case "keypad":
@@ -31314,6 +31330,869 @@ function pcm(m) {
     return null;
   }
 
+  // src/voice/commands.js
+  var CALL_WORD = "radio";
+  var UNITS = { zero: 0, oh: 0, o: 0, nought: 0, nil: 0, one: 1, won: 1, two: 2, to: 2, too: 2, three: 3, tree: 3, four: 4, for: 4, fower: 4, five: 5, fife: 5, six: 6, seven: 7, eight: 8, ate: 8, nine: 9, niner: 9 };
+  var TEENS = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  var TENS = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  var BANDS2 = ["160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6"];
+  function normalise(text) {
+    return String(text || "").toLowerCase().replace(/(\d),(\d{3})\b/g, "$1$2").replace(/(\d)\.(?=\d)/g, "$1\xA7").replace(/[^a-z0-9§ \-]/g, " ").replace(/-/g, " ").replace(/§/g, ".").replace(/\s+/g, " ").trim();
+  }
+  var isNumWord = (w) => /^\d+(\.\d+)?$/.test(w) || w in UNITS || w in TEENS || w in TENS || w === "hundred" || w === "thousand" || w === "point" || w === "decimal" || w === "dot" || w === "and" || w === "a";
+  function readNumber(words, i = 0) {
+    let j = i;
+    const toks = [];
+    while (j < words.length && isNumWord(words[j])) {
+      if ((words[j] === "and" || words[j] === "a") && !(toks.length && j + 1 < words.length && isNumWord(words[j + 1]) && words[j + 1] !== "and")) break;
+      toks.push(words[j]);
+      j++;
+    }
+    while (toks.length && (toks[toks.length - 1] === "and" || toks[toks.length - 1] === "a" || ["point", "decimal", "dot"].includes(toks[toks.length - 1]))) {
+      toks.pop();
+      j--;
+    }
+    if (!toks.length || toks.length === 1 && toks[0] === "a") return null;
+    const pi = toks.findIndex((t) => t === "point" || t === "decimal" || t === "dot");
+    const intToks = pi < 0 ? toks : toks.slice(0, pi), decToks = pi < 0 ? [] : toks.slice(pi + 1);
+    const digitsOf = (ts) => {
+      let s = "";
+      for (let k = 0; k < ts.length; k++) {
+        const t = ts[k];
+        if (t === "and" || t === "a") continue;
+        if (/^\d/.test(t)) s += t;
+        else if (t in TENS) {
+          if (k + 1 < ts.length && ts[k + 1] in UNITS && UNITS[ts[k + 1]] > 0) {
+            s += TENS[t] + UNITS[ts[k + 1]];
+            k++;
+          } else s += TENS[t];
+        } else if (t in TEENS) s += TEENS[t];
+        else if (t in UNITS) s += UNITS[t];
+      }
+      return s;
+    };
+    let intText;
+    if (intToks.some((t) => t === "hundred" || t === "thousand")) {
+      let total = 0, cur = 0;
+      for (let k = 0; k < intToks.length; k++) {
+        const t = intToks[k];
+        if (t === "a") {
+          cur = cur || 1;
+          continue;
+        }
+        if (t === "and") continue;
+        if (t === "hundred") {
+          cur = (cur || 1) * 100;
+          continue;
+        }
+        if (t === "thousand") {
+          total += (cur || 1) * 1e3;
+          cur = 0;
+          continue;
+        }
+        if (/^\d/.test(t)) cur += +t;
+        else if (t in TENS) cur += TENS[t];
+        else if (t in TEENS) cur += TEENS[t];
+        else if (t in UNITS) cur += UNITS[t];
+      }
+      intText = String(total + cur);
+    } else intText = digitsOf(intToks);
+    if (intText.includes(".")) return { value: parseFloat(intText), text: intText, end: j, decimal: true };
+    const decText = digitsOf(decToks);
+    if (!intText && !decText) return null;
+    const text = decText ? (intText || "0") + "." + decText : intText;
+    return { value: parseFloat(text), text, end: j, decimal: !!decText };
+  }
+  var UNIT_HZ = { hz: 1, hertz: 1, cycles: 1, k: 1e3, khz: 1e3, kilohertz: 1e3, kilocycles: 1e3, kilo: 1e3, kc: 1e3, mhz: 1e6, megahertz: 1e6, meg: 1e6, megs: 1e6, megacycles: 1e6 };
+  function toHz(num3, unit) {
+    if (!num3) return null;
+    let hz;
+    if (unit && UNIT_HZ[unit]) hz = num3.value * UNIT_HZ[unit];
+    else if (num3.decimal) hz = num3.value < 60 ? num3.value * 1e6 : num3.value * 1e3;
+    else if (num3.value <= 60) hz = num3.value * 1e6;
+    else if (num3.value >= 100 && num3.value <= 6e4) hz = num3.value * 1e3;
+    else hz = num3.value;
+    hz = Math.round(hz);
+    return hz >= 1e5 && hz <= 6e7 ? hz : null;
+  }
+  var MODE_WORDS = [
+    [/\b(upper side ?band|upper|u s b|usb)\b/, "USB"],
+    [/\b(lower side ?band|lower|l s b|lsb)\b/, "LSB"],
+    [/\b(c w r|cw r|cw reverse|reverse c w)\b/, "CW-R"],
+    [/\b(c w|cw|morse|see double you)\b/, "CW"],
+    [/\b(rade|raid|ray dee|freedv|free d v|digital voice)\b/, "RADE"],
+    [/\b(r t t y|rtty|teletype|ritty)\b/, "RTTY"],
+    [/\b(data|digital|ft ?8|f t 8|u s b d|usb d)\b/, "USB-D"],
+    [/\b(a m|am|amplitude modulation)\b/, "AM"],
+    [/\b(f m|fm|frequency modulation)\b/, "FM"]
+  ];
+  var SWITCHES = [
+    [/\b(noise reduction|n r|nr)\b/, "nr", "noise reduction"],
+    [/\b(noise blanker|blanker|n b|nb)\b/, "nb", "noise blanker"],
+    [/\b(auto(matic)? notch|a notch)\b/, "anf", "automatic notch"],
+    [/\b(manual notch|notch)\b/, "notch", "manual notch"],
+    [/\b(attenuator|att)\b/, "att", "attenuator"],
+    [/\b(pre ?amp(lifier)?|preamp)\b/, "pre", "preamplifier"],
+    [/\bsplit\b/, "split", "split"],
+    [/\b(monitor|moni)\b/, "moni", "monitor"],
+    [/\b(tuner|a t u|atu)\b/, "tuner", "tuner"],
+    [/\b(vox|vocks)\b/, "vox", "vox"],
+    [/\b(break in|bk in)\b/, "bkin", "break in"],
+    [/\b(rit)\b/, "rit", "R I T"],
+    [/\b(xit)\b/, "xit", "X I T"]
+  ];
+  function parseCommand(text) {
+    const t = normalise(text);
+    if (!t) return null;
+    const w = t.split(" ");
+    const has = (re) => re.test(t);
+    if (/^(stop|stop stop|emergency stop|stop transmitting)$/.test(t)) return { type: "stop" };
+    if (has(/\b(stop listening|voice off|go to sleep|sleep|that s all)\b/)) return { type: "voiceOff" };
+    if (has(/\b(help|what can i say|commands)\b/)) return { type: "help" };
+    if (has(/^(undo|go back|back|cancel|previous)\b/)) return { type: "undo" };
+    if (has(/\b(what s the time|what is the time|time)\b/) && !has(/\d/)) return { type: "time" };
+    if (has(/\b(what s the frequency|what is the frequency|what frequency|where am i|status|report|read back|frequency please)\b/) || t === "frequency") return { type: "report" };
+    if (has(/^(transmit|send|key up|key|go|talk)$/) || has(/^start (transmitting|transmit|over)$/)) return { type: "tx", on: true };
+    if (has(/^(receive|listen|over|stand ?by|unkey|end over|back to receive|rx)$/)) return { type: "tx", on: false };
+    if (has(/\b(mute|silence|quiet please)\b/) && !has(/\bun ?mute\b/)) return { type: "mute", on: true };
+    if (has(/\b(un ?mute|sound on)\b/)) return { type: "mute", on: false };
+    if (has(/\b(louder|volume up|turn it up|more volume)\b/)) return { type: "volume", delta: 0.1 };
+    if (has(/\b(quieter|softer|volume down|turn it down|less volume)\b/)) return { type: "volume", delta: -0.1 };
+    {
+      const m = t.match(/\bvolume (.*)$/);
+      if (m) {
+        const n = readNumber(m[1].split(" "));
+        if (n && n.value >= 0 && n.value <= 100) return { type: "volume", set: n.value / 100 };
+      }
+    }
+    if (has(/^(vfo|v f o) ?(a|eh|b|bee)$/)) return { type: "vfo", vfo: /(b|bee)$/.test(t) ? "B" : "A" };
+    if (has(/\b(swap|a b swap|exchange)\b/)) return { type: "press", id: "swap", say: "VFOs swapped" };
+    if (has(/\b(a equals b|a to b|copy vfo|equalise)\b/)) return { type: "press", id: "aeqb", say: "A copied to B" };
+    if (has(/\b(un ?lock)\b/) && !has(/\block\b/) || has(/\bunlock\b/)) return { type: "switch", id: "lock", name: "lock", on: false };
+    if (has(/^lock( dial)?( on)?$/)) return { type: "switch", id: "lock", name: "lock", on: true };
+    {
+      const m = t.match(/\ba ?g ?c (fast|medium|slow|off)\b/);
+      if (m) return { type: "agc", speed: m[1] };
+    }
+    {
+      const m = t.match(/^(store|save|write) (memory|this|it)( (.*))?$/) || t.match(/^memory (store|save|write)$/);
+      if (m) return { type: "memStore" };
+    }
+    {
+      const m = t.match(/^(memory|channel|recall memory|recall) (.+)$/);
+      if (m) {
+        const n = readNumber(m[2].split(" "));
+        if (n && n.value >= 1 && n.value <= 500 && !n.decimal) return { type: "memRecall", ch: n.value };
+      }
+    }
+    {
+      const m = t.match(/^step (.+)$/);
+      if (m) {
+        const ws = m[1].split(" "), n = readNumber(ws);
+        if (n) {
+          const u = ws[n.end] || "";
+          const hz = Math.round(n.value * (UNIT_HZ[u] || 1));
+          if (hz >= 1 && hz <= 1e5) return { type: "step", hz };
+        }
+      }
+    }
+    {
+      const m = t.match(/^filter (narrow|wide|normal|medium|(.+))$/);
+      if (m) {
+        if (m[2]) {
+          const ws = m[2].split(" "), n = readNumber(ws);
+          if (n) {
+            const u = ws[n.end] || "";
+            const hz = Math.round(n.value * (UNIT_HZ[u] || 1));
+            if (hz >= 50 && hz <= 4e3) return { type: "filter", hz };
+          }
+        } else return { type: "filter", preset: m[1] };
+      }
+    }
+    {
+      const m = t.match(/^(up|down|higher|lower)( (.*))?$/);
+      if (m && !(m[1] === "lower" && has(/side ?band/))) {
+        const dir = m[1] === "up" || m[1] === "higher" ? 1 : -1;
+        if (!m[3]) return { type: "tune", steps: dir };
+        const ws = m[3].split(" "), n = readNumber(ws);
+        if (n) {
+          const u = ws[n.end] || "", hz = Math.round(n.value * (UNIT_HZ[u] || (n.value < 10 && !n.decimal ? 1e3 : 1)));
+          if (hz >= 1 && hz <= 1e6) return { type: "tune", hz: dir * hz };
+        }
+        if (/^(a bit|a little|one step|step)$/.test(m[3])) return { type: "tune", steps: dir };
+      }
+    }
+    {
+      const m = t.match(/(?:^|\b)(?:band )?(.+?) ?(?:metres|meters|metre|meter|m)(?: band)?$/) || t.match(/^band (.+)$/);
+      if (m) {
+        const n = readNumber(normalise(m[1]).replace(/^the /, "").split(" "));
+        if (n && BANDS2.includes(String(n.value))) return { type: "band", band: String(n.value) };
+      }
+    }
+    {
+      const on = /\b(on|in)$/.test(t) ? true : /\b(off|out)$/.test(t) ? false : null;
+      const core = t.replace(/^(turn|switch|set|put) (the )?/, "").replace(/^the /, "").replace(/ (on|in|off|out)$/, "");
+      for (const [re, id, name] of SWITCHES) if (new RegExp("^(?:" + re.source.replace(/\\b/g, "") + ")$").test(core)) return { type: "switch", id, name, on };
+    }
+    {
+      const core = t.replace(/^(mode|set mode|change mode|switch|switch to|go to|change to)( to)? /, "").replace(/ mode$/, "");
+      for (const [re, mode] of MODE_WORDS) if (new RegExp("^(?:" + re.source.replace(/\\b/g, "") + ")$").test(core)) return { type: "mode", mode };
+    }
+    {
+      const ws = t.replace(/^(frequency|freq|tune to|tune|go to|goto|qsy to|qsy|change to|set)( to)? /, "").split(" "), n = readNumber(ws);
+      if (n && n.end >= ws.length - 1) {
+        const u = ws[n.end];
+        if (n.end === ws.length || UNIT_HZ[u]) {
+          const hz = toHz(n, u);
+          if (hz) return { type: "freq", hz };
+        }
+      }
+    }
+    return null;
+  }
+  function findCommand(text, { armed = false, transmitting = false } = {}) {
+    const t = normalise(text);
+    if (!t) return null;
+    const w = t.split(" "), i = w.findIndex((x) => x === CALL_WORD || x === "radios" || x === "radial");
+    if (i >= 0) {
+      const rest = w.slice(i + 1).join(" ").replace(/^(please|now) /, "").replace(/ please$/, "");
+      if (!rest) return { callOnly: true };
+      return { heard: rest, cmd: parseCommand(rest) };
+    }
+    if (/^(stop|stop stop|emergency stop)$/.test(t)) return { heard: t, cmd: { type: "stop" } };
+    if (transmitting && /^(receive|stop transmitting|end over|over)$/.test(t)) return { heard: t, cmd: { type: "tx", on: false } };
+    if (armed) return { heard: t, cmd: parseCommand(t) };
+    return null;
+  }
+  var MODE_SAY = { USB: "upper sideband", LSB: "lower sideband", CW: "C W", "CW-R": "C W reverse", AM: "A M", FM: "F M", DATA: "data", "USB-D": "data, upper sideband", "LSB-D": "data, lower sideband", RTTY: "R T T Y", RADE: "RADE digital voice" };
+  var modeSay = (m) => MODE_SAY[m] || m;
+  function freqSay(hz) {
+    let s = (hz / 1e6).toFixed(6).replace(/0+$/, "");
+    const [a, b] = s.split(".");
+    return a + "." + (b || "").padEnd(3, "0");
+  }
+  var HELP_LINES = [
+    "Radio, forty metres",
+    "Radio, seven oh seven four",
+    "Radio, upper sideband  \xB7  C W  \xB7  data  \xB7  RADE",
+    "Radio, up five hundred  \xB7  down one k",
+    "Radio, louder  \xB7  quieter  \xB7  mute",
+    "Radio, noise reduction on  \xB7  filter narrow",
+    "Radio, memory three  \xB7  store memory",
+    "Radio, what frequency?  \xB7  time",
+    "Radio, transmit  \xB7  receive",
+    "Radio, undo  \xB7  stop listening",
+    'Stop \u2013 always, without "Radio"'
+  ];
+
+  // src/voice/voice.js
+  var BAND_SAY = { 160: "One sixty metres", 80: "Eighty metres", 60: "Sixty metres", 40: "Forty metres", 30: "Thirty metres", 20: "Twenty metres", 17: "Seventeen metres", 15: "Fifteen metres", 12: "Twelve metres", 10: "Ten metres", 6: "Six metres" };
+  var esc3 = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  var LANG = "en-US";
+  var LOCAL = { langs: [LANG], processLocally: true };
+  var VoiceControl = class {
+    constructor(app) {
+      this.app = app;
+      this.on = false;
+      this.state = "off";
+      this.armedUntil = 0;
+      this.quietUntil = 0;
+      this.history = [];
+      this.rec = null;
+      this.track = null;
+      this.online = false;
+      this.SR = typeof window !== "undefined" && (window.SpeechRecognition || window.webkitSpeechRecognition);
+    }
+    /* ---------------- banner (large, top centre) ---------------- */
+    banner(main, sub = "", ms = 0) {
+      let b = document.getElementById("voiceBanner");
+      if (!b) {
+        b = document.createElement("div");
+        b.id = "voiceBanner";
+        b.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9000;background:rgba(8,14,10,.92);border:2px solid #3cff8a;border-radius:12px;padding:10px 22px;color:#dfffe8;font:600 22px/1.3 system-ui,sans-serif;text-align:center;max-width:80vw;box-shadow:0 6px 30px #000a";
+        b.innerHTML = '<div id="voiceMain"></div><div id="voiceSub" style="font:400 17px/1.35 system-ui,sans-serif;color:#9fd8b0;margin-top:4px;white-space:pre-line"></div><div id="voiceBtns" style="margin-top:6px"></div>';
+        document.body.appendChild(b);
+      }
+      b.style.display = "block";
+      b.style.borderColor = this.state === "error" ? "#ff6a3a" : "#3cff8a";
+      b.querySelector("#voiceMain").textContent = main;
+      b.querySelector("#voiceSub").textContent = sub;
+      b.querySelector("#voiceBtns").innerHTML = "";
+      clearTimeout(this._bt);
+      if (ms) this._bt = setTimeout(() => this.idleBanner(), ms);
+      return b;
+    }
+    idleBanner() {
+      if (!this.on || this.hidden) {
+        const b2 = document.getElementById("voiceBanner");
+        if (b2) b2.style.display = "none";
+        return;
+      }
+      if (this.state !== "listening") return;
+      const b = this.banner("\u{1F3A4} Listening", 'Say "Radio" and a command'), x = b.querySelector("#voiceBtns");
+      x.innerHTML = `<div style="font:400 15px system-ui;color:#9fd8b0">Voice microphone: <select id="voiceMicSel" title="The microphone you speak commands into. The radio's receive audio is set separately in SETTINGS \u2192 Audio." style="font:600 17px system-ui;padding:4px 8px;max-width:460px;cursor:pointer"><option>${esc3(this.micName || "Windows default microphone")}</option></select></div>
+      ${this.plain ? '<div style="font:400 14px system-ui;color:#ffb070">Chrome is using the Windows default recording device \u2013 set your desk microphone as default in Windows, or update Chrome.</div>' : ""}
+      <div style="margin:5px auto 2px;width:260px;height:10px;background:#123;border-radius:5px;overflow:hidden"><div id="voiceLvl" style="height:100%;width:0;background:#3cff8a;transition:width .1s"></div></div>
+      <div id="voiceHeard" style="font:400 15px system-ui;color:#c8e8d0;min-height:19px">${this.lastHeard ? 'Heard: "' + esc3(this.lastHeard) + '"' : "Nothing heard yet \u2013 speak and watch the bar move"}</div>
+      ${this.echoWarning() ? '<div style="font:600 15px system-ui;color:#ffb070;margin-top:4px;white-space:pre-line">' + esc3(this.echoWarning()) + "</div>" : ""}`;
+      const row2 = document.createElement("div");
+      row2.style.marginTop = "6px";
+      x.appendChild(row2);
+      for (const [label, tip, fn] of [["\u{1F4CB} Commands", "Show what you can say", () => this.showHelp()], ["\u2581 Hide", "Hide this box \u2013 voice control keeps listening. Press VOICE to show it again.", () => this.hide()], ["\u25A0 Stop voice", "Stop listening", () => this.stop("Voice control off")]]) {
+        const b2 = document.createElement("button");
+        b2.textContent = label;
+        b2.title = tip;
+        b2.style.cssText = "font:600 17px system-ui;margin:4px 6px;padding:7px 16px;cursor:pointer;border-radius:8px";
+        b2.onclick = (e) => {
+          e.stopPropagation();
+          fn();
+        };
+        row2.appendChild(b2);
+      }
+      this.fillMicList();
+    }
+    hide() {
+      this.hidden = true;
+      const b = document.getElementById("voiceBanner");
+      if (b) b.style.display = "none";
+    }
+    /** fills the microphone list in the banner; choosing one restarts listening on it at once */
+    async fillMicList() {
+      const sel2 = document.getElementById("voiceMicSel");
+      if (!sel2 || sel2._filled) return;
+      sel2._filled = true;
+      const A = this.app, pat = A.radioAudioPattern ? A.radioAudioPattern() : /QMX/;
+      let ins = [];
+      try {
+        ins = (await A.audio.devices()).inputs.filter((d) => !/^(default|communications)$/.test(d.deviceId));
+      } catch {
+      }
+      if (!ins.length || !document.body.contains(sel2)) return;
+      const cur = this.track && this.track.getSettings ? this.track.getSettings().deviceId : null;
+      sel2.innerHTML = ins.map((d) => `<option value="${esc3(d.deviceId)}"${d.deviceId === cur ? " selected" : ""}>${esc3(d.label || "Microphone")}${pat.test(d.label) ? "  (the radio \u2013 not for voice)" : ""}</option>`).join("");
+      sel2.onclick = (e) => e.stopPropagation();
+      sel2.onchange = () => {
+        A.settings.set("voiceMic", sel2.value);
+        this.restartMic();
+      };
+    }
+    async restartMic() {
+      const rec = this.rec;
+      this.rec = null;
+      try {
+        rec && rec.abort();
+      } catch {
+      }
+      this.stopMeter();
+      try {
+        this.track && this.track.stop();
+      } catch {
+      }
+      this.track = null;
+      this.plain = false;
+      this.lastHeard = "";
+      this.on = false;
+      await this.start();
+    }
+    /** Why the operator may hear his own voice: receive audio taken from a microphone, or the transmit monitor */
+    echoWarning() {
+      const A = this.app, au = A.audio;
+      if (au && au.source === "audio" && au.deviceLabel && A.radioAudioPattern && !A.radioAudioPattern().test(au.deviceLabel)) return '\u26A0 Receive audio is coming from "' + au.deviceLabel + '", not the radio \u2013 that is the echo you hear.\nSETTINGS \u2192 Audio: choose the QMX as the receive input.';
+      if (A.txAudio && A.txAudio.monitorOn) return "\u26A0 MONI (transmit monitor) is on \u2013 you hear your microphone. Press MONI to switch it off.";
+      return "";
+    }
+    /** a level bar from the voice microphone: proves the chosen microphone reaches the voice engine. Plays nothing. */
+    startMeter() {
+      this.stopMeter();
+      if (!this.track) return;
+      try {
+        const ctx = new AudioContext(), src = ctx.createMediaStreamSource(new MediaStream([this.track])), an = ctx.createAnalyser();
+        an.fftSize = 1024;
+        src.connect(an);
+        const buf = new Float32Array(an.fftSize);
+        this.meter = { ctx };
+        this.meter.timer = setInterval(() => {
+          an.getFloatTimeDomainData(buf);
+          let e = 0;
+          for (const v of buf) e += v * v;
+          const db = 10 * Math.log10(e / buf.length + 1e-10);
+          this.level = db;
+          const el = document.getElementById("voiceLvl");
+          if (el) el.style.width = Math.max(0, Math.min(100, (db + 60) / 50 * 100)) + "%";
+        }, 100);
+      } catch {
+      }
+    }
+    stopMeter() {
+      if (this.meter) {
+        clearInterval(this.meter.timer);
+        try {
+          this.meter.ctx.close();
+        } catch {
+        }
+        this.meter = null;
+      }
+    }
+    button(label, fn) {
+      const b = document.createElement("button");
+      b.textContent = label;
+      b.className = "big";
+      b.style.cssText = "font:600 17px system-ui;margin:4px 6px;padding:6px 14px;cursor:pointer";
+      b.onclick = (e) => {
+        e.stopPropagation();
+        fn();
+      };
+      document.getElementById("voiceBtns").appendChild(b);
+    }
+    showHelp() {
+      this.hidden = false;
+      this.banner("You can say:", HELP_LINES.join("\n"), 6e4);
+      this.button("\u2715 Close", () => this.idleBanner());
+    }
+    /* ---------------- speaking ---------------- */
+    say(text) {
+      if (!text) return;
+      const ss = typeof speechSynthesis !== "undefined" ? speechSynthesis : null;
+      this.lastSaid = text;
+      if (!ss || this.app.settings.get("voiceSpeak") === false) return;
+      try {
+        ss.cancel();
+        const u = new SpeechSynthesisUtterance(text);
+        const vs = ss.getVoices(), v = vs.find((x) => x.lang === "en-GB" && x.localService) || vs.find((x) => x.lang === "en-GB") || vs.find((x) => /^en/.test(x.lang));
+        if (v) u.voice = v;
+        u.lang = v ? v.lang : "en-GB";
+        u.rate = 1.05;
+        this.quietUntil = performance.now() + 600 + text.length * 80;
+        u.onend = () => {
+          this.quietUntil = performance.now() + 400;
+        };
+        ss.speak(u);
+      } catch {
+      }
+    }
+    /* ---------------- switching on and off ---------------- */
+    /** VOICE button: on → shows the box if it was hidden, otherwise stops; off → starts */
+    toggle() {
+      if (this.on && this.hidden) {
+        this.hidden = false;
+        this.idleBanner();
+        return true;
+      }
+      return this.on ? this.stop("Voice control off") : this.start();
+    }
+    async start() {
+      const A = this.app;
+      if (!this.SR) {
+        this.state = "error";
+        this.banner("Voice control needs Google Chrome", "This browser has no speech recognition. Use Chrome 139 or newer on Windows.", 9e3);
+        return false;
+      }
+      this.on = true;
+      this.hidden = false;
+      this.state = "starting";
+      this.banner("\u{1F3A4} Starting voice control\u2026");
+      if (location.protocol === "file:") {
+        this.fail("Voice control cannot run from a file", "Chrome only allows speech recognition on a web address.\nStart the HF-9000PH with Start_HF9000PH.bat (http://localhost\u2026) or open sparks72.github.io/HF-9000PH.");
+        return false;
+      }
+      if (!this.online) {
+        const SR = this.SR;
+        try {
+          let st = SR.available ? await SR.available(LOCAL) : SR.availableOnDevice ? await SR.availableOnDevice(LANG) : "unknown";
+          if (st === "downloadable" || st === "downloading") {
+            this.banner("\u2B07 Fetching Chrome's English speech pack\u2026", "Only this once. After that voice control works without the internet.");
+            const ok = SR.install ? await SR.install(LOCAL) : SR.installOnDevice ? await SR.installOnDevice(LANG) : false;
+            st = ok ? "available" : "unavailable";
+          }
+          if (st === "unavailable" || st === "unknown") return this.offerOnline(st);
+        } catch (e) {
+          return this.offerOnline("error");
+        }
+      }
+      this.track = null;
+      let err = null;
+      let id = A.settings.get("voiceMic") || null;
+      if (!id) try {
+        id = A.rade && A.rade.micDevice ? await A.rade.micDevice() : A.settings.get("audio").micId;
+      } catch {
+      }
+      for (const c of [id ? { deviceId: { exact: id } } : null, {}]) {
+        if (!c) continue;
+        try {
+          const s = await navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: true, noiseSuppression: true }, c) });
+          this.track = s.getAudioTracks()[0];
+          this.micName = this.track && this.track.label;
+          err = null;
+          break;
+        } catch (e) {
+          err = e;
+          A.radio.logLine && A.radio.logLine("info", null, "Voice: microphone " + (c.deviceId ? "chosen" : "default") + " \u2013 " + e.name + " " + e.message);
+        }
+      }
+      if (err) {
+        this.micFail(err);
+        return false;
+      }
+      this.listen();
+      return true;
+    }
+    fail(main, sub) {
+      this.stopMeter();
+      this.on = false;
+      this.state = "error";
+      try {
+        this.rec && this.rec.abort();
+      } catch {
+      }
+      this.rec = null;
+      this.banner("\u26A0 " + main, sub);
+      this.button("Close", () => {
+        document.getElementById("voiceBanner").style.display = "none";
+      });
+      this.app.radio.logLine && this.app.radio.logLine("info", null, "Voice: " + main + " \u2013 " + sub.replace(/\n/g, " "));
+    }
+    micFail(e) {
+      const why = {
+        NotAllowedError: ["The microphone is not allowed for this page", 'Click the padlock left of the address \u2192 Microphone \u2192 Allow, then press VOICE again.\nAlso check Windows: Settings \u2192 Privacy \u2192 Microphone \u2192 "Let desktop apps use the microphone".'],
+        NotReadableError: ["Windows would not open the microphone", 'Another program may hold it exclusively, or the driver failed.\nClose other programs using it, or untick "Allow applications to take exclusive control" in the Windows sound settings.'],
+        NotFoundError: ["No microphone found", "Plug in a microphone or headset, then press VOICE again."],
+        OverconstrainedError: ["The chosen microphone was not found", "Choose the microphone again in SETTINGS \u2192 Audio."]
+      }[e.name] || ["The microphone could not be opened", ""];
+      this.fail(why[0], why[1] + "\n(" + e.name + (e.message ? ": " + e.message : "") + ")");
+    }
+    offerOnline(why) {
+      this.state = "error";
+      this.on = false;
+      const b = this.banner("Offline speech is not available in this Chrome", "Chrome 139 or newer can recognise English on this PC.\nUpdate Chrome (Menu \u2192 Help \u2192 About Google Chrome), or use Google's online recognition for now.");
+      this.button("Use online recognition", () => {
+        this.online = true;
+        this.start();
+      });
+      this.button("Close", () => {
+        b.style.display = "none";
+      });
+      return false;
+    }
+    listen() {
+      const rec = new this.SR();
+      this.rec = rec;
+      rec.lang = LANG;
+      rec.continuous = true;
+      rec.interimResults = true;
+      rec.maxAlternatives = 3;
+      if (!this.online) {
+        try {
+          rec.processLocally = true;
+        } catch {
+        }
+        if ("mode" in rec) try {
+          rec.mode = "ondevice-only";
+        } catch {
+        }
+      }
+      rec.onresult = (e) => {
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const r = e.results[i];
+          if (!r.isFinal) {
+            if (performance.now() > this.quietUntil && /radio/i.test(r[0].transcript)) this.banner("\u{1F3A4} " + r[0].transcript.trim() + " \u2026");
+            continue;
+          }
+          const alts = [];
+          for (let k = 0; k < r.length; k++) alts.push(r[k].transcript);
+          this.handleText(alts);
+        }
+      };
+      rec.onerror = (e) => {
+        if (e.error === "no-speech" || e.error === "aborted") return;
+        if (e.error === "not-allowed") {
+          if (this.track && !this.plain) {
+            this.plain = true;
+            this.app.radio.logLine && this.app.radio.logLine("info", null, "Voice: recognition refused the microphone track \u2013 trying Chrome's own microphone");
+            return;
+          }
+          this.fail("Chrome refused speech recognition", "The microphone itself works" + (this.micName ? " (" + this.micName + ")" : "") + ".\nChrome said: not-allowed" + (e.message ? " \u2013 " + e.message : "") + "\nIn Chrome: Settings \u2192 Privacy and security \u2192 Site settings \u2192 Microphone: allow this page.");
+        } else if (e.error === "language-not-supported" || e.error === "service-not-allowed") {
+          this.offerOnline(e.error);
+        } else if (e.error === "network") {
+          this.on = false;
+          this.state = "error";
+          this.banner("Voice control lost the internet", this.online ? "Online recognition needs the internet." : "", 9e3);
+        } else this.app.radio.logLine && this.app.radio.logLine("info", null, "Voice: " + e.error);
+      };
+      rec.onend = () => {
+        if (this.on && this.rec === rec) setTimeout(() => {
+          if (this.on && this.rec === rec) this.startRec(rec);
+        }, 250);
+      };
+      this.startRec(rec);
+      this.state = "listening";
+      this.startMeter();
+      this.idleBanner();
+      this.say("Voice control on");
+    }
+    startRec(rec) {
+      try {
+        if (this.track && this.track.readyState === "live" && !this.plain) rec.start(this.track);
+        else rec.start();
+      } catch (e) {
+        try {
+          rec.start();
+        } catch {
+        }
+      }
+    }
+    stop(msg) {
+      this.stopMeter();
+      this.plain = false;
+      this.lastHeard = "";
+      this.on = false;
+      this.state = "off";
+      const rec = this.rec;
+      this.rec = null;
+      try {
+        rec && rec.abort();
+      } catch {
+      }
+      try {
+        this.track && this.track.stop();
+      } catch {
+      }
+      this.track = null;
+      if (msg) {
+        this.banner(msg, "", 2500);
+        this.say(msg);
+      } else this.idleBanner();
+      return true;
+    }
+    /* ---------------- what was heard ---------------- */
+    /** text: a string or a list of alternatives (best first). Returns the command done, or null. */
+    handleText(text) {
+      const alts = Array.isArray(text) ? text : [text], A = this.app, now2 = performance.now();
+      const transmitting = A.tx.phase !== "rx" || !!(A.rade && A.rade.tx && A.rade.tx.on);
+      if (now2 < this.quietUntil && !alts.some((t) => /^\s*stop\b/i.test(t))) return null;
+      let found = null;
+      for (const t of alts) {
+        const f = findCommand(t, { armed: now2 < this.armedUntil, transmitting });
+        if (f && (f.callOnly || f.cmd)) {
+          found = f;
+          break;
+        }
+        if (f && !found) found = f;
+      }
+      this.lastHeard = alts[0].trim();
+      const hd = document.getElementById("voiceHeard");
+      if (hd) hd.textContent = 'Heard: "' + this.lastHeard + '"';
+      if (!found) return null;
+      if (found.callOnly) {
+        this.armedUntil = now2 + 5e3;
+        this.banner("\u{1F3A4} Yes?", "Say the command");
+        this.say("Yes");
+        return { type: "call" };
+      }
+      this.armedUntil = 0;
+      const cmd2 = found.cmd;
+      if (!cmd2) {
+        this.banner('\u2753 "' + found.heard + '"', 'Not understood. Say "Radio, help" for the list.', 5e3);
+        this.say("Say again");
+        return null;
+      }
+      if (transmitting && !(cmd2.type === "stop" || cmd2.type === "tx" && !cmd2.on)) {
+        this.banner("Transmitting", 'Only "Receive" or "Stop" while transmitting', 4e3);
+        return null;
+      }
+      let reply = "";
+      try {
+        reply = this.run(cmd2);
+      } catch (e) {
+        reply = "That did not work";
+        console.error(e);
+      }
+      {
+        const hid = this.hidden;
+        this.hidden = false;
+        this.banner("\u{1F3A4} " + found.heard, reply || "", 5e3);
+        this.hidden = hid;
+      }
+      this.say(reply);
+      A.radio.logLine && A.radio.logLine("info", null, `Voice: "${found.heard}" \u2192 ${cmd2.type}${reply ? " \u2013 " + reply : ""}`);
+      return cmd2;
+    }
+    remember() {
+      const r = this.app.radio;
+      this.history.push({ f: r.freq, mode: r.state.mode });
+      if (this.history.length > 20) this.history.shift();
+    }
+    isOn(id) {
+      const A = this.app, st = A.radio.state, rt = A.ctlRoute ? A.ctlRoute(id) : "radio";
+      if (id === "lock") return !!(st.lock || A.local.lock);
+      if (id === "split" || id === "rit" || id === "xit") return !!st[id];
+      return rt === "radio" ? !!st[id] : !!A.local[id];
+    }
+    /** a knob set to value v through the same path as turning it */
+    setKnob(id, v) {
+      const A = this.app, d = A.knobDef(id);
+      if (!d) return false;
+      const cur = A.knobVals[id] ?? d.get();
+      A.knobDelta(id, (v - cur) / (d.max - d.min) * 300);
+      return true;
+    }
+    /** does one command; returns the short spoken reply */
+    run(c) {
+      const A = this.app, r = A.radio, st = r.state;
+      if (!A.powered && !["stop", "voiceOff", "help", "time"].includes(c.type)) return "The radio is switched off";
+      const locked = () => st.lock || A.local.lock;
+      switch (c.type) {
+        case "stop":
+          if (A.tx.phase !== "rx" || A.rade && A.rade.tx && A.rade.tx.on) {
+            if (A.rade && A.rade.tx && A.rade.tx.on) A.rade.endOver();
+            A.press("stop");
+            return "Receive";
+          }
+          r.stopCW && r.stopCW();
+          return "Stopped";
+        case "voiceOff":
+          setTimeout(() => this.stop(), 50);
+          return "Voice control off";
+        case "help":
+          setTimeout(() => this.showHelp(), 100);
+          return "Here is what you can say";
+        case "time": {
+          const d = /* @__PURE__ */ new Date();
+          return "It is " + d.getUTCHours() + " " + String(d.getUTCMinutes()).padStart(2, "0") + " U T C";
+        }
+        case "report":
+          return freqSay(r.freq) + ", " + modeSay(A.rade && A.rade.active ? "RADE" : st.mode) + (st.vfo === "B" ? ", V F O B" : "");
+        case "band":
+          if (locked()) return "The dial is locked";
+          if (!r.bandOk(c.band)) return BAND_SAY[c.band] + " is not on this radio";
+          this.remember();
+          A.bandPress(c.band);
+          return BAND_SAY[c.band];
+        case "freq":
+          if (locked()) return "The dial is locked";
+          this.remember();
+          r.setFreq(c.hz);
+          return freqSay(c.hz);
+        case "tune": {
+          if (locked()) return "The dial is locked";
+          this.remember();
+          const step = A.settings.get("step"), d = c.hz != null ? c.hz : c.steps * step;
+          r.setFreq(Math.round((r.freq + d) / 10) * 10);
+          return c.hz != null ? (d > 0 ? "Up " : "Down ") + (Math.abs(d) >= 1e3 ? Math.abs(d) / 1e3 + " k" : Math.abs(d)) : d > 0 ? "Up" : "Down";
+        }
+        case "step":
+          A.settings.set("step", c.hz);
+          return "Step " + (c.hz >= 1e3 ? c.hz / 1e3 + " k" : c.hz + " hertz");
+        case "mode": {
+          if (c.mode === "RADE") {
+            if (A.rade && A.rade.active) return "RADE is on";
+            A.press("mode:RADE");
+            return "Starting RADE";
+          }
+          let m = c.mode;
+          if (m === "USB-D" && !r.modeOk(m)) m = r.modeOk("DATA") ? "DATA" : "USB";
+          if (m === "RTTY" && !r.modeOk(m)) return "R T T Y is not on this radio";
+          if (!r.modeOk(m)) return modeSay(m) + " is not on this radio";
+          this.remember();
+          A.press("mode:" + m);
+          return modeSay(m);
+        }
+        case "volume": {
+          if (c.delta != null || c.set != null) {
+            if (A.local.mute) A.press("mute");
+            const d = A.knobDef("af"), cur = A.knobVals.af ?? d.get(), v = Math.max(0, Math.min(1, c.set != null ? c.set : cur + c.delta));
+            this.setKnob("af", v);
+            return c.set != null ? "Volume " + Math.round(v * 100) : c.delta > 0 ? "Louder" : "Quieter";
+          }
+          return "";
+        }
+        case "mute":
+          if (!!A.local.mute !== c.on) A.press("mute");
+          return c.on ? "Muted" : "Sound on";
+        case "switch": {
+          const id = c.id;
+          if (id === "lock") {
+            if (this.isOn("lock") !== c.on) A.press("lock");
+            return c.on ? "Dial locked" : "Dial unlocked";
+          }
+          if (["split", "rit", "xit"].includes(id) && !r.supports(id)) return c.name + " is not on this radio";
+          if (A.ctlRoute && !["split", "rit", "xit", "notch"].includes(id) && A.ctlRoute(id) === "none") return c.name + " is not available";
+          const want = c.on == null ? !this.isOn(id) : c.on;
+          if (this.isOn(id) !== want) A.press(id);
+          return c.name.charAt(0).toUpperCase() + c.name.slice(1) + (want ? " on" : " off");
+        }
+        case "agc": {
+          if (c.speed === "off") return "A G C off is not offered";
+          const id = "agc" + c.speed[0].toUpperCase();
+          A.press(id);
+          return "A G C " + c.speed;
+        }
+        case "filter": {
+          const cw = (st.mode || "").startsWith("CW"), hz = c.hz != null ? c.hz : c.preset === "narrow" ? cw ? 400 : 1800 : c.preset === "wide" ? cw ? 1e3 : 2800 : cw ? 600 : 2400;
+          this.setKnob("width", hz);
+          return "Filter " + (c.preset || hz + " hertz");
+        }
+        case "vfo":
+          if (st.vfo !== c.vfo) A.press("vfoAB");
+          return "V F O " + c.vfo;
+        case "press":
+          if (!r.supports(c.id)) return "Not on this radio";
+          A.press(c.id);
+          return c.say;
+        case "memStore":
+          A.press("mwr");
+          return "Store memory";
+        case "memRecall": {
+          if (locked()) return "The dial is locked";
+          A.mem.list().then((list) => {
+            const m = list.find((x) => x.ch === c.ch);
+            if (!m) {
+              this.banner("Memory " + c.ch + " is empty", "", 3500);
+              this.say("Memory " + c.ch + " is empty");
+              return;
+            }
+            this.remember();
+            r.setFreq(m.freq);
+            if (m.mode && r.modeOk(m.mode)) r.setMode(m.mode);
+            A.sfx.play("memory");
+            this.banner("Memory " + c.ch, freqSay(m.freq) + " " + (m.call || m.name || ""), 4e3);
+            this.say("Memory " + c.ch + ", " + freqSay(m.freq));
+          });
+          return "";
+        }
+        case "undo": {
+          const h = this.history.pop();
+          if (!h) return "Nothing to undo";
+          r.setFreq(h.f);
+          if (h.mode && h.mode !== st.mode && r.modeOk(h.mode)) r.setMode(h.mode);
+          return "Back to " + freqSay(h.f);
+        }
+        case "tx":
+          if (!c.on) {
+            if (A.rade && A.rade.tx && A.rade.tx.on) {
+              A.rade.endOver();
+              return "Receive";
+            }
+            if (A.tx.phase !== "rx") A.tx.ptt(false);
+            return "Receive";
+          }
+          if (A.rade && A.rade.active) {
+            if (!A.rade.tx.on) A.rade.startOver();
+            return "Transmit";
+          }
+          {
+            const why = A.tx.blockReason && A.tx.blockReason();
+            if (why) {
+              A.toast(why, "warn");
+              return "Transmit is not enabled";
+            }
+          }
+          return A.tx.ptt(true) ? "Transmit" : "Transmit refused";
+      }
+      return "";
+    }
+  };
+
   // src/main.js
   window.__hfErrors = window.__hfErrors || [];
   var noteErr = (t) => {
@@ -31354,6 +32233,7 @@ function pcm(m) {
       if (o0) this.sfx.setSink(o0);
       this.mem = new MemoryManager();
       this.log = new LogbookManager();
+      this.voice = new VoiceControl(this);
       this.tx = new TransmitProtection(this.radio, this.settings, (m, k) => this.toast(m, k));
       this.powered = true;
       this.knobVals = {};
@@ -31381,6 +32261,7 @@ function pcm(m) {
       });
       this.radio.addEventListener("externalTune", () => this.saveBandState());
       this.tx.addEventListener("phase", (e) => {
+        this.audio.setTxMute(e.detail !== "rx");
         if (e.detail === "tx") this.sfx.play("relay");
         if (e.detail === "rx") this.sfx.play("relay", 0.7, 1.1);
         this.txAudio.setActive(e.detail === "tx" && !this.radio.state.mode.startsWith("CW") && !this.rade.active);
@@ -31808,6 +32689,9 @@ function pcm(m) {
           return this.win.stepDialog();
         case "keypad":
           return this.win.open("keypad");
+        case "voice":
+          this.voice.toggle();
+          return;
         case "clicks": {
           const on = !this.settings.get("encoderClicks");
           this.settings.set("encoderClicks", on);
@@ -32051,6 +32935,10 @@ function pcm(m) {
             on = !!this.settings.get("encoderClicks");
             col = 6029194;
             break;
+          case "voice":
+            on = this.voice.on;
+            col = this.voice.state === "starting" ? 16760896 : 6029194;
+            break;
           case "pactor":
             on = this.win.pactor.active;
             col = 6029194;
@@ -32288,6 +33176,7 @@ function pcm(m) {
           e.preventDefault();
           this.win.cwMemory(+k.slice(1) - 1);
         } else if (k === "s" || k === "S") this.press("step");
+        else if ((k === "v" || k === "V") && !e.ctrlKey && !e.altKey) this.press("voice");
         else if (k === "l" && e.ctrlKey) {
           e.preventDefault();
           this.win.open("log");

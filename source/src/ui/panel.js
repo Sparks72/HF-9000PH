@@ -21,7 +21,7 @@ export class FrontPanel {
   constructor(container, opts) {
     this.opts = opts; this.container = container;
     const r = this.renderer = new T.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!opts.test });
-    this.quality = 0; r.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1)); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
+    this.quality = 0; r.setPixelRatio(Math.max(1, Math.min(1.5, window.devicePixelRatio || 1))); r.toneMapping = T.ACESFilmicToneMapping; r.toneMappingExposure = 1.0;
     r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap; r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true; this._sf = 0; container.appendChild(r.domElement);
     this.scene = new T.Scene();
     { const c = document.createElement('canvas'); c.width = 16; c.height = 512; const q = c.getContext('2d'), g = q.createLinearGradient(0, 0, 0, 512); g.addColorStop(0, '#050506'); g.addColorStop(.55, '#0d0b0a'); g.addColorStop(1, '#1a1410'); q.fillStyle = g; q.fillRect(0, 0, 16, 512); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; this.scene.background = t; }
@@ -244,7 +244,8 @@ export class FrontPanel {
   /** Graphics quality: 0 high, 1 medium (lower resolution), 2 low (no glow pass, lowest resolution). */
   setQuality(q) {
     this.quality = q; const dpr = window.devicePixelRatio || 1;
-    this.renderer.setPixelRatio([Math.min(1.5, dpr), Math.min(1.15, dpr), Math.min(1, dpr) * .85][q]);
+    // never below one rendered pixel per screen pixel: lower than that blurs the button text (user report, 25" monitor)
+    this.renderer.setPixelRatio([Math.max(1, Math.min(1.5, dpr)), Math.max(1, Math.min(1.15, dpr)), 1][q]);
     const n = q >= 2 ? 0 : Math.min(4, this.renderer.capabilities.maxSamples || 0);
     for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) if (t.samples !== n) { t.samples = n; t.dispose(); }
     this.fit();

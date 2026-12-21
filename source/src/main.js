@@ -19,6 +19,7 @@ import { SoundEffects } from './dsp/sfx.js';
 import { MemoryManager, LogbookManager } from './store.js';
 import { Windows } from './ui/windows.js';
 import { tipFor, knobLine } from './ui/tips.js';
+import { VoiceControl } from './voice/voice.js';
 
 /* recent errors, for the problem report (Settings → Diagnostics) */
 window.__hfErrors = window.__hfErrors || [];
@@ -45,7 +46,7 @@ class App {
     if (!this.settings.get('iqReset19')) { this.settings.patch('audio', { iq: false }); this.settings.set('iqReset19', true); }
     this.audio.addEventListener('source', () => { delete this.knobVals.af; this.audio.setLocalAf(this.audio.source !== 'none' ? (this.settings.get('pcVol') ?? .5) : .5); });
     this.audio.onOutput = id => { this.sfx.setSink(id); this.rade.setSpeakerSink(id); }; const o0 = this.settings.get('audio').outId; if (o0) this.sfx.setSink(o0);
-    this.mem = new MemoryManager(); this.log = new LogbookManager();
+    this.mem = new MemoryManager(); this.log = new LogbookManager(); this.voice = new VoiceControl(this);
     this.tx = new TransmitProtection(this.radio, this.settings, (m, k) => this.toast(m, k));
     this.powered = true; this.knobVals = {}; this.local = { mute: false, notch: false, lock: false, nb: false, nr: false, anf: false, agc: 'off', moni: false };
     this.panel = new FrontPanel($('stage'), { test: TEST });
@@ -59,7 +60,7 @@ class App {
     this.radio.addEventListener('disconnected', () => this.sfx.play('disconnect'));
     this.radio.addEventListener('lost', () => { this.sfx.play('warn'); this.toast('Connection to the radio lost', 'danger'); });
     this.radio.addEventListener('externalTune', () => this.saveBandState());
-    this.tx.addEventListener('phase', e => { if (e.detail === 'tx') this.sfx.play('relay'); if (e.detail === 'rx') this.sfx.play('relay', .7, 1.1);
+    this.tx.addEventListener('phase', e => { this.audio.setTxMute(e.detail !== 'rx'); if (e.detail === 'tx') this.sfx.play('relay'); if (e.detail === 'rx') this.sfx.play('relay', .7, 1.1);
       this.txAudio.setActive(e.detail === 'tx' && !this.radio.state.mode.startsWith('CW') && !this.rade.active);   // in RADE the modem audio goes to the radio, never the raw microphone
       if (e.detail === 'rx' && this.rade.tx.on && !this.rade.tx.ending) this.rade.abort(); });
     this.audio.addEventListener('cw', e => this.win.cwUpdate(e.detail));
@@ -309,6 +310,7 @@ class App {
       case 'rit': case 'xit': if (!r.supports(id)) return this.flashUnsupported(id); return r.setRit(id, !st[id]);
       case 'step': return this.win.stepDialog();
       case 'keypad': return this.win.open('keypad');
+      case 'voice': this.voice.toggle(); return;
       case 'clicks': { const on = !this.settings.get('encoderClicks'); this.settings.set('encoderClicks', on); this.showTip('clicks', 'DIAL CLICKS ' + (on ? 'ON' : 'OFF')); return; }
       case 'mrcl': return this.win.open('memories');
       case 'mwr': return this.win.quickMemory();
@@ -415,6 +417,7 @@ class App {
         case 'aeqb': case 'swap': enabled = r.supports(id); break;
         case 'vfoAB': on = st.vfo === 'B'; break;
         case 'clicks': on = !!this.settings.get('encoderClicks'); col = 0x5bff8a; break;
+        case 'voice': on = this.voice.on; col = this.voice.state === 'starting' ? 0xffc040 : 0x5bff8a; break;
         case 'pactor': on = this.win.pactor.active; col = 0x5bff8a; break;
         case 'txen': on = this.tx.armed; enabled = r.connected; col = 0xffa020; break;
         case 'stop': on = this.tx.phase !== 'rx'; col = 0xff2a1a; break;
@@ -510,6 +513,7 @@ class App {
       else if (k === 'F11') { e.preventDefault(); this.fullscreen(); }
       else if (/^F[1-8]$/.test(k) && this.win.isOpen('cw')) { e.preventDefault(); this.win.cwMemory(+k.slice(1) - 1); }
       else if (k === 's' || k === 'S') this.press('step');
+      else if ((k === 'v' || k === 'V') && !e.ctrlKey && !e.altKey) this.press('voice');
       else if (k === 'l' && e.ctrlKey) { e.preventDefault(); this.win.open('log'); }
       else if (k === 'Enter' && e.ctrlKey) this.win.open('keypad');
       else if (k === ' ' && (this.settings.get('spaceIsPtt'))) { e.preventDefault(); this.pttPress(); }

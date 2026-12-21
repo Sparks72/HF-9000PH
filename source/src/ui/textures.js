@@ -161,8 +161,8 @@ export function grille(w, h) {
 /** Button legend: white engraved text on a transparent background (used for both colour and backlight). */
 export function legend(text, w, h, dim = false) {
   const K = 16, c = mk(Math.round(w * K), Math.round(h * K)), x = c.getContext('2d');
-  let size = h * K * .42; x.font = `600 ${size}px ${FONT_UI}`; try { x.fontStretch = 'condensed'; } catch (e) { }
-  while (x.measureText(text).width > c.width * .86 && size > 6) { size -= 1; x.font = `600 ${size}px ${FONT_UI}`; }
+  let size = h * K * .5; x.font = `700 ${size}px ${FONT_UI}`;   // larger and bolder: easier to read on big monitors try { x.fontStretch = 'condensed'; } catch (e) { }
+  while (x.measureText(text).width > c.width * .88 && size > 6) { size -= 1; x.font = `700 ${size}px ${FONT_UI}`; }
   x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillStyle = dim ? 'rgba(255,255,255,.32)' : '#ffffff'; x.fillText(text, c.width / 2, c.height * .56);
   return c;
 }
