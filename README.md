@@ -99,6 +99,14 @@ double-click **Start_HF9000PH.bat** (it needs [Node.js](https://nodejs.org)). It
 the HF-9000PH at `http://localhost:3200`, where Chrome can name your sound devices –
 which it will not do for a page opened as a plain file.
 
+If the folder holds several HF-9000PH files, the server always serves the newest
+version – it reads the version and build time from inside each file, so a renamed
+or re-downloaded copy cannot fool it. The black window shows which file it is serving.
+
+**Which version am I running?** The loading screen shows the version and when it
+was built (for example *VERSION 3.19 BETA · BUILT 21.12.2026 19:13*), and so does
+the SETTINGS title bar. Every new build gets a new number.
+
 ## Source
 
 The page is built from the modules in [`source/`](source) with esbuild

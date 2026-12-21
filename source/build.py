@@ -19,7 +19,15 @@ page = open(os.path.join(H, 'src', 'page.html'), encoding='utf-8').read()
 # fonts must be loaded before the panel is engraved, so the app waits for document.fonts
 import re as _re
 VERSION = _re.search(r"VERSION = '([^']+)'", open(os.path.join(H, 'src', 'version.js'), encoding='utf-8').read()).group(1)
-page = page.replace('/*VERSION*/', VERSION.upper())   # the loading screen shows the version
+import datetime as _dt
+try:
+    from zoneinfo import ZoneInfo as _Z; _now = _dt.datetime.now(_Z('Europe/Berlin'))
+except Exception: _now = _dt.datetime.now()
+BUILD = _now.strftime('%Y-%m-%d %H:%M')   # every build is stamped, so two copies of one version can still be told apart
+page = page.replace('/*VERSION*/', VERSION.upper() + ' &middot; BUILT ' + _now.strftime('%d.%m.%Y %H:%M'))   # the loading screen shows version and build
+# near the top of the file, so the local server can read the real version without opening the whole 19 MB
+page = page.replace('<meta charset="utf-8">', f'<meta charset="utf-8">\n<meta name="hf9000ph-version" content="{VERSION}" data-build="{BUILD}">', 1)
+print('version', VERSION, 'build', BUILD)
 page = page.replace('/*FONTS*/', css).replace('<script>/*GAME*/</script>', '<script>\n' + app + '\n</script>')
 # RADE V1: the rade-tx engine modules (kept as text, started the first time RADE is chosen) and their licences
 rade = ''

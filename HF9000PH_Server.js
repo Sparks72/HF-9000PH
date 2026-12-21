@@ -5,24 +5,32 @@
 const http = require('http'), fs = require('fs'), path = require('path'), { exec } = require('child_process');
 const PORT = 3200, DIR = __dirname;
 
-// The highest version number in the file name wins (HF9000PH_V3_8_beta.html beats HF9000PH_V3_7_beta.html),
-// so an older copy saved or downloaded later is never picked by mistake. Files without a version number
-// (index.html, a copy of the GitHub page) count as version 0; between equal versions the newest file wins.
-function versionOf(f) { const m = f.match(/V(\d+)[_.](\d+)/i); return m ? +m[1] * 1000 + +m[2] : 0; }
-function newestPage() {
-  const files = fs.readdirSync(DIR).filter(f => /HF9000.*\.html$/i.test(f) || /^index\.html$/i.test(f))   // index.html: a copy of the GitHub repository
-    .map(f => ({ f, v: versionOf(f), t: fs.statSync(path.join(DIR, f)).mtimeMs })).sort((a, b) => b.v - a.v || b.t - a.t);
-  return files.length ? files[0].f : null;
+// The newest VERSION wins – read from inside each file (<meta name="hf9000ph-version" content="3.19 beta" data-build="…">),
+// not from its name, so a renamed or re-downloaded copy ("HF9000PH_V3_18_beta (2).html") is still judged correctly.
+// Same version: the later build wins. Old files without that line: the number in the file name, then the newest file.
+function readHead(f) {
+  try { const fd = fs.openSync(path.join(DIR, f), 'r'), b = Buffer.alloc(4096); fs.readSync(fd, b, 0, 4096, 0); fs.closeSync(fd); return b.toString('utf8'); } catch (e) { return ''; }
 }
+function verNum(v) { const m = String(v).match(/(\d+)[_.](\d+)/); return m ? +m[1] * 1000 + +m[2] : 0; }
+function pageInfo(f) {
+  const st = fs.statSync(path.join(DIR, f)), h = readHead(f).match(/name="hf9000ph-version" content="([^"]+)" data-build="([^"]*)"/);
+  return h ? { f, ver: h[1], v: verNum(h[1]), build: h[2], t: st.mtimeMs } : { f, ver: null, v: verNum((f.match(/V(\d+[_.]\d+)/i) || [])[1] || ''), build: '', t: st.mtimeMs };
+}
+function pages() {
+  return fs.readdirSync(DIR).filter(f => /HF9000.*\.html$/i.test(f) || /^index\.html$/i.test(f))   // index.html: a copy of the GitHub repository
+    .map(pageInfo).sort((a, b) => b.v - a.v || (b.build > a.build ? 1 : b.build < a.build ? -1 : 0) || b.t - a.t);
+}
+function newestPage() { const p = pages(); return p.length ? p[0] : null; }
+const label = p => p.f + (p.ver ? '  (version ' + p.ver + (p.build ? ', built ' + p.build : '') + ')' : '  (old file without a version line)');
 
 const server = http.createServer((req, res) => {
   if (req.url === '/__hf9000ph-server') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end(DIR); }   // lets a second start see who is running
   if (req.url !== '/' && !req.url.startsWith('/?')) { res.writeHead(404); return res.end('Not found'); }
-  const f = newestPage();
+  const p = newestPage(), f = p && p.f;
   if (!f) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('No HF9000*.html or index.html in ' + DIR); }
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   fs.createReadStream(path.join(DIR, f)).pipe(res);
-  console.log(new Date().toLocaleTimeString() + '  serving ' + f);
+  console.log(new Date().toLocaleTimeString() + '  serving ' + label(p));
 });
 
 server.on('error', e => {
@@ -49,7 +57,9 @@ function open() { exec('start "" "http://localhost:' + PORT + '"'); }
 
 server.listen(PORT, '127.0.0.1', () => {
   console.log('G4ADF HF-9000PH is running at http://localhost:' + PORT);
-  console.log('Serving: ' + (newestPage() || '(no HF-9000PH file found in this folder)'));
+  const all = pages();
+  console.log('Serving: ' + (all.length ? label(all[0]) : '(no HF-9000PH file found in this folder)'));
+  if (all.length > 1) { console.log('Also in this folder (older, not used):'); all.slice(1).forEach(p => console.log('   ' + label(p))); }
   console.log('Keep this window open while you use the HF-9000PH. Close it to stop.');
   open();
 });

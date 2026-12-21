@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta name="hf9000ph-version" content="3.19 beta" data-build="2026-12-21 19:13">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>G4ADF HF-9000PH · Universal HF Transceiver Console</title>
 <!--
@@ -99,7 +100,7 @@ ul.checks { line-height: 1.8; color: #cfd3da; }
 </style>
 </head>
 <body>
-<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 3.18 BETA</div></div>
+<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 3.19 BETA &middot; BUILT 21.12.2026 19:13</div></div>
 <div id="stage"></div>
 <div id="tip"><div id="tipTitle"></div><div id="tipHelp"></div></div>
 <div id="windows"></div>
@@ -29144,7 +29145,7 @@ function pcm(m) {
   };
 
   // src/version.js
-  var VERSION = "3.18 beta";
+  var VERSION = "3.19 beta";
   var WL_VERSION = "3.7";
 
   // src/ptc/station.js
@@ -30057,6 +30058,13 @@ function pcm(m) {
   var rng = (id, label, min, max, step, val, unit = "") => `<label class="rng"><span>${label}</span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"><b id="${id}_v">${val}${unit}</b></label>`;
   var fld = (id, label, val, type = "text", extra = "") => `<label class="fld"><span>${label}</span><input id="${id}" type="${type}" value="${esc2(val)}" ${extra}></label>`;
   var TABS = [["connect", "Connect radio"], ["sound", "Sound"], ["radio", "Radio & operator"], ["cat", "CAT (advanced)"], ["audio", "Audio (advanced)"], ["display", "Display"], ["spectrum", "Spectrum & waterfall"], ["cwset", "CW"], ["digital", "Digital modes"], ["rade", "RADE V1"], ["ptc", "PTC \xB7 Winlink"], ["transmit", "Transmit protection"], ["keys", "Keyboard"], ["bandplan", "Band plan"], ["diag", "Diagnostics"], ["backup", "Backup & restore"]];
+  var BUILD = (() => {
+    try {
+      return document.querySelector("meta[name=hf9000ph-version]").dataset.build || "";
+    } catch {
+      return "";
+    }
+  })();
   var _Windows = class _Windows {
     constructor(app) {
       this.app = app;
@@ -30134,7 +30142,7 @@ function pcm(m) {
     }
     /* ======================= SETTINGS ======================= */
     settings(tab = "connect") {
-      const w = this.frame("settings", "SETTINGS   \xB7   HF-9000PH version " + VERSION, `<div class="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}</div><div class="tb" id="setBody"></div>`, "big");
+      const w = this.frame("settings", "SETTINGS   \xB7   HF-9000PH version " + VERSION + (BUILD ? "  \xB7  built " + BUILD : ""), `<div class="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? "on" : ""}">${l}</button>`).join("")}</div><div class="tb" id="setBody"></div>`, "big");
       w.querySelectorAll(".tabs button").forEach((b) => b.onclick = () => this.showTab(b.dataset.t));
       this.tab(tab);
     }
@@ -31058,7 +31066,7 @@ function pcm(m) {
       const A = this.app, r = A.radio, st = r.state || {}, au = A.audio || {}, L = [];
       const add = (k, v) => L.push(k.padEnd(18) + ": " + (v === void 0 || v === null || v === "" ? "\u2014" : v));
       L.push("HF-9000PH problem report", "=".repeat(60));
-      add("Version", VERSION);
+      add("Version", VERSION + (BUILD ? " (built " + BUILD + ")" : ""));
       add("Created", (/* @__PURE__ */ new Date()).toISOString());
       add("Page", location.protocol + "//" + location.host + location.pathname);
       add("Browser", navigator.userAgent);

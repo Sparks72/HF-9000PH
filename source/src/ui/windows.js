@@ -19,6 +19,7 @@ const TABS = [['connect', 'Connect radio'], ['sound', 'Sound'], ['radio', 'Radio
 
 import { PactorUI, parseGateways } from './pactor.js';
 import { VERSION } from '../version.js';
+const BUILD = (() => { try { return document.querySelector('meta[name=hf9000ph-version]').dataset.build || ''; } catch { return ''; } })();
 import { shareableSettings } from '../store.js';
 export class Windows {
   static z = 30;
@@ -55,7 +56,7 @@ export class Windows {
 
   /* ======================= SETTINGS ======================= */
   settings(tab = 'connect') {
-    const w = this.frame('settings', 'SETTINGS   ·   HF-9000PH version ' + VERSION, `<div class="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div><div class="tb" id="setBody"></div>`, 'big');
+    const w = this.frame('settings', 'SETTINGS   ·   HF-9000PH version ' + VERSION + (BUILD ? '  ·  built ' + BUILD : ''), `<div class="tabs">${TABS.map(([k, l]) => `<button data-t="${k}" class="${k === tab ? 'on' : ''}">${l}</button>`).join('')}</div><div class="tb" id="setBody"></div>`, 'big');
     w.querySelectorAll('.tabs button').forEach(b => b.onclick = () => this.showTab(b.dataset.t));
     this.tab(tab);
   }
@@ -494,7 +495,7 @@ export class Windows {
     const A = this.app, r = A.radio, st = r.state || {}, au = A.audio || {}, L = [];
     const add = (k, v) => L.push(k.padEnd(18) + ': ' + (v === undefined || v === null || v === '' ? '—' : v));
     L.push('HF-9000PH problem report', '='.repeat(60));
-    add('Version', VERSION); add('Created', new Date().toISOString()); add('Page', location.protocol + '//' + location.host + location.pathname);
+    add('Version', VERSION + (BUILD ? ' (built ' + BUILD + ')' : '')); add('Created', new Date().toISOString()); add('Page', location.protocol + '//' + location.host + location.pathname);
     add('Browser', navigator.userAgent); add('Screen', screen.width + '×' + screen.height + ' @' + (window.devicePixelRatio || 1) + 'x, window ' + innerWidth + '×' + innerHeight);
     try { const gl = A.panel.renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); add('Graphics', x ? gl.getParameter(x.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); } catch (e) { add('Graphics', 'unknown'); }
     add('Graphics quality', ['high', 'medium', 'low'][A.panel.quality] + ' (setting: ' + (A.settings.get('gfx') || 'auto') + ')');
