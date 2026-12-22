@@ -7,6 +7,7 @@ The HF-9000PH (MIT, see LICENSE) contains these components by others. Their noti
 | three.js r160 | the 3D panel | MIT |
 | RADE V1: rade_c, radae, Opus (via rade-tx) | RADE digital voice | BSD |
 | wl2k-go (ported to JavaScript in World Wide Packet) | Winlink compression, message format, B2F session | MIT |
+| ardopcf (ARDOP modem) | Winlink over ARDOP | MIT |
 | Roboto | panel and display text | SIL Open Font License 1.1 |
 | Inter, Inter Display | panel lettering and frequency digits | SIL Open Font License 1.1 |
 
@@ -60,6 +61,40 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
+```
+
+## ardopcf (ARDOP modem)
+
+https://github.com/pflarue/ardop – compiled to WebAssembly; its sound, PTT and host connections go through the page.
+The Reed-Solomon code in it is by Simon Rockliff (1989/1991), modified by Peter LaRue for ardopcf.
+
+```
+MIT License
+
+Copyright (c) 2014-2024 Rick Muething, John Wiseman, Peter LaRue
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+This license applied to the ardop software written by the copyright holders
+listed above. It does not apply to the external libraries in the /lib 
+directory of the repository. Each subdirectory there identifies the author of
+that library and the license under which it may be used.
 ```
 
 ## RADE V1 engines (rade-tx)

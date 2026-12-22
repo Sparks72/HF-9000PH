@@ -14,8 +14,17 @@ const fmtMHz = hz => hz ? (hz / 1e6).toFixed(6) : '';
 const sel = (id, opts, val) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${esc(v)}"${String(v) === String(val) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
 const chk = (id, label, on) => `<label class="chk"><input type="checkbox" id="${id}"${on ? ' checked' : ''}> ${label}</label>`;
 const rng = (id, label, min, max, step, val, unit = '') => `<label class="rng"><span>${label}</span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"><b id="${id}_v">${val}${unit}</b></label>`;
-const fld = (id, label, val, type = 'text', extra = '') => `<label class="fld"><span>${label}</span><input id="${id}" type="${type}" value="${esc(val)}" ${extra}></label>`;
-const TABS = [['connect', 'Connect radio'], ['sound', 'Sound'], ['radio', 'Radio & operator'], ['cat', 'CAT (advanced)'], ['audio', 'Audio (advanced)'], ['display', 'Display'], ['spectrum', 'Spectrum & waterfall'], ['cwset', 'CW'], ['digital', 'Digital modes'], ['rade', 'RADE V1'], ['rtty', 'RTTY'], ['ptc', 'PTC · Winlink'], ['transmit', 'Transmit protection'], ['keys', 'Keyboard'], ['bandplan', 'Band plan'], ['diag', 'Diagnostics'], ['backup', 'Backup & restore']];
+// A box is a plain button showing its value until it is clicked; only then does it become a text box, and it goes back when you leave it.
+// So a settings page has one text box at most: dictation extensions (Dragon) do heavy work for every text box on a page.
+const fld = (id, label, val, type = 'text', extra = '') => `<label class="fld"><span>${label}</span><input id="${id}" type="button" data-tx="${type}" value="${esc(val)}" ${extra}></label>`;
+let waking = false;
+const wake = (el, all) => {   // Chrome only starts editing properly when the box takes the focus after it has become a text box
+  if (el.type !== 'button' || !el.isConnected) return;
+  waking = true; el.blur(); el.type = el.dataset.tx; el.focus(); waking = false;
+  if (all || el.type !== 'text') el.select(); else el.setSelectionRange(el.value.length, el.value.length);
+};
+const sleep = el => { if (el.type === 'button') return; const v = el.value; el.type = 'button'; el.value = v; };   // set again: an emptied box would otherwise show its old text
+const TABS = [['connect', 'Connect radio'], ['sound', 'Sound'], ['radio', 'Radio & operator'], ['cat', 'CAT (advanced)'], ['audio', 'Audio (advanced)'], ['display', 'Display'], ['spectrum', 'Spectrum & waterfall'], ['cwset', 'CW'], ['digital', 'Digital modes'], ['rade', 'RADE V1'], ['rtty', 'RTTY'], ['ptc', 'Winlink · PTC'], ['transmit', 'Transmit protection'], ['keys', 'Keyboard'], ['bandplan', 'Band plan'], ['diag', 'Diagnostics'], ['backup', 'Backup & restore']];
 
 import { PactorUI, parseGateways } from './pactor.js';
 import { VERSION } from '../version.js';
@@ -28,6 +37,11 @@ export class Windows {
   constructor(app) {
     this.app = app; this.root = document.getElementById('windows'); this.stack = []; this.cwText = ''; this.cwStat = null; this.termDirty = true;
     app.radio.addEventListener('log', () => { this.termDirty = true; });
+    const box = e => !waking && e.target.dataset && e.target.dataset.tx ? e.target : null; let down = false;
+    addEventListener('pointerdown', () => { down = true; }, true); for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { down = false; }, true);
+    this.root.addEventListener('click', e => { const b = box(e); if (b) wake(b); });
+    this.root.addEventListener('focusin', e => { const b = box(e); if (b && !down) setTimeout(() => { if (document.activeElement === b) wake(b, true); }); });   // reached with the Tab key
+    this.root.addEventListener('focusout', e => { const b = box(e); if (b && document.hasFocus()) sleep(b); });
     this.pactor = new PactorUI(this, app);
     // operator-edited band plan edges
     const bp = app.settings.get('bandPlan'); if (bp) for (const b of BANDS) if (bp[b.id]) { b.lo = bp[b.id].lo; b.hi = bp[b.id].hi; }
@@ -130,10 +144,13 @@ export class Windows {
       cwset: () => { const c = s.get('cw'); return `<div class="grid2">${rng('w_wpm', 'Speed', 5, 60, 1, c.wpm, ' WPM')}${rng('w_pitch', 'Sidetone / pitch', 300, 1000, 10, c.pitch, ' Hz')}${rng('w_bw', 'CW filter bandwidth', 50, 1000, 10, c.bw, ' Hz')}</div>
         <div class="row">${chk('w_auto', 'Automatic speed detection', c.auto)}</div><h3>CW memories</h3>${c.mem.map((m, i) => fld('w_m' + i, 'F' + (i + 1), m)).join('')}<div class="row"><button class="big" id="w_save">Save</button></div>`; },
       ptc: () => { const c = Object.assign({ baud: '57600', start: '', close: '', password: '', gateways: '' }, s.get('ptc') || {}), gw = parseGateways(c.gateways).length;
-        return `<p class="note">The SCS PTC on its own USB / COM port, in WA8DED host mode. Pactor runs on host-mode channel 31; the link state comes from the PTC's own replies. Open it with the <b>PACTOR</b> button on the panel. Your callsign and locator come from <b>Radio &amp; operator</b>.</p>
-        <div class="row"><label>PTC port speed <select id="pc_baud">${['9600', '19200', '38400', '57600', '115200'].map(b => `<option ${b === String(c.baud) ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
-          <label>Winlink password <input type="password" id="pc_pw" value="${esc(c.password)}" autocomplete="off"></label></div>
-        <p class="note">Leave the password empty for your very first connection: Winlink then creates your account and sends your password to your inbox. It is kept only in this browser.</p>
+        const ac = Object.assign({ bw: 2000, drive: 70 }, s.get('ardop') || {});
+        return `<h3>Winlink</h3><div class="row"><label>Winlink password <input type="password" id="pc_pw" value="${esc(c.password)}" autocomplete="off"></label><button class="big" id="pc_openwl">Open the Winlink window</button></div>
+        <p class="note">Leave the password empty only for your very first connection: Winlink then creates your account and sends your password to your inbox. It is kept only in this browser. Your callsign and locator come from <b>Radio &amp; operator</b>.</p>
+        <h3>ARDOP – with the connected radio over USB</h3><div class="grid2">${rng('ar_drive', 'Transmit drive', 10, 100, 5, ac.drive, ' %')}</div>
+        <p class="note">Set the drive so that the radio shows little or no ALC. The bandwidth follows the chosen gateway. ARDOP uses upper sideband; speech processor and compression off.</p>
+        <h3>SCS PTC (Pactor)</h3><p class="note">The SCS PTC on its own USB / COM port, in WA8DED host mode. Pactor runs on host-mode channel 31; the link state comes from the PTC's own replies. Connect it in the Winlink window, tab <b>Pactor terminal</b>.</p>
+        <div class="row"><label>PTC port speed <select id="pc_baud">${['9600', '19200', '38400', '57600', '115200'].map(b => `<option ${b === String(c.baud) ? 'selected' : ''}>${b}</option>`).join('')}</select></label></div>
         <div class="row two"><label class="col">PTCStart – PTC commands sent after host mode is entered, one per line<textarea id="pc_start" rows="5" spellcheck="false" class="mono">${esc(c.start)}</textarea></label>
           <label class="col">PTCClose – PTC commands sent before leaving host mode<textarea id="pc_close" rows="5" spellcheck="false" class="mono">${esc(c.close)}</textarea></label></div>
         <label class="col">Winlink Pactor gateways – one per line: callsign, <b>dial</b> frequency (MHz or kHz), a note (${gw} understood)<textarea id="pc_gw" rows="6" spellcheck="false" class="mono" placeholder="DL0XYZ 14.1080 Hamburg">${esc(c.gateways)}</textarea></label>
@@ -171,7 +188,7 @@ export class Windows {
         <div class="row">${chk('t_inh', 'TX INHIBIT (block all transmission)', A.tx.inhibit)}${sel('t_ptt', [['toggle', 'PTT: click on / click off'], ['hold', 'PTT: hold to transmit']], s.get('pttMode') || 'toggle')}${chk('t_space', 'Space bar works as PTT', s.get('spaceIsPtt'))}</div>
         <p class="note warn">A browser cannot guarantee to end a transmission after a USB disconnection, crash or computer failure. Keep the radio's own timeout (time-out timer) switched on.</p><div class="row"><button class="big" id="t_save">Save</button></div>`,
       keys: () => `<table class="keys">${[['↑ / →', 'Tune up one step (Shift: ten steps)'], ['↓ / ←', 'Tune down one step (Shift: ten steps)'], ['Page Up / Down', 'Tune 100 steps'], ['S', 'Next tuning step'], ['V', 'Voice control on / off (say "Radio" and a command)'], ['Ctrl + Enter', 'Frequency keypad'], ['Ctrl + L', 'Logbook'], ['F1 … F8', 'CW memories (CW window open)'], ['Esc', 'Emergency receive while transmitting; close window'], ['F11', 'Full screen'], ['Space', 'PTT (if enabled under Transmit protection)'], ['Mouse wheel on a digit', 'Change that digit'], ['Double-click the frequency', 'Keypad'], ['Mouse wheel on the spectrum', 'Zoom (Shift: pan)'], ['Right-click the meter', 'Analogue / digital meter']].map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join('')}</table>`,
-      bandplan: () => `<p class="note">IARU Region 1 by default. Edit the edges for your licence; only bands ticked for transmit can be used.</p><table class="bp"><tr><th>Band</th><th>Lower edge (Hz)</th><th>Upper edge (Hz)</th><th>Transmit</th></tr>${BANDS.map(b => `<tr><td>${b.label}</td><td><input id="b_lo_${b.id}" type="number" value="${b.lo}"></td><td><input id="b_hi_${b.id}" type="number" value="${b.hi}"></td><td><input type="checkbox" id="b_tx_${b.id}" ${!s.get('txBands') || s.get('txBands').includes(b.id) ? 'checked' : ''}></td></tr>`).join('')}</table><div class="row"><button class="big" id="b_save">Save band plan</button></div>`,
+      bandplan: () => `<p class="note">IARU Region 1 by default. Edit the edges for your licence; only bands ticked for transmit can be used.</p><table class="bp"><tr><th>Band</th><th>Lower edge (Hz)</th><th>Upper edge (Hz)</th><th>Transmit</th></tr>${BANDS.map(b => `<tr><td>${b.label}</td><td><input id="b_lo_${b.id}" type="button" data-tx="number" value="${b.lo}"></td><td><input id="b_hi_${b.id}" type="button" data-tx="number" value="${b.hi}"></td><td><input type="checkbox" id="b_tx_${b.id}" ${!s.get('txBands') || s.get('txBands').includes(b.id) ? 'checked' : ''}></td></tr>`).join('')}</table><div class="row"><button class="big" id="b_save">Save band plan</button></div>`,
       diag: () => `<div class="row"><span class="stat">${esc(r.profile.name)} · ${esc(r.status)} · sent ${r.queue.sent} · missed replies ${r.queue.misses}</span><button class="big go" id="g_rep" title="Version, browser, radio, sound, recent errors and the CAT log in one file – without your Winlink password">Save problem report</button> <button id="g_clear">Clear</button><button id="g_dl">Save log</button></div>
         <div class="term" id="term"></div><div class="row">${sel('g_kind', [['ascii', 'ASCII'], ['hex', 'Hex bytes']], 'ascii')}<input id="g_cmd" placeholder="Raw command (experts only – can change radio settings)" style="flex:1"><button id="g_send" ${r.connected ? '' : 'disabled'}>Send</button></div>`,
       backup: () => `<div class="row"><button class="big" id="k_b">Save complete backup (settings, memories, logbook)</button></div><div class="row"><label class="big file">Restore a backup…<input type="file" id="k_r" accept=".json"></label></div><p class="note">Everything is stored in this browser (localStorage and IndexedDB). Keep a backup before clearing browser data.</p>`,
@@ -248,6 +265,8 @@ export class Windows {
       this.on('w_save', 'click', () => { s.patch('cw', { mem: [0, 1, 2, 3, 4, 5, 6, 7].map(i => v('w_m' + i).toUpperCase()) }); A.toast('CW memories saved', 'info', 1200); });
     }
     if (t === 'ptc') {
+      this.on('pc_openwl', 'click', () => this.open('pactor', 'mail'));
+      live('ar_drive', x => { s.set('ardop', Object.assign({ bw: 2000 }, s.get('ardop') || {}, { drive: x })); const st = this.pactor.ar; if (st && st.running) st.t.cmd('DRIVELEVEL ' + x); }, ' %');
       const put = () => s.set('ptc', Object.assign({}, s.get('ptc') || {}, { baud: this.$('pc_baud').value, password: this.$('pc_pw').value, start: this.$('pc_start').value, close: this.$('pc_close').value, gateways: this.$('pc_gw').value }));
       for (const id of ['pc_baud', 'pc_pw', 'pc_start', 'pc_close', 'pc_gw']) this.on(id, 'change', put);
     }
@@ -296,7 +315,7 @@ export class Windows {
         this.on('rd_ptt', 'click', async () => { A.sfx.play('button'); if (R.tx.on) { await R.endOver(); upd(); } else { const ok = await R.startOver(); upd(); if (!ok) this.$('rd_txstat').textContent = 'Not started – the message at the bottom of the screen says why.'; } });
       }
       live('rd_drive', x => put({ drive: x }), ' dB'); live('rd_boost', x => put({ boost: x }), ' dB');
-      this.on('rd_lic', 'click', () => { const p = this.$('rd_lictext'); const src = document.getElementById('rade-licences'); p.textContent = src ? src.textContent : 'Licence text missing'; p.hidden = !p.hidden; });
+      this.on('rd_lic', 'click', () => { const p = this.$('rd_lictext'); p.textContent = (globalThis.__hfText || {})['rade-licences'] || 'Licence text missing'; p.hidden = !p.hidden; });
     }
     if (t === 'digital') { this.on('g_save', 'click', () => { s.set('digiOffset', +v('g_off')); A.toast('Saved', 'info', 1200); }); this.on('g_rel', 'click', async () => { await r.disconnect(); this.tab('digital'); }); }
     if (t === 'transmit') {
@@ -332,7 +351,7 @@ export class Windows {
       <div class="row">${chk('cw_auto', 'Automatic speed', c.auto)}<label class="rng"><span>Pitch</span><input type="range" id="cw_p" min="300" max="1000" step="10" value="${c.pitch}"><b id="cw_p_v">${c.pitch} Hz</b></label><button id="cw_clr">Clear</button></div>
       <h3>Transmit</h3><textarea id="cw_buf" rows="2" placeholder="Type text to send…"></textarea>
       <div class="row"><button class="big go" id="cw_send">Send</button><button class="big stop" id="cw_stop">■ STOP</button>${chk('cw_prac', 'Local practice mode (no RF – plays here only)', this.practice)}</div>
-      <div class="mem">${c.mem.map((m, i) => `<button data-i="${i}" title="${esc(m)}"><b>F${i + 1}</b>${esc(m)}</button>`).join('')}</div>
+      <div class="mem">${c.mem.map((m, i) => `<button data-i="${i}" title="${esc(m)}"><b>F${i + 1}</b>${esc(this.app.rtty.expand(m))}</button>`).join('')}</div>
       <p class="note" id="cw_note"></p>`, 'cwwin');
     const A = this.app, note = this.$('cw_note');
     note.textContent = !A.radio.connected ? 'No radio connected: practice mode plays on the computer only.' : A.radio.supports('cwText') ? `Text is sent by the radio's own keyer (${A.radio.profile.name}), so timing does not depend on the browser.` : 'This radio has no documented CAT keyer: CW transmit from text is not available.';
@@ -344,7 +363,7 @@ export class Windows {
     this.on('cw_prac', 'change', () => { this.practice = this.$('cw_prac').checked; });
     this.root.querySelectorAll('.mem button').forEach(b => b.onclick = () => this.cwMemory(+b.dataset.i));
   }
-  cwMemory(i) { const t = this.app.settings.get('cw').mem[i]; if (t) this.cwSend(t); }
+  cwMemory(i) { const A = this.app, t = A.settings.get('cw').mem[i]; if (!t) return; if (/\{MYCALL\}/.test(t) && !(A.settings.get('operator') || {}).call) return this.ownCall(() => this.cwMemory(i)); this.cwSend(A.rtty.expand(t)); }
   cwSend(text) {
     const A = this.app, c = A.settings.get('cw'); text = (text || '').trim(); if (!text) return;
     if (this.practice || !A.radio.connected) { A.audio.start().then(() => A.audio.playMorse(text, c.wpm, c.pitch)); return; }
@@ -524,13 +543,25 @@ export class Windows {
     };
     wire();
   }
-  confirmArm() {
+  /** Asked once before the first transmission: whose callsign is on the air? */
+  ownCall(then) {
+    const A = this.app, have = ((A.settings.get('operator') || {}).call || '').toUpperCase();
+    this.frame('owncall', 'YOUR CALLSIGN', `<p>${have ? 'This program is set to the callsign below. <b>Is it yours?</b> If not, type your own.' : 'Enter your own callsign. It is sent in Winlink, RTTY and the CW memories.'}</p>
+      <div class="row ptcall"><label class="big">My callsign <input id="oc_call" spellcheck="false" autocomplete="off" maxlength="12" value="${esc(have)}"></label></div>
+      <div class="row"><button class="big go" id="oc_ok">Yes, this is my callsign</button><button class="big" id="oc_x">Cancel</button></div>`, 'dlg');
+    const ok = () => { const c = v('oc_call').trim().toUpperCase(); if (!/^[A-Z0-9]{1,3}[0-9][A-Z0-9]{0,4}(\/[A-Z0-9]+|-\d{1,2})?$/.test(c) || !/[A-Z]/.test(c)) { A.toast('Please enter your callsign', 'warn'); this.$('oc_call').focus(); return; }
+      A.settings.confirmCall(c); this.close('owncall'); if (then) then(); }, v = id => this.$(id).value;
+    this.on('oc_ok', 'click', ok); this.on('oc_x', 'click', () => this.close('owncall')); this.on('oc_call', 'keydown', e => { if (e.key === 'Enter') ok(); });
+    if (!have) this.$('oc_call').focus();
+  }
+  confirmArm(then) {
     const A = this.app, r = A.radio;
     if (!r.connected) return A.toast('Connect a radio first – press CONNECT', 'info');
+    if (!A.settings.callConfirmed) return this.ownCall(() => this.confirmArm(then));
     const w = this.frame('arm', 'ENABLE TRANSMITTER', `<p>Transmission will be allowed on the <b>${esc(r.profile.name)}</b> until you press TX ENABLE again, change profile or disconnect.</p>
       <ul class="checks"><li>Antenna or dummy load connected</li><li>Frequency ${(r.freq / 1e6).toFixed(6)} MHz in ${esc((bandOf(r.freq) || {}).label || 'no amateur band')}</li><li>Timeout ${A.settings.get('txTimeout')} s${A.settings.get('useRadioTimeout') && r.driver.armTimeout ? ' (radio timeout armed as well)' : ''}</li><li>Maximum power ${A.settings.get('maxPower') ?? r.profile.caps.maxPower} W</li></ul>
       <div class="row"><button class="big danger" id="arm_ok">Enable transmitter</button><button class="big" id="arm_x">Cancel</button></div>`, 'dlg');
-    this.on('arm_ok', 'click', () => { A.tx.arm(); this.close('arm'); });
+    this.on('arm_ok', 'click', () => { const ok = A.tx.arm(); this.close('arm'); if (ok && typeof then === 'function') then(); });
     this.on('arm_x', 'click', () => this.close('arm'));
   }
   /** A problem report for testers to send: everything useful, nothing secret (the Winlink password is left out). */
@@ -549,6 +580,7 @@ export class Windows {
     L.push('', '--- Sound');
     add('Audio', au.ctx ? au.ctx.state + ', ' + au.ctx.sampleRate + ' Hz' : 'not started'); add('Source', au.source); add('I/Q mode', !!A.settings.get('iq'));
     add('RADE', A.rade ? (A.rade.active ? 'on' : 'off') + (A.rade.loaded ? ', engines loaded' : '') + (A.rade.error ? ', error: ' + A.rade.error : '') : '—');
+    add('ARDOP', this.pactor && this.pactor.ar ? this.pactor.ar.status + ' · link ' + this.pactor.ar.link.state : 'off');
     add('PTC', this.pactor && this.pactor.active ? 'connected · ' + this.pactor.st.status : 'not connected');
     L.push('', '--- Recent errors (newest last)');
     const errs = window.__hfErrors || []; if (!errs.length) L.push('(none)'); else errs.slice(-30).forEach(e => L.push(e));

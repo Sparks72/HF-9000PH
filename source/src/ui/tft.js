@@ -39,7 +39,7 @@ const DOT = { '0': ['01110', '10001', '10011', '10101', '11001', '10001', '01110
   '4': ['00010', '00110', '01010', '10010', '11111', '00010', '00010'], '5': ['11111', '10000', '11110', '00001', '00001', '10001', '01110'],
   '6': ['00110', '01000', '10000', '11110', '10001', '10001', '01110'], '7': ['11111', '00001', '00010', '00100', '01000', '01000', '01000'],
   '8': ['01110', '10001', '10001', '01110', '10001', '10001', '01110'], '9': ['01110', '10001', '10001', '01111', '00001', '00010', '01100'] };
-function lcdDigit(q, style, ch, x, top, w, h, col, ghost) {
+export function lcdDigit(q, style, ch, x, top, w, h, col, ghost) {
   if (style === 'dot') {
     const p = Math.min(w / 5.4, h / 7.2), r = p * .4, ox = x + (w - p * 5) / 2 + p / 2, oy = top + (h - p * 7) / 2 + p / 2, rows = DOT[ch];
     for (let j = 0; j < 7; j++) for (let i = 0; i < 5; i++) {
@@ -187,14 +187,15 @@ export class TFTRenderer {
   /* ---------------- spectrum and waterfall ---------------- */
   spectrum(th, st, br) {
     const q = this.q, W = this.W, H = this.H, s = this.ctx.settings.get('spectrum'), sp = this.ctx.spectrum;
-    const top = 330, x0 = 14, x1 = W - 14, w = x1 - x0, hSpec = Math.round((H - top - 10) * s.specHeight), hWf = H - top - 10 - hSpec;
+    const F = n => Math.round(n * (this.fontScale || 1)), pad = this.scopePad ?? 14, foot = this.scopeFoot ?? 10;
+    const top = this.scopeTop ?? 330, x0 = pad, x1 = W - pad, w = x1 - x0, hSpec = Math.round((H - top - foot) * s.specHeight), hWf = H - top - foot - hSpec;
     this.specRect = { x: x0, y: top, w, h: hSpec + hWf, hSpec };
     q.fillStyle = 'rgba(0,0,0,.35)'; q.fillRect(x0, top, w, hSpec + hWf);
     const view = sp.view(this.ctx.radio, s);   // { fLo, fHi } in RF Hz across the display
     this.view = view;
     // grid and scale
     q.save(); q.beginPath(); q.rect(x0, top, w, hSpec); q.clip();
-    q.strokeStyle = th.grid; q.lineWidth = 1; q.font = `500 17px ${FONT_UI}`; q.fillStyle = th.dim; q.textAlign = 'left';
+    q.strokeStyle = th.grid; q.lineWidth = 1; q.font = `500 ${F(17)}px ${FONT_UI}`; q.fillStyle = th.dim; q.textAlign = 'left';
     // scope scale: automatic – the noise floor (the waterfall's estimate) is kept at the chosen height above the bottom edge,
     // whatever level arrives from the radio – or fixed by the reference level
     let ref = s.ref;
@@ -221,26 +222,26 @@ export class TFTRenderer {
       q.beginPath(); for (let i = 0; i < n; i++) { const y = Math.min(top + hSpec, yOf(data[i])); i ? q.lineTo(x0 + i / (n - 1) * w, y) : q.moveTo(x0, y); } q.strokeStyle = th.trace; q.lineWidth = 1.6; q.stroke();
       if (s.peakHold && sp.peakDisplay) { q.beginPath(); const p = sp.peakDisplay; for (let i = 0; i < n; i++) { const y = Math.min(top + hSpec, yOf(p[i])); i ? q.lineTo(x0 + i / (n - 1) * w, y) : q.moveTo(x0, y); } q.strokeStyle = 'rgba(255,255,255,.35)'; q.lineWidth = 1; q.stroke(); }
       // peak labels: large text on a dark box, kept inside the scope, never on top of each other (strongest first)
-      q.font = `700 19px ${FONT_UI}`; q.textAlign = 'center'; q.textBaseline = 'alphabetic'; const boxes = [];
+      q.font = `700 ${F(19)}px ${FONT_UI}`; q.textAlign = 'center'; q.textBaseline = 'alphabetic'; const boxes = [];
       for (const pk of (sp.peaks || []).slice().sort((a, b) => b.db - a.db)) {
         const x = x0 + (pk.f - view.fLo) / span * w; if (x < x0 || x > x1) continue;
-        const y = Math.max(top + 46, Math.min(top + hSpec, yOf(pk.db)));
-        const txt = (pk.f / 1000).toFixed(1), tw = q.measureText(txt).width + 14, bh = 26;
+        const y = Math.max(top + F(46), Math.min(top + hSpec, yOf(pk.db)));
+        const txt = (pk.f / 1000).toFixed(1), tw = q.measureText(txt).width + 14, bh = F(26);
         const bx = Math.max(x0 + 2, Math.min(x1 - tw - 2, x - tw / 2)), by = y - 18 - bh;
         if (boxes.some(b => bx < b.x + b.w + 6 && bx + tw + 6 > b.x && by < b.y + b.h + 4 && by + bh + 4 > b.y)) continue;
         boxes.push({ x: bx, y: by, w: tw, h: bh });
         q.fillStyle = th.accent; q.beginPath(); q.moveTo(x, y - 5); q.lineTo(x - 6, y - 16); q.lineTo(x + 6, y - 16); q.fill();
         q.fillStyle = 'rgba(8,9,12,.88)'; q.fillRect(bx, by, tw, bh); q.strokeStyle = th.accent; q.lineWidth = 1.2; q.strokeRect(bx + .5, by + .5, tw - 1, bh - 1);
-        q.fillStyle = '#fff6dd'; q.fillText(txt, bx + tw / 2, by + 19);
+        q.fillStyle = '#fff6dd'; q.fillText(txt, bx + tw / 2, by + F(19));
       }
     }
-    if (sp.frozen) { q.font = `800 22px ${FONT_UI}`; q.fillStyle = '#7fd0ff'; q.textAlign = 'right'; q.fillText('FROZEN', x1 - 10, top + 26); }
+    if (sp.frozen) { q.font = `800 ${F(22)}px ${FONT_UI}`; q.fillStyle = '#7fd0ff'; q.textAlign = 'right'; q.fillText('FROZEN', x1 - 10, top + F(26)); }
     q.restore();
     if (!(data && data.length)) {   // no receive audio: a clear instruction instead of an empty scope
       const m = Array.isArray(sp.message) ? sp.message : [sp.message || 'NO SPECTRUM SOURCE', ''];
       q.fillStyle = 'rgba(0,0,0,.55)'; q.fillRect(x0, top, w, hSpec + hWf); q.textAlign = 'center'; q.textBaseline = 'middle';
-      q.font = `800 40px ${FONT_UI}`; q.fillStyle = th.accent; q.fillText(m[0], x0 + w / 2, top + (hSpec + hWf) / 2 - 26);
-      q.font = `600 26px ${FONT_UI}`; q.fillStyle = th.text; q.fillText(m[1], x0 + w / 2, top + (hSpec + hWf) / 2 + 26); q.textBaseline = 'alphabetic';
+      q.font = `800 ${F(40)}px ${FONT_UI}`; q.fillStyle = th.accent; q.fillText(m[0], x0 + w / 2, top + (hSpec + hWf) / 2 - F(26));
+      q.font = `600 ${F(26)}px ${FONT_UI}`; q.fillStyle = th.text; q.fillText(m[1], x0 + w / 2, top + (hSpec + hWf) / 2 + F(26)); q.textBaseline = 'alphabetic';
       return;
     }
     // waterfall
@@ -279,7 +280,7 @@ export class TFTRenderer {
     if (this.cursor) {
       const { x, y } = this.cursor; if (x >= x0 && x <= x1 && y >= top && y <= top + hSpec + hWf) {
         const f = view.fLo + (x - x0) / w * span; q.strokeStyle = 'rgba(255,255,255,.55)'; q.beginPath(); q.moveTo(x, top); q.lineTo(x, top + hSpec + hWf); q.stroke();
-        q.font = `700 20px ${FONT_UI}`; q.fillStyle = '#fff'; q.textAlign = x > W - 220 ? 'right' : 'left'; q.fillText((f / 1e6).toFixed(5) + ' MHz', x + (x > W - 220 ? -10 : 10), top + 24);
+        q.font = `700 ${F(20)}px ${FONT_UI}`; q.fillStyle = '#fff'; q.textAlign = x > W - F(220) ? 'right' : 'left'; q.fillText((f / 1e6).toFixed(5) + ' MHz', x + (x > W - F(220) ? -10 : 10), top + F(24));
       }
     }
   }

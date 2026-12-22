@@ -41,6 +41,10 @@ const LOG = (...a) => console.info('%c[HF-9000PH]', 'color:#e8a030;font-weight:b
 window.__hfStep = t => { LOG(t); crumbs.steps.push(new Date().toTimeString().slice(0, 8) + '  ' + t); if (crumbs.steps.length > 25) crumbs.steps.shift(); crumbs.alive = Date.now(); crumbSave(); };
 addEventListener('pagehide', () => { crumbs.clean = true; crumbSave(); });
 if (lastRun) noteErr('LAST SESSION ENDED WITHOUT CLOSING (stuck or crashed?) – its last steps: ' + lastRun.steps.slice(-10).join('  |  '));
+// Chrome's own account of every long pause: how much was this page's scripts, and how much its layout and drawing
+try { new PerformanceObserver(l => { for (const e of l.getEntries()) { let js = 0, top = null; for (const x of e.scripts) { js += x.duration; if (!top || x.duration > top.duration) top = x; }
+  const draw = e.styleAndLayoutStart ? e.startTime + e.duration - e.styleAndLayoutStart : 0;
+  if (e.duration > 1500) LOG('Long pause measured by Chrome: ' + (e.duration / 1000).toFixed(1) + ' s – this page\'s scripts ' + (js / 1000).toFixed(2) + ' s' + (top ? ' (longest: ' + (top.invoker || top.sourceFunctionName || '?') + ')' : '') + ', layout and drawing ' + (draw / 1000).toFixed(2) + ' s'); } }).observe({ type: 'long-animation-frame', buffered: true }); } catch (e) { }
 { let tick = performance.now(), busy0 = 0; setInterval(() => { const now = performance.now(), gap = now - tick, own = window.__hfBusy - busy0; tick = now; busy0 = window.__hfBusy;
   if (gap > 1500) {
     const msg = 'Page stuck for ' + (gap / 1000).toFixed(1) + ' s – the HF-9000PH\'s own code used ' + (own / 1000).toFixed(2) + ' s of it' + (own < gap * .3 ? ' (the rest was outside the HF-9000PH: an extension such as Dragon, other tabs, or the graphics card)' : '') + '. Just before: ' + (crumbs.steps.slice(-3).join('  |  ') || '(start)');
@@ -84,7 +88,8 @@ class App {
     this.radio.addEventListener('lost', () => { this.sfx.play('warn'); this.toast('Connection to the radio lost', 'danger'); });
     this.radio.addEventListener('externalTune', () => this.saveBandState());
     this.tx.addEventListener('phase', e => { this.audio.setTxMute(e.detail !== 'rx'); if (e.detail === 'tx') this.sfx.play('relay'); if (e.detail === 'rx') this.sfx.play('relay', .7, 1.1);
-      this.txAudio.setActive(e.detail === 'tx' && !this.radio.state.mode.startsWith('CW') && !this.rade.active && !this.rtty.active);   // in RADE / RTTY the modem audio goes to the radio, never the raw microphone
+      this.txAudio.setActive(e.detail === 'tx' && !this.radio.state.mode.startsWith('CW') && !this.rade.active && !this.rtty.active && !this.ardop);   // in RADE / RTTY the modem audio goes to the radio, never the raw microphone
+      if (e.detail === 'rx' && this.ardop && this.ardop.keyed) this.ardop.txLost();
       if (e.detail === 'rx' && this.rade.tx.on && !this.rade.tx.ending) this.rade.abort();
       if (e.detail === 'rx' && ((this.rtty.tx.on && !this.rtty.tx.ending) || this.rtty.tx.tune)) this.rtty.abort(); });   // STOP, ESC, no confirmation: the RTTY tones stop too
     this.audio.addEventListener('cw', e => this.win.cwUpdate(e.detail));
@@ -231,7 +236,7 @@ class App {
     this.updateIq();
     if (this.rade.active) { this.rade.applySideband(false); this.rade.setVolume(); }
     // 3.26: the display (waterfall, scope, digits) is drawn 30 times a second; it and the meter are live 2D pictures over the panel
-    if (TEST || now - (this.tftT || 0) >= 32) { this.tftT = now; this.spectrum.prepare(this.radio, Math.round(this.tft.W - 28)); this.tft.draw(now); }
+    if (TEST || now - (this.tftT || 0) >= 32) { this.tftT = now; this.spectrum.prepare(this.radio, Math.round(this.tft.W - 2 * (this.tft.scopePad ?? 14))); this.tft.draw(now); }
     this.meter.update(dt);
     if ((this.frames & 15) === 0 || TEST) this.panel.trackOverlays();
     this.animate(dt);
@@ -315,7 +320,7 @@ class App {
     const f = this.radio.freq, nf = Math.round((f + delta) / step) * step;
     if (Math.abs(nf - f) >= 500) this.radio.logLine('info', null, `Main dial: ${nf - f > 0 ? '+' : ''}${nf - f} Hz in one move (turned ${deg.toFixed(1)}°, speed ${Math.round(speed)}°/s, ×${mult.toFixed(1)})`);
     this.radio.setFreq(nf);
-    if (this.settings.get('encoderClicks')) this.sfx.play('detent', .5, .9 + Math.random() * .2);
+    this.clicksDue = true;   // the click is sounded by the display loop: with CLICKS on or off the dial itself runs exactly the same code
   }
   /* ---------------- buttons ---------------- */
   press(id) {
@@ -329,6 +334,8 @@ class App {
     if (id === 'ptt') return this.pttPress();
     this.sfx.play('button');
     if (id.startsWith('band:')) return this.bandPress(id.slice(5));
+    if (id.startsWith('mode:') && this.ardop) { if (this.ardop.link.state !== 'free') return this.toast('Winlink is connected – press STOP first', 'warn'); this.win.pactor.stopArdop().then(() => this.press(id)); return; }
+    if (id === 'ptt' && this.ardop && this.ardop.link.state !== 'free') return this.toast('Winlink is transmitting by itself – STOP ends it', 'info');
     if (id === 'mode:RADE') return this.radeMode();
     if (id === 'mode:RTTY') return this.rttyMode();
     if (id.startsWith('mode:')) { const m = id.slice(5); if (this.rade.active) this.rade.exit(); if (this.rtty.active) { this.rtty.exit(); this.win.close('rtty'); } if (!r.setMode(m)) this.toast(m + ' is not available on the ' + r.profile.name, 'info'); else { this.audio.applyFilters(); this.saveBandState(); } return; }
@@ -364,11 +371,12 @@ class App {
       case 'scope': return this.win.open('settings', 'spectrum');
       case 'menu': return this.win.open('settings');
       case 'txen': return this.tx.armed ? this.tx.disarm('operator') : this.win.confirmArm();
-      case 'stop': this.tx.emergency(); r.stopCW(); return;
+      case 'stop': if (this.ardop) this.ardop.abort(); this.tx.emergency(); r.stopCW(); return;
       case 'cat': return this.win.connectDialog();
       case 'full': return this.win.open('settings');
       case 'multi': return;
     }
+    if (this.panel.special) return this.panel.special(id, this);   // buttons only the flat panel has
   }
   /** RADE mode: FreeDV's digital voice, decoded and encoded in this computer. */
   /** RTTY mode button: the PC's RTTY station (receive and AFSK transmit in USB-D / DATA), in its own window */
@@ -393,6 +401,8 @@ class App {
     else this.tx.ptt(true);
   }
   /** the PTC was connected or released: the PACTOR lamp follows, and a toast says so */
+  /** the ARDOP station while it runs (Winlink over the radio's USB sound), otherwise null */
+  get ardop() { const p = this.win && this.win.pactor; return p && p.ar || null; }
   pactorChanged() { const on = this.win.pactor.active; this.toast(on ? 'PTC connected in host mode – Pactor and Winlink ready' : 'PTC released – Pactor is off', on ? 'info' : 'info', 3500); }
   pttRelease() { if ((this.settings.get('pttMode') || 'toggle') !== 'hold') return; if (this.rtty.active) { if (this.rtty.tx.on) this.rtty.requestRx(); return; } if (this.rade.active) { if (this.rade.tx.on) this.rade.endOver(); return; } if (this.tx.phase !== 'rx') this.tx.ptt(false); }
   /* band memories and band-stacking registers (three per band) */
@@ -437,43 +447,52 @@ class App {
       sql: 'has no squelch control over CAT', mic: 'has no microphone gain control over CAT', monLevel: 'has no monitor level control over CAT', nrLevel: 'has no noise reduction level over CAT',
       pwr: r.profileId.startsWith('q') ? 'sets its output power from the supply voltage – it cannot be set over CAT' : 'has no power control over CAT' }[id] || 'cannot do this over CAT';
   }
+  /** Is this button lit, usable, and in which lamp colour? (shared by the 3D panel and the flat panel) */
+  buttonState(id) {
+    const r = this.radio, st = r.state, pw = this.powered, band = bandOf(r.freq);
+    let on = false, enabled = true, col = 0xffa630;
+    if (id.startsWith('band:')) { on = band && band.id === id.slice(5); enabled = r.bandOk(id.slice(5)); }
+    else if (id === 'mode:RADE') { on = this.rade.active; enabled = r.modeOk('USB'); }
+    else if (id === 'mode:RTTY') { on = this.rtty.active; enabled = r.modeOk('USB') || r.modeOk('USB-D') || r.modeOk('DATA'); }
+    else if (id.startsWith('mode:')) { on = !this.rade.active && !this.rtty.active && st.mode === id.slice(5); enabled = r.modeOk(id.slice(5)); }
+    else switch (id) {
+      case 'agcF': case 'agcM': case 'agcS': { const rt = this.ctlRoute(id); on = rt === 'radio' ? st.agc === id.slice(3) : this.local.agc === id.slice(3); enabled = rt !== 'none'; col = 0x5bff8a; break; }
+      case 'att': case 'pre': case 'nb': case 'nr': case 'anf': case 'vox': case 'bkin': case 'keyer': case 'tuner': case 'moni': { const rt = this.ctlRoute(id); on = rt === 'radio' ? !!st[id] : !!this.local[id]; enabled = rt !== 'none'; col = 0x5bff8a; break; }
+      case 'notch': on = this.ctlRoute(id) === 'radio' ? !!st.notch : this.local.notch; col = 0x5bff8a; break;
+      case 'mute': on = this.local.mute; col = 0xff6a3a; break;
+      case 'lock': on = st.lock || this.local.lock; col = 0xff6a3a; break;
+      case 'split': on = st.split; enabled = r.supports('split'); break;
+      case 'rit': case 'xit': on = st[id]; enabled = r.supports(id); break;
+      case 'aeqb': case 'swap': enabled = r.supports(id); break;
+      case 'vfoAB': on = st.vfo === 'B'; break;
+      case 'clicks': on = !!this.settings.get('encoderClicks'); col = 0x5bff8a; break;
+      case 'tips': on = this.settings.get('helpTips') !== false; col = 0x5bff8a; break;
+      case 'voice': on = this.voice.on; col = this.voice.state === 'starting' ? 0xffc040 : 0x5bff8a; break;
+      case 'pactor': on = this.win.pactor.active || this.win.pactor.ardopOn; col = 0x5bff8a; break;
+      case 'txen': on = this.tx.armed; enabled = r.connected; col = 0xffa020; break;
+      case 'stop': on = this.tx.phase !== 'rx'; col = 0xff2a1a; break;
+      case 'cat': on = r.connected; col = r.status === 'CONNECTED' ? 0x5bff8a : 0xffc040; break;
+      case 'power': on = pw; break;
+    }
+    if (!pw && id !== 'power') on = false;
+    return { on: !!on, enabled: !!enabled, col };
+  }
   /* ---------------- per-frame animation of lights and moving parts ---------------- */
+  /** the main dial's click: at most one per screen update, never a queue of late clicks after a spin */
+  soundClicks() { if (!this.clicksDue) return; this.clicksDue = false; if (this.settings.get('encoderClicks')) this.sfx.play('detent', .5, .97 + Math.random() * .06); }
   animate(dt) {
+    this.soundClicks();
     const p = this.panel, r = this.radio, st = r.state, br = this.settings.get('bright'), pw = this.powered;
     this.syncKnobs(false);
+    if (p.flat) { p.update(this, dt); this.win.tick(dt); this.moving = false; return; }   // 4.0: the flat panel shows the same states with page elements
     // knobs: the one being turned follows the hand exactly; others glide to their new position
     let moving = false;
     for (const [id, k] of Object.entries(p.knobs)) {
       const d = k.target - k.angle; if (Math.abs(d) < 1e-4) continue; if (k.apply) moving = true;   // a round knob turning casts the same shadow: no shadow redraw (smoother turning)
       k.angle = this.dragging && this.dragging.id === id ? k.target : k.angle + d * (1 - Math.exp(-dt * 30)); if (k.apply) k.apply(k.angle); else k.rot.rotation.z = k.angle;
     }
-    const band = bandOf(r.freq);
     for (const [id, o] of Object.entries(p.buttons)) {
-      let on = false, enabled = true, col = 0xffa630;
-      if (id.startsWith('band:')) { on = band && band.id === id.slice(5); enabled = r.bandOk(id.slice(5)); }
-      else if (id === 'mode:RADE') { on = this.rade.active; enabled = r.modeOk('USB'); }
-      else if (id === 'mode:RTTY') { on = this.rtty.active; enabled = r.modeOk('USB') || r.modeOk('USB-D') || r.modeOk('DATA'); }
-      else if (id.startsWith('mode:')) { on = !this.rade.active && !this.rtty.active && st.mode === id.slice(5); enabled = r.modeOk(id.slice(5)); }
-      else switch (id) {
-        case 'agcF': case 'agcM': case 'agcS': { const rt = this.ctlRoute(id); on = rt === 'radio' ? st.agc === id.slice(3) : this.local.agc === id.slice(3); enabled = rt !== 'none'; col = 0x5bff8a; break; }
-        case 'att': case 'pre': case 'nb': case 'nr': case 'anf': case 'vox': case 'bkin': case 'keyer': case 'tuner': case 'moni': { const rt = this.ctlRoute(id); on = rt === 'radio' ? !!st[id] : !!this.local[id]; enabled = rt !== 'none'; col = 0x5bff8a; break; }
-        case 'notch': on = this.ctlRoute(id) === 'radio' ? !!st.notch : this.local.notch; col = 0x5bff8a; break;
-        case 'mute': on = this.local.mute; col = 0xff6a3a; break;
-        case 'lock': on = st.lock || this.local.lock; col = 0xff6a3a; break;
-        case 'split': on = st.split; enabled = r.supports('split'); break;
-        case 'rit': case 'xit': on = st[id]; enabled = r.supports(id); break;
-        case 'aeqb': case 'swap': enabled = r.supports(id); break;
-        case 'vfoAB': on = st.vfo === 'B'; break;
-        case 'clicks': on = !!this.settings.get('encoderClicks'); col = 0x5bff8a; break;
-        case 'tips': on = this.settings.get('helpTips') !== false; col = 0x5bff8a; break;
-        case 'voice': on = this.voice.on; col = this.voice.state === 'starting' ? 0xffc040 : 0x5bff8a; break;
-        case 'pactor': on = this.win.pactor.active; col = 0x5bff8a; break;
-        case 'txen': on = this.tx.armed; enabled = r.connected; col = 0xffa020; break;
-        case 'stop': on = this.tx.phase !== 'rx'; col = 0xff2a1a; break;
-        case 'cat': on = r.connected; col = r.status === 'CONNECTED' ? 0x5bff8a : 0xffc040; break;
-        case 'power': on = pw; break;
-      }
-      if (!pw && id !== 'power') { on = false; }
+      const { on, enabled, col } = this.buttonState(id);
       if (o.enabled !== enabled) { o.enabled = enabled; o.lmat && (o.lmat.opacity = enabled ? 1 : .28); }
       if (o.press > 0) moving = true; o.press = Math.max(0, o.press - dt * 6); o.grp.position.z = -o.press * .1;
       if (o.round) continue;
@@ -493,6 +512,7 @@ class App {
   }
   /* ---------------- pointer, wheel, touch ---------------- */
   bindPointer() {
+    if (this.panel.flat) return this.panel.bind(this);
     const el = this.panel.renderer.domElement, ray = new T.Raycaster(), ndc = new T.Vector2();
     const hit = e => { const b = el.getBoundingClientRect(); ndc.set((e.clientX - b.left) / b.width * 2 - 1, -(e.clientY - b.top) / b.height * 2 + 1); ray.setFromCamera(ndc, this.panel.camera); const h = ray.intersectObjects(this.panel.pick, false)[0]; return h ? { ctl: h.object.userData.ctl, uv: h.uv, point: h.point } : null; };
     const centrePx = k => { const v = new T.Vector3(); k.grp.getWorldPosition(v); v.project(this.panel.camera); const b = el.getBoundingClientRect(); return { x: (v.x + 1) / 2 * b.width + b.left, y: (1 - v.y) / 2 * b.height + b.top }; };
@@ -566,7 +586,7 @@ class App {
       if (k === 'ArrowUp' || k === 'ArrowRight') { e.preventDefault(); this.knobDelta('vfo', 3.6 * (e.shiftKey ? 10 : 1)); }
       else if (k === 'ArrowDown' || k === 'ArrowLeft') { e.preventDefault(); this.knobDelta('vfo', -3.6 * (e.shiftKey ? 10 : 1)); }
       else if (k === 'PageUp') this.radio.tune(step * 100); else if (k === 'PageDown') this.radio.tune(-step * 100);
-      else if (k === 'Escape') { if (this.tx.phase !== 'rx') this.tx.emergency(); this.win.closeTop(); }
+      else if (k === 'Escape') { if (this.ardop && this.ardop.link.state !== 'free') { this.ardop.abort(); if (this.tx.phase !== 'rx') this.tx.emergency(); return; } if (this.tx.phase !== 'rx') this.tx.emergency(); this.win.closeTop(); }
       else if (k === 'F11') { e.preventDefault(); this.fullscreen(); }
       else if (/^F[1-8]$/.test(k) && this.win.isOpen('cw')) { e.preventDefault(); this.win.cwMemory(+k.slice(1) - 1); }
       else if (k === 's' || k === 'S') this.press('step');

@@ -1,17 +1,46 @@
 # G4ADF HF-9000PH — a transceiver console in your browser
 
+## 🆕 Version 4 – a completely new front panel
+
+[![The new HF-9000PH front panel, connected to a QRP Labs QMX+ on 40 m](screenshot.jpg)](https://sparks72.github.io/HF-9000PH/)
+
+*The new panel on the designer's PC, connected to a QRP Labs QMX+ on 40 m.*
+
+### ▶ [Open the new HF-9000PH](https://sparks72.github.io/HF-9000PH/)
+
 **Public beta – please test it and tell me what you find.**
 
-[![The HF-9000PH panel – click to watch the 50-second video](screenshot.jpg)](https://sparks72.github.io/HF-9000PH/video.html)
+**What is new for you:**
 
-### ▶ [Open the HF-9000PH](https://sparks72.github.io/HF-9000PH/)  ·  🎬 [Watch the 50-second video](https://sparks72.github.io/HF-9000PH/video.html)
+- **Clean and easy to read.** Large, clear lettering, one button for one job, the value
+  under every knob, and an S-meter you can read from across the shack.
+- **Fast.** It opens in a moment and the dial, the scope and the waterfall run smoothly,
+  also on a PC without a strong graphics card. Only the main dial is still 3D, and it is
+  drawn only while it turns.
+- **A main dial that stays under your hand**, however fast you spin it.
+- **All modes at a glance.** The display lists every mode of your radio, plus RTTY and
+  RADE from the PC. One click changes mode; **MODE** opens them as large buttons.
+- **EXPAND** gives the scope and waterfall the full width of the panel.
+- **Winlink e-mail over the radio's own USB cable (ARDOP)** – no extra modem. Choose a
+  gateway, press **Check mail**. *New, and not yet tried on the air: testers wanted!*
+- **No more stalling settings pages** with dictation programs and other browser
+  extensions that read the page.
+
+[![Winlink over ARDOP: choosing a gateway](winlink.jpg)](winlink.jpg)
+
+**Used version 3 before?** Version 4 takes over your settings the first time it starts and
+then keeps its own. The earlier 3D panel (3.29) is still here:
+[classic 3D panel](https://sparks72.github.io/HF-9000PH/classic.html) ·
+[50-second video of it](https://sparks72.github.io/HF-9000PH/video.html).
+
+## What it is
 
 The HF-9000PH turns your PC screen into the front panel of a full-size HF transceiver
 and really controls your radio over its USB (CAT) connection: frequency, mode, band,
 filters, RF gain, split, RIT and more, both ways – turn the radio's knob and the
 panel follows. Receive audio, the band scope and the waterfall come through the
-radio's USB sound card. It is a single web page: nothing to install, and nothing is
-sent anywhere – your settings, memories and logbook stay in your browser.
+radio's USB sound card. It is a single web page: nothing to install. Your settings,
+memories, logbook and mail stay in your browser.
 
 Designed by DJ0CU.
 
@@ -20,29 +49,29 @@ Designed by DJ0CU.
 - **Chrome or Edge** on a PC (tested on Windows 11). Other browsers cannot reach
   serial ports or choose sound devices.
 - A radio with a USB CAT connection. Tested on the air with a **QRP Labs QMX+**.
-- A graphics card that can show 3D. On a slow or older PC choose
-  **Settings → Display → Graphics quality → Low**.
 
 ## Getting started
 
 1. Open the link above. Click anywhere once so the browser allows sound.
-2. Press **SETTINGS → Radio & operator** and choose your radio model; enter your
-   callsign and locator.
+2. Press **SETTINGS → Radio & operator** and choose your radio model; enter **your own**
+   callsign and locator. (Click a box to type in it.)
 3. Press **CONNECT** and choose your radio's port. The panel shows the radio's
    frequency and mode, and the dial tunes the radio.
 4. **SETTINGS → Sound**: choose the radio's USB sound card for receive, and your PC
    loudspeakers for listening. The waterfall and scope start straight away.
-5. **TX ENABLE**, then **PTT**, transmits. **STOP** (or Esc) ends any transmission
+5. **TX ENABLE**, then **PTT**, transmits. The first time, it asks you to confirm your
+   callsign. **STOP** (or Esc) ends any transmission
    at once.
 
-Large, simple controls throughout: every knob also turns with the mouse wheel, every
-slider moves a notch with a click in its slot, and a click on the frequency opens a
-number pad.
+Large, simple controls throughout: every knob also turns with the mouse wheel. Click a
+frequency digit to tune in that step; **ENT** opens a number pad.
 
 ## What has been tested, and what hasn't
 
 | Part | Status |
 |---|---|
+| **The new version 4 front panel** | running with a QMX+ at the designer's station; every control tested with simulated radios – **new, please report anything odd** |
+| **Winlink over ARDOP** (the radio's USB sound, no extra modem) | **new in 4.3, experimental** – complete mail exchanges with a simulated gateway; keying tested with a simulated QMX+, IC-7300 and FT-710; **not yet on the air** |
 | QMX / QMX+: CAT both ways, bands, modes, filters, RIT | tested on the air (QMX+) |
 | QMX split (SP1 / SP0) | changed after a user report – not yet tried on the air |
 | QMX / QMX+ I/Q mode: band scope, waterfall, receiver in the PC | tested on the air (QMX+) |
@@ -67,12 +96,11 @@ If the radio did something unexpected, say what you pressed just before.
 
 ## Features
 
-- Full CAT control with a 3D front panel: main dial with steps from 1 Hz, band and
+- Full CAT control from one front panel: main dial with steps from 1 Hz, band and
   mode buttons, filters, AGC, NB / NR / notch, RIT / XIT, split, A=B, A↔B, memories,
   band stack, and a logbook.
-- Knobs for the everyday controls, each with a slider underneath for its partner
-  (AF / RF gain, SQL / RF power, MIC / MONI, WIDTH / IF shift, NR / notch,
-  PITCH / key speed).
+- Fourteen knobs with their values underneath: AF, RF gain, squelch, RF power, MIC, key
+  speed, pitch, RIT / XIT, IF shift, width, notch, NR, monitor and MULTI (the other VFO).
 - Band scope and waterfall with automatic levels (Ctrl + mouse wheel moves the noise
   floor), peak markers, click to tune.
 - Frequency digits in three styles: normal, seven-segment LCD or dot matrix.
@@ -80,7 +108,13 @@ If the radio did something unexpected, say what you pressed just before.
   view.
 - **RADE V1** as a mode button: the panel's dial, PTT and transmit protection drive
   FreeDV's RADE digital voice (experimental).
-- **PACTOR · WINLINK**: an SCS PTC on its own USB port in host mode – Pactor terminal
+- **WINLINK over ARDOP**: the ardopcf modem runs in the page and uses the connected radio's
+  USB sound card and CAT. Load the current gateway list from winlink.org (CSV file); a click
+  tunes the radio, **Check mail** does the rest. It transmits only in a connection you have
+  started, through the same protection as every other mode. ARDOP gateways only, not VARA.
+  Try it on a dummy load first and set the drive under *Winlink settings* so that the radio
+  shows little or no ALC.
+- **WINLINK over PACTOR**: an SCS PTC on its own USB port in host mode – Pactor terminal
   (connect, robust connect, long path) and a Winlink mail client with inbox, outbox,
   attachments and a gateway list that tunes the radio (experimental).
 - **RTTY** (the RTTY mode button): a complete RTTY station in its own window – the
@@ -103,8 +137,6 @@ If the radio did something unexpected, say what you pressed just before.
   (SETTINGS → Spectrum).
 - The display lists every mode the connected radio has, plus the modes the PC adds
   (RTTY, RADE) – the current one lit; one click on a mode changes to it.
-- Light on the PC: the 3D panel is drawn only when something on it changes; the display
-  and the S-meter are live pictures laid over their windows.
 - Help tips on every knob and button – switch them off with the TIPS button or in SETTINGS → Display.
 - Click a frequency digit to make it the tuning step; click the small VFO to make it the
   main one; the 10 Hz and 1 Hz digits can be dimmed or hidden (SETTINGS → Display).
@@ -124,18 +156,18 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The loading screen shows the version and when it
-was built (for example *VERSION 3.29 BETA · BUILT 22.12.2026 16:33*), and so does
+was built (for example *VERSION 4.3 BETA*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## Source
 
 The page is built from the modules in [`source/`](source) with esbuild
-(`python3 build.py`); [`source/tests`](source/tests) holds the regression tests and
+(`python3 build.py flat` for version 4, `python3 build.py` for the 3D panel); [`source/tests`](source/tests) holds the regression tests and
 the simulated radios, PTC and Winlink gateway they use.
 
 ## Licence
 
-MIT – see [LICENSE](LICENSE). Components by others (three.js, the RADE engines,
+MIT – see [LICENSE](LICENSE). Components by others (three.js, the RADE engines, the ardopcf modem,
 the Winlink engine after wl2k-go, the Roboto and Inter fonts) are listed with their
 licences in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 

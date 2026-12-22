@@ -1,7 +1,8 @@
 """Browser tests of the built HF-9000PH against simulated radios (protocol and simulation tests, not hardware)."""
 import asyncio, json, sys
 from playwright.async_api import async_playwright
-SRC = 'file:///home/claude/hf9000/dist/HF9000PH.html?test'
+import os
+SRC = os.environ.get('HF_SRC', 'file:///home/claude/hf9000/dist/HF9000PH.html?test')   # HF_SRC: test another build, e.g. dist/HF9000PH_flat.html
 FAKE = open('/home/claude/hf9000/tests/fakeserial.js').read()
 
 PROFILE_TEST = r"""
@@ -401,6 +402,7 @@ async () => {
   A.press('mode:RTTY'); await sleep(900);
   ok(R.active && A.win.isOpen('rtty'), 'RTTY mode button starts RTTY and opens its window');
   ok(A.radio.state.mode === 'USB-D' || A.radio.state.mode === 'DATA', 'radio set to a data mode', A.radio.state.mode);
+  A.settings.set('operator', { call: 'DJ0CU', name: 'Paul', qth: 'Fehmarn', locator: 'JO54', itu: 1 }); A.settings.set('callOk', 'DJ0CU');
   ok(A.panel.buttons['mode:RTTY'] && true, 'RTTY button on the panel');
   // receive: AFSK at 1500 Hz into the decoder (as the receiver tap delivers it)
   const afsk = (text, noise = 0, centre = 1500) => { const { BaudotEncoder, codesToItems, B_LTRS } = HF.RTTYDSP, enc = new BaudotEncoder(true), items = [{ mark: true, bits: 8 }, ...codesToItems([B_LTRS], 1.5), ...codesToItems([B_LTRS], 1.5)];

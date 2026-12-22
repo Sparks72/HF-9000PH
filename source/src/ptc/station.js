@@ -275,36 +275,38 @@ export class PtcStation extends EventTarget {
   }
 
   /* ---------- Winlink over Pactor ---------- */
-  winlink(job) {
-    const c = this.pac, store = this.app.mail, target = c.call, cfg = this.cfg, op = this.app.settings.get('operator') || {};
-    this.say('Winlink session with ' + target);
-    const sess = new B2F({
-      master: false, mycall: this.mycall, target, locator: op.locator || '', password: cfg.password || '', name: 'HF9000PH', version: WL_VERSION,
-      outbound: async () => (await store.all('out')).filter(m => !m.done).map(m => ({ mid: m.mid, subject: m.subject, data: m.raw })),
-      hasMid: async mid => !!(await store.get(mid)),
-      received: async (bytes, mid) => {
-        let m; try { m = WL.parseMessage(bytes); } catch (e) { m = { mid, from: '?', to: [], subject: '(unreadable message)', body: '', files: [] }; }
-        const rec = { mid: m.mid || mid, folder: 'in', from: m.from, to: m.to, cc: m.cc, subject: m.subject, date: wlIso(m.date), body: m.body, files: m.files || [], read: false, size: bytes.length, got: new Date().toISOString() };
-        await store.put(rec);
-        this.say('Received: “' + rec.subject + '” from ' + rec.from + (rec.files.length ? ' with ' + rec.files.length + ' attachment(s)' : ''), 'ok');
-        this.emit('mail');
-      },
-      sent: async (mid, rejected) => { const m = await store.get(mid); if (m) { m.folder = 'sent'; m.sentAt = new Date().toISOString(); m.dup = rejected; await store.put(m); this.emit('mail'); } },
-      write: s => { for (let i = 0; i < s.length; i += 256) c.txq.push(s.slice(i, i + 256)); },
-      log: (t, cls) => this.say(t, cls),
-      progress: (t, frac) => { this.progress = t ? { text: t, frac } : null; this.emit('state'); }
-    });
-    c.wl = sess; this.emit('state');
-    sess.run().then(st => {
-      this.say('Winlink finished: ' + st.sent + ' sent, ' + st.received + ' received', 'ok');
-      this.lastRun = st; if (job && job.done) job.done(st);
-    }).catch(e => {
-      this.say('Winlink stopped: ' + e.message, 'err'); if (job && job.done) job.done(null, e);
-    }).finally(() => {
-      c.wl = null; this.progress = null; this.emit('state'); this.emit('mail');
-      if (c.state === 'conn') setTimeout(() => { if (c.state === 'conn' && !c.wl) this.disconnect(); }, 1500);
-    });
-  }
+  winlink(job) { runWinlink(this, this.pac, job, s => { for (let i = 0; i < s.length; i += 256) this.pac.txq.push(s.slice(i, i + 256)); }); }
+}
+/** One Winlink mail exchange over a link that is up. st: the station (PTC or ARDOP), c: its link, write: sends bytes (a binary string). */
+export function runWinlink(st, c, job, write) {
+  const store = st.app.mail, target = c.call, op = st.app.settings.get('operator') || {}, cfg = st.app.settings.get('ptc') || {};
+  st.say('Winlink session with ' + target);
+  const sess = new B2F({
+    master: false, mycall: st.mycall, target, locator: op.locator || '', password: cfg.password || '', name: 'HF9000PH', version: WL_VERSION,
+    outbound: async () => (await store.all('out')).filter(m => !m.done).map(m => ({ mid: m.mid, subject: m.subject, data: m.raw })),
+    hasMid: async mid => !!(await store.get(mid)),
+    received: async (bytes, mid) => {
+      let m; try { m = WL.parseMessage(bytes); } catch (e) { m = { mid, from: '?', to: [], subject: '(unreadable message)', body: '', files: [] }; }
+      const rec = { mid: m.mid || mid, folder: 'in', from: m.from, to: m.to, cc: m.cc, subject: m.subject, date: wlIso(m.date), body: m.body, files: m.files || [], read: false, size: bytes.length, got: new Date().toISOString() };
+      await store.put(rec);
+      st.say('Received: “' + rec.subject + '” from ' + rec.from + (rec.files.length ? ' with ' + rec.files.length + ' attachment(s)' : ''), 'ok');
+      st.emit('mail');
+    },
+    sent: async (mid, rejected) => { const m = await store.get(mid); if (m) { m.folder = 'sent'; m.sentAt = new Date().toISOString(); m.dup = rejected; await store.put(m); st.emit('mail'); } },
+    write,
+    log: (t, cls) => st.say(t, cls),
+    progress: (t, frac) => { st.progress = t ? { text: t, frac } : null; st.emit('state'); }
+  });
+  c.wl = sess; st.emit('state');
+  sess.run().then(r => {
+    st.say('Winlink finished: ' + r.sent + ' sent, ' + r.received + ' received', 'ok');
+    st.lastRun = r; if (job && job.done) job.done(r);
+  }).catch(e => {
+    st.say('Winlink stopped: ' + e.message, 'err'); if (job && job.done) job.done(null, e);
+  }).finally(() => {
+    c.wl = null; st.progress = null; st.emit('state'); st.emit('mail');
+    if (c.state === 'conn') setTimeout(() => { if (c.state === 'conn' && !c.wl) st.disconnect(); }, 1500);
+  });
 }
 function wlIso(d) { const m = /^(\d{4})\/(\d\d)\/(\d\d) (\d\d):(\d\d)/.exec(d || ''); return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00Z` : new Date().toISOString(); }
 

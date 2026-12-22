@@ -25,7 +25,7 @@
       else if (c === 'FB;') this.reply('FB' + pad(this.freqB, 11) + ';');
       else if (c.startsWith('FA')) this.freq = +c.slice(2, -1);
       else if (c.startsWith('FB')) this.freqB = +c.slice(2, -1);
-      else if (c === 'IF;') this.reply('IF' + pad(this.freq, 11) + '     ' + '+0000' + '0' + '0' + '0' + '00' + (this.tx ? '1' : '0') + (M[this.mode] || '2') + '0' + '0' + '0' + '0' + '00' + ' ;');
+      else if (c === 'IF;') this.reply('IF' + pad(this.rxB ? this.freqB : this.freq, 11) + '     ' + '+0000' + (this.rit ? '1' : '0') + '0' + '0' + '00' + (this.tx ? '1' : '0') + (M[this.mode] || '2') + (this.rxB ? '1' : '0') + '0' + (!!this.txB !== !!this.rxB ? '1' : '0') + '0' + '00' + ' ;');
       else if (c === 'MD;') this.reply('MD' + (M[this.mode] || '2') + ';');
       else if (c.startsWith('MD')) this.mode = MI[c[2]] || this.mode;
       else if (c === 'TX;') this.tx = true; else if (c === 'RX;') this.tx = false;
@@ -35,6 +35,9 @@
       else if (c === 'SW;') this.reply(this.tx ? 'SW135;' : 'SW;');
       else if (c === 'ID;') this.reply('ID020;'); else if (c === 'VN;') this.reply('VN1_04_014QMX;');
       else if (c === 'AG;') this.reply('AG0400;'); else if (c === 'RG;') this.reply('RG63;'); else if (c === 'KS;') this.reply('KS20;');
+      else if (/^SP[01];$/.test(c)) { this.rxB = false; this.txB = c[2] === '1'; }   // QMX split: receive A, transmit B
+      else if (/^F[RT][01];$/.test(c)) { if (c[1] === 'R') this.rxB = this.txB = c[2] === '1'; else this.txB = c[2] === '1'; }
+      else if (/^RT[01];$/.test(c)) this.rit = c[2] === '1';
       else if (/^(QB|QC|AG0|RG|KS|RT|RC|RU|RD|FR|FT|KY)/.test(c)) { }
       else this.reply('?;');
     }

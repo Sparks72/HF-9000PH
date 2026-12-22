@@ -167,9 +167,9 @@ export class RadeV1 extends EventTarget {
       const t0 = performance.now();
       for (const [id, fn] of [['rade-tx-src', 'createRadeTx'], ['rade-rx-src', 'createRadeRx']]) {
         if (typeof window[fn] === 'function') continue;
-        const src = document.getElementById(id);
+        const src = (globalThis.__hfText || {})[id];
         if (!src) throw new Error('the RADE engines are missing from this copy of the HF-9000PH');
-        const s = document.createElement('script'); s.textContent = src.textContent + `\n;window.${fn} = ${fn};`; document.head.appendChild(s); (this.scripts ||= []).push(s);
+        const s = document.createElement('script'); s.textContent = src + `\n;window.${fn} = ${fn};`; document.head.appendChild(s); s.remove();   // it has run: keep its 7 MB of text out of the page
       }
       // decoder (needs WebAssembly SIMD, as in rade-tx)
       const R = await window.createRadeRx();

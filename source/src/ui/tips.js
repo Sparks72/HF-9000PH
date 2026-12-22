@@ -144,7 +144,7 @@ function buttonTip(A, id) {
     case 'mwr': return { title: 'M.WR  –  STORE', help: 'Stores this frequency and mode in the next free memory.' };
     case 'bstk': return { title: 'B.STACK  –  BAND STACK', help: 'Next of the three stored frequencies on this band.' };
     case 'cw': return { title: 'CW', help: 'Opens the CW window: type text and send it as Morse, with memories on F1 – F8.' };
-    case 'pactor': return { title: 'PACTOR  ·  ' + (A.win.pactor && A.win.pactor.active ? 'PTC CONNECTED' : 'OFF'), help: 'Opens the Pactor and Winlink window for an SCS PTC modem.' };
+    case 'pactor': return { title: 'WINLINK  ·  ' + (A.win.pactor && A.win.pactor.active ? 'PTC CONNECTED' : A.ardop ? 'ARDOP RUNNING' : 'OFF'), help: 'Opens the Winlink mail window: over USB with the connected radio (ARDOP), or with an SCS PTC (Pactor).' };
     case 'log': return { title: 'LOG', help: 'Opens the logbook. Ctrl + L does the same.' };
     case 'audio': return { title: 'AUDIO  ·  ' + (A.audio.source !== 'none' ? 'SOUND CONNECTED' : 'NO SOUND'), help: 'Chooses the sound card: the radio\'s sound into the PC, and the PC\'s sound to the radio for transmitting.' };
     case 'meter': { const fn = METER_FNS.find(f => f.id === s.get('meterFn')); return { title: 'METER  ·  ' + (fn ? fn.label : ''), help: 'Switches the meter to the next function: S-meter, power, SWR …' }; }

@@ -27,6 +27,8 @@ html, body { margin: 0; height: 100%; background: #0b0c0e; overflow: hidden; fon
 .steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin: 14px 0 6px; } #windows .steps button.big.huge { min-width: 0; padding: 22px 0; font-size: 24px; } .steps button.sel { background: #3a2a0c; border-color: #ffb040; color: #ffd890; }
 .lic { white-space: pre-wrap; max-height: 320px; overflow: auto; font-size: 12px; background: #0c0d10; padding: 10px; border: 1px solid #333; }
 /* PACTOR · WINLINK window */
+.wlvia button.on { background: #14506a !important; border-color: #6ae6ff !important; color: #fff; } .wlvia span, .wlbar span { font-size: 16px; } .ptwin .paper.wllog { height: 92px; margin: 8px 0; font-size: 14px; } .ptwin .wllog + .mailgrid { height: clamp(200px, calc(88vh - 500px), 420px); }
+.gwlist { height: clamp(200px, calc(88vh - 420px), 480px); overflow: auto; display: flex; flex-direction: column; gap: 5px; } .gwlist button { display: grid; grid-template-columns: 110px 130px 55px 80px 80px 95px 1fr; gap: 10px; align-items: center; text-align: left; font-size: 16px; padding: 12px; flex: none; } .gwlist button i { font-style: normal; color: #9aa1ad; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gwlist button b { font-size: 18px; } .gwlist button.on { background: #14506a !important; border-color: #6ae6ff !important; }
 #windows .win.ptwin { width: 1120px; }
 .ptbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; } .ptbar .sp { flex: 1; } .ptbar b { font-size: 16px; }
 .ptbar .led, .ptlink .lamp { display: inline-block; width: 12px; height: 12px; border-radius: 50%; background: #3a3d44; box-shadow: inset 0 1px 2px #000; }
@@ -62,7 +64,7 @@ button { cursor: pointer; } button:hover { filter: brightness(1.15); } button:di
 button.big, label.big { padding: 13px 20px; font-size: 16px; font-weight: 600; border-radius: 10px; }
 button.go { background: #1e3a24; border-color: #3f8a52; color: #c8f5d2; } button.stop, button.danger { background: #4a1210; border-color: #c03a30; color: #ffd0cc; font-weight: 800; }
 select { padding: 9px 10px; } textarea { width: 100%; box-sizing: border-box; resize: vertical; }
-label.fld { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #9aa0ab; } label.fld input { width: 100%; box-sizing: border-box; }
+label.fld { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #9aa0ab; } label.fld input { width: 100%; box-sizing: border-box; } input[data-tx] { text-align: left; cursor: text; min-height: 38px; } table.bp input[data-tx] { width: 150px; }
 label.chk { display: flex; gap: 8px; align-items: center; font-size: 15px; color: #d4d7dd; cursor: pointer; } label.chk input { width: 20px; height: 20px; }
 label.rng { display: grid; grid-template-columns: 1.1fr 1.6fr 80px; gap: 10px; align-items: center; font-size: 14px; color: #c3c7cf; } label.rng input { width: 100%; } label.rng b { color: #ffd690; font-weight: 600; text-align: right; }
 label.file { position: relative; overflow: hidden; display: inline-block; padding: 9px 14px; border: 1px solid #3c404a; border-radius: 8px; background: #24272e; cursor: pointer; } label.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
