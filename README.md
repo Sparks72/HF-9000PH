@@ -50,6 +50,7 @@ number pad.
 | IC-7300, FT-710, generic Icom / Yaesu / Kenwood | **written from the manuals, never tried on a real radio** |
 | **RADE V1** digital voice (FreeDV's RADE) | **experimental** – decodes in tests; not yet tried on the air |
 | **Pactor 1–4 and Winlink** through an SCS PTC (host mode) | **experimental** – tested against a simulated PTC and gateway only |
+| **RTTY** (decoders and AFSK transmit from RTTY Station for QMX) | **new in 3.22** – tested with simulated signals and a simulated QMX; not yet on the air |
 | **Voice control** ("Radio, forty metres") | **new in 3.18** – commands tested; the speech recognition itself not yet tried at a real station |
 
 Reports from other radios are especially welcome.
@@ -82,6 +83,12 @@ If the radio did something unexpected, say what you pressed just before.
 - **PACTOR · WINLINK**: an SCS PTC on its own USB port in host mode – Pactor terminal
   (connect, robust connect, long path) and a Winlink mail client with inbox, outbox,
   attachments and a gateway list that tunes the radio (experimental).
+- **RTTY** (the RTTY mode button): a complete RTTY station in its own window – the
+  decoders, squelch and AFSK transmitter of [RTTY Station for QMX](https://github.com/Sparks72/RTTY-Station-for-QMX),
+  listening to the HF-9000PH's receiver. Click a signal on the band scope, it is decoded;
+  macros, call / name / RST, Rev, AFC, 45–300 baud, 170–850 Hz shift. Transmit goes through
+  the same protection as every other mode (TX ENABLE, STOP, ESC). In I/Q mode the QMX is
+  switched to normal audio for each over and back afterwards.
 - **Voice control** (VOICE button or the V key): say "Radio" and a command –
   "Radio, forty metres", "Radio, seven oh seven four", "Radio, upper sideband",
   "Radio, up five hundred", "Radio, louder", "Radio, what frequency?". "Stop" always
@@ -112,7 +119,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The loading screen shows the version and when it
-was built (for example *VERSION 3.21 BETA · BUILT 22.12.2026 07:23*), and so does
+was built (for example *VERSION 3.22 BETA · BUILT 22.12.2026 07:40*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## Source

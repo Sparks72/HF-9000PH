@@ -20,6 +20,9 @@ import { MemoryManager, LogbookManager } from './store.js';
 import { Windows } from './ui/windows.js';
 import { tipFor, knobLine } from './ui/tips.js';
 import { VoiceControl } from './voice/voice.js';
+import { RttyModem } from './dsp/rtty.js';
+import { BaudotEncoder, codesToItems, B_LTRS } from './rtty/dsp.js';
+import { openRttyWindow } from './ui/rttywin.js';
 
 /* recent errors, for the problem report (Settings → Diagnostics) */
 window.__hfErrors = window.__hfErrors || [];
@@ -40,6 +43,7 @@ class App {
     this.audio = new AudioEngine(this.settings); this.txAudio = new TxAudio(this.settings);
     this.spectrum = new SpectrumAnalyser(this.audio, this.settings); this.spectrum.app = this;
     this.txAudio.rx = this.audio;
+    this.rtty = new RttyModem(this);   // RTTY (decoders and AFSK from RTTY Station for QMX), started with the RTTY mode button
     this.rade = new RadeV1(this);   // RADE V1 (rade-tx engines), started the first time RADE is chosen
     this.radio.iqWanted = !!this.settings.get('audio').iq;   // put the radio back into I/Q mode when it connects
     // version 1.9: the old I/Q wording invited ticking it for an ordinary QMX, which silences the speakers – reset it once
@@ -61,15 +65,16 @@ class App {
     this.radio.addEventListener('lost', () => { this.sfx.play('warn'); this.toast('Connection to the radio lost', 'danger'); });
     this.radio.addEventListener('externalTune', () => this.saveBandState());
     this.tx.addEventListener('phase', e => { this.audio.setTxMute(e.detail !== 'rx'); if (e.detail === 'tx') this.sfx.play('relay'); if (e.detail === 'rx') this.sfx.play('relay', .7, 1.1);
-      this.txAudio.setActive(e.detail === 'tx' && !this.radio.state.mode.startsWith('CW') && !this.rade.active);   // in RADE the modem audio goes to the radio, never the raw microphone
-      if (e.detail === 'rx' && this.rade.tx.on && !this.rade.tx.ending) this.rade.abort(); });
+      this.txAudio.setActive(e.detail === 'tx' && !this.radio.state.mode.startsWith('CW') && !this.rade.active && !this.rtty.active);   // in RADE / RTTY the modem audio goes to the radio, never the raw microphone
+      if (e.detail === 'rx' && this.rade.tx.on && !this.rade.tx.ending) this.rade.abort();
+      if (e.detail === 'rx' && ((this.rtty.tx.on && !this.rtty.tx.ending) || this.rtty.tx.tune)) this.rtty.abort(); });   // STOP, ESC, no confirmation: the RTTY tones stop too
     this.audio.addEventListener('cw', e => this.win.cwUpdate(e.detail));
     this.bindPointer(); this.bindKeys();
     this.syncKnobs(true);
     // the first user gesture starts audio (browsers require it)
     const go = () => { this.sfx.init(); this.audio.start().then(() => { this.audio.cwConfig(this.settings.get('cw')); this.spectrum.applyConfig(); this.safeOutput(); }); };
     addEventListener('pointerdown', go, { once: true, capture: true }); addEventListener('keydown', go, { once: true, capture: true });
-    if (TEST) { window.HF = this; this.V3 = T.Vector3; } else requestAnimationFrame(t => this.loop(t));
+    if (TEST) { window.HF = this; this.V3 = T.Vector3; this.RTTYDSP = { BaudotEncoder, codesToItems, B_LTRS }; } else requestAnimationFrame(t => this.loop(t));
     window.HF = this;
     this.last = performance.now();
     if (!TEST && this.settings.get('autoConnect') !== false) setTimeout(() => this.autoConnect(), 300);
@@ -294,7 +299,8 @@ class App {
     this.sfx.play('button');
     if (id.startsWith('band:')) return this.bandPress(id.slice(5));
     if (id === 'mode:RADE') return this.radeMode();
-    if (id.startsWith('mode:')) { const m = id.slice(5); if (this.rade.active) this.rade.exit(); if (!r.setMode(m)) this.toast(m + ' is not available on the ' + r.profile.name, 'info'); else { this.audio.applyFilters(); this.saveBandState(); } return; }
+    if (id === 'mode:RTTY') return this.rttyMode();
+    if (id.startsWith('mode:')) { const m = id.slice(5); if (this.rade.active) this.rade.exit(); if (this.rtty.active) { this.rtty.exit(); this.win.close('rtty'); } if (!r.setMode(m)) this.toast(m + ' is not available on the ' + r.profile.name, 'info'); else { this.audio.applyFilters(); this.saveBandState(); } return; }
     switch (id) {
       case 'agcF': case 'agcM': case 'agcS': case 'att': case 'pre': case 'nb': case 'nr': case 'anf': case 'vox': case 'bkin': case 'keyer': case 'tuner': case 'moni': {
         const route = this.ctlRoute(id);
@@ -331,7 +337,13 @@ class App {
     }
   }
   /** RADE mode: FreeDV's digital voice, decoded and encoded in this computer. */
+  /** RTTY mode button: the PC's RTTY station (receive and AFSK transmit in USB-D / DATA), in its own window */
+  async rttyMode() {
+    if (!this.rtty.active) { await this.rtty.enter(); if (this.audio.source === 'none') this.autoAudio(); this.toast('RTTY: listening at 1500 Hz – click a signal on the band scope. Choose another mode to leave RTTY.', 'info', 5000); }
+    openRttyWindow(this);
+  }
   async radeMode() {
+    if (this.rtty.active) { await this.rtty.exit(); this.win.close('rtty'); }
     if (this.rade.active) { this.toast('RADE is on. Choose another mode to leave it.', 'info'); return; }
     if (!this.rade.loaded) this.toast('Starting RADE V1…', 'info', 2500);
     if (await this.rade.enter()) {
@@ -340,6 +352,7 @@ class App {
     }
   }
   pttPress() {
+    if (this.rtty.active) { if (this.rtty.tx.on || this.rtty.tx.tune) this.rtty.requestRx(); else this.rtty.send(''); return; }
     if (this.rade.active) { if (!this.rade.tx.on) this.rade.startOver(); else this.rade.endOver(); return; }
     const mode = this.settings.get('pttMode') || 'toggle', ph = this.tx.phase;
     if (mode === 'toggle') { if (ph === 'rx') this.tx.ptt(true); else this.tx.ptt(false); }
@@ -347,7 +360,7 @@ class App {
   }
   /** the PTC was connected or released: the PACTOR lamp follows, and a toast says so */
   pactorChanged() { const on = this.win.pactor.active; this.toast(on ? 'PTC connected in host mode – Pactor and Winlink ready' : 'PTC released – Pactor is off', on ? 'info' : 'info', 3500); }
-  pttRelease() { if ((this.settings.get('pttMode') || 'toggle') !== 'hold') return; if (this.rade.active) { if (this.rade.tx.on) this.rade.endOver(); return; } if (this.tx.phase !== 'rx') this.tx.ptt(false); }
+  pttRelease() { if ((this.settings.get('pttMode') || 'toggle') !== 'hold') return; if (this.rtty.active) { if (this.rtty.tx.on) this.rtty.requestRx(); return; } if (this.rade.active) { if (this.rade.tx.on) this.rade.endOver(); return; } if (this.tx.phase !== 'rx') this.tx.ptt(false); }
   /* band memories and band-stacking registers (three per band) */
   saveBandState() {
     const st = this.radio.state, b = bandOf(this.radio.freq); if (!b) return;
@@ -405,7 +418,8 @@ class App {
       let on = false, enabled = true, col = 0xffa630;
       if (id.startsWith('band:')) { on = band && band.id === id.slice(5); enabled = r.bandOk(id.slice(5)); }
       else if (id === 'mode:RADE') { on = this.rade.active; enabled = r.modeOk('USB'); }
-      else if (id.startsWith('mode:')) { on = !this.rade.active && st.mode === id.slice(5); enabled = r.modeOk(id.slice(5)); }
+      else if (id === 'mode:RTTY') { on = this.rtty.active; enabled = r.modeOk('USB') || r.modeOk('USB-D') || r.modeOk('DATA'); }
+      else if (id.startsWith('mode:')) { on = !this.rade.active && !this.rtty.active && st.mode === id.slice(5); enabled = r.modeOk(id.slice(5)); }
       else switch (id) {
         case 'agcF': case 'agcM': case 'agcS': { const rt = this.ctlRoute(id); on = rt === 'radio' ? st.agc === id.slice(3) : this.local.agc === id.slice(3); enabled = rt !== 'none'; col = 0x5bff8a; break; }
         case 'att': case 'pre': case 'nb': case 'nr': case 'anf': case 'vox': case 'bkin': case 'keyer': case 'tuner': case 'moni': { const rt = this.ctlRoute(id); on = rt === 'radio' ? !!st[id] : !!this.local[id]; enabled = rt !== 'none'; col = 0x5bff8a; break; }

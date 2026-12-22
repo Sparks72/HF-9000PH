@@ -228,7 +228,7 @@ export class VoiceControl {
       case 'step': A.settings.set('step', c.hz); return 'Step ' + (c.hz >= 1000 ? c.hz / 1000 + ' k' : c.hz + ' hertz');
       case 'mode': {
         if (c.mode === 'RADE') { if (A.rade && A.rade.active) return 'RADE is on'; A.press('mode:RADE'); return 'Starting RADE'; }
-        let m = c.mode; if (m === 'USB-D' && !r.modeOk(m)) m = r.modeOk('DATA') ? 'DATA' : 'USB'; if (m === 'RTTY' && !r.modeOk(m)) return 'R T T Y is not on this radio';
+        let m = c.mode; if (m === 'USB-D' && !r.modeOk(m)) m = r.modeOk('DATA') ? 'DATA' : 'USB'; if (m === 'RTTY') { A.press('mode:RTTY'); return 'R T T Y'; }
         if (!r.modeOk(m)) return modeSay(m) + ' is not on this radio';
         this.remember(); A.press('mode:' + m); return modeSay(m);
       }

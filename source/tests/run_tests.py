@@ -390,6 +390,57 @@ async () => {
   await A.radio.disconnect(); return out;
 }
 """
+RTTY_TEST = r"""
+async () => {
+  const A = HF, R = A.rtty, out = [], ok = (c, n, e = '') => out.push((c ? 'PASS ' : 'FAIL ') + 'rtty: ' + n + (c ? '' : '  ' + e)), sleep = ms => new Promise(r => setTimeout(r, ms));
+  if (A.radio.connected) await A.radio.disconnect();
+  SIM.use('kw'); A.radio.selectProfile('qmxp'); await A.radio.connect(); await sleep(1500);
+  const sim = SIM.sim, kw0 = sim.kw.bind(sim), sent = []; sim.kw = c => { sent.push(c); kw0(c); };
+  A.press('mode:RTTY'); await sleep(900);
+  ok(R.active && A.win.isOpen('rtty'), 'RTTY mode button starts RTTY and opens its window');
+  ok(A.radio.state.mode === 'USB-D' || A.radio.state.mode === 'DATA', 'radio set to a data mode', A.radio.state.mode);
+  ok(A.panel.buttons['mode:RTTY'] && true, 'RTTY button on the panel');
+  // receive: AFSK at 1500 Hz into the decoder (as the receiver tap delivers it)
+  const afsk = (text, noise = 0, centre = 1500) => { const { BaudotEncoder, codesToItems, B_LTRS } = HF.RTTYDSP, enc = new BaudotEncoder(true), items = [{ mark: true, bits: 8 }, ...codesToItems([B_LTRS], 1.5), ...codesToItems([B_LTRS], 1.5)];
+    for (const ch of text) items.push(...codesToItems(enc.encode(ch), 1.5)); items.push(...codesToItems([B_LTRS], 1.5), { mark: true, bits: 8 });
+    const spb = 8000 / 45.45, o = []; let ph = 0, left = 0, s = 7; const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff; };
+    for (const it of items) { left += it.bits * spb; while (left >= 1) { left--; ph += 2 * Math.PI * (it.mark ? centre + 85 : centre - 85) / 8000; o.push(Math.sin(ph) * .3 + (rnd() - .5) * 2 * noise); } } return Float32Array.from(o); };
+  const feed = x => { for (let i = 0; i < x.length; i += 256) R.onAudio(x.slice(i, i + 256), 8000); };
+  R.clear(); feed(afsk('CQ CQ DE G0ABC G0ABC PSE K', .05));
+  const rxText = R.text.filter(t => t.k === 'rx').map(t => t.s).join('');
+  ok(rxText.includes('DE G0ABC G0ABC PSE K'), 'decodes RTTY at 1500 Hz', JSON.stringify(rxText));
+  ok(R.heard === 'G0ABC' && /heard: G0ABC/.test(document.querySelector('#rt_heard').textContent + (await sleep(400), document.querySelector('#rt_heard').textContent)), 'the call heard is offered', R.heard);
+  ok(/G0ABC/.test(document.getElementById('rt_rx').textContent), 'text shown in the RTTY window');
+  R.clear(); const nz = new Float32Array(8000 * 4); let s2 = 3; for (let i = 0; i < nz.length; i++) { s2 = (s2 * 1103515245 + 12345) & 0x7fffffff; nz[i] = (s2 / 0x7fffffff - .5) * .6; } feed(nz);
+  ok(!R.text.filter(t => t.k === 'rx').map(t => t.s).join('').trim(), 'squelch: noise alone prints nothing', JSON.stringify(R.text));
+  R.clear(); feed(afsk('RYRYRY TEST 599', .05, 1530)); ok(R.text.map(t => t.s).join('').includes('TEST 599'), 'AFC copes with a signal 30 Hz off');
+  // transmit: refused until TX ENABLE
+  A.rade.rigOutDevice = async () => 'T'; R.outId = 'T';
+  sent.length = 0; await R.send('TEST'); await sleep(300);
+  ok(!R.tx.on && !sent.some(c => c === 'TX;' || c === 'TX1;'), 'no transmit without TX ENABLE', sent.join(' '));
+  R.queue = '';
+  // with TX ENABLE and the QMX in I/Q mode: Q90 before keying, the text goes out, back to receive and Q91
+  A.tx.arm(); A.radio.setIq(true); await sleep(400); sent.length = 0;
+  await R.send('CQ DE DJ0CU K'); await sleep(600);
+  ok(R.tx.on && sim.tx, 'over started: radio transmitting', 'tx ' + R.tx.on + ' sim ' + sim.tx);
+  const iTx = sent.findIndex(c => /^TX/.test(c)), iQ0 = sent.indexOf('Q90;');
+  ok(iQ0 >= 0 && iQ0 < iTx, 'I/Q mode: normal audio mode (Q90) before keying', sent.join(' '));
+  ok(!A.txAudio.active, 'the microphone is not sent to the radio in RTTY');
+  let w = 0; while (R.tx.on && w < 80) { await sleep(100); w++; } await sleep(600);
+  ok(!R.tx.on && !sim.tx && A.tx.phase === 'rx', 'back to receive when the text has gone (' + (w / 10) + ' s)', A.tx.phase);
+  ok(sent.lastIndexOf('Q91;') > sent.findIndex(c => /^RX/.test(c)), 'I/Q mode restored after the over', sent.join(' '));
+  ok(R.text.filter(t => t.k === 'tx').map(t => t.s).join('').includes('CQ DE DJ0CU K'), 'sent text echoed in the window');
+  // macro with fields; ESC stops at once
+  document.getElementById('rt_call').value = 'G0ABC'; document.getElementById('rt_call').dispatchEvent(new Event('input'));
+  ok(R.expand(R.cfg.macros[1].text, { call: 'G0ABC' }) === 'G0ABC DE DJ0CU DJ0CU K', 'macro ANSWER filled in', R.expand(R.cfg.macros[1].text, { call: 'G0ABC' }));
+  await R.sendMacro(2, { call: 'G0ABC', name: 'BOB' }); await sleep(500); ok(R.tx.on, 'REPORT macro transmits');
+  A.tx.emergency(); await sleep(300); ok(!R.tx.on && R.queue === '', 'ESC / STOP ends the RTTY over at once');
+  A.radio.setIq(false); await sleep(300);
+  // leaving RTTY
+  A.press('mode:USB'); await sleep(500); ok(!R.active && !A.win.isOpen('rtty') && A.radio.state.mode === 'USB', 'another mode leaves RTTY');
+  sim.kw = kw0; A.tx.disarm && A.tx.disarm(); await A.radio.disconnect(); return out;
+}
+"""
 async def digit_test(pg):
     """Pointer resting on a digit of the frequency, then the arrow keys: that digit changes."""
     await pg.set_viewport_size({'width': 1600, 'height': 860}); await pg.evaluate("dispatchEvent(new Event('resize'))"); await pg.wait_for_timeout(400)
@@ -455,7 +506,7 @@ async def main():
         await pg.goto(SRC, timeout=180000); await pg.wait_for_function('window.HF && window.HF.panel', timeout=180000)
         await pg.mouse.click(5, 5); await pg.wait_for_timeout(1500)
         results = []
-        which = sys.argv[1:] or ['ui', 'tune', 'drag', 'digit', 'click', 'tips', 'kw', 'yaesu', 'civ', 'lost', 'store', 'dsp', 'cw', 'voice']
+        which = sys.argv[1:] or ['ui', 'tune', 'drag', 'digit', 'click', 'tips', 'kw', 'yaesu', 'civ', 'lost', 'store', 'dsp', 'cw', 'voice', 'rtty']
         if 'ui' in which:
             try: results += await asyncio.wait_for(pg.evaluate(UI_TEST), 120)
             except Exception as e: print('UI TEST STOPPED:', str(e)[:200]); print(await pg.evaluate('window.__ui'))
@@ -468,6 +519,7 @@ async def main():
         if 'dsp' in which: results += await asyncio.wait_for(pg.evaluate(DSP_TEST), 200)
         if 'tune' in which: results += await pg.evaluate(TUNE_TEST)
         if 'voice' in which: results += await asyncio.wait_for(pg.evaluate(VOICE_TEST), 120)
+        if 'rtty' in which: results += await asyncio.wait_for(pg.evaluate(RTTY_TEST), 120)
         if 'drag' in which: results += await drag_test(pg)
         if 'digit' in which: results += await digit_test(pg)
         if 'click' in which: results += await click_test(pg)

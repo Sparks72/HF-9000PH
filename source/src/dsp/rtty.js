@@ -1,0 +1,260 @@
+/* ==========================================================================
+   RTTY – a complete RTTY station inside the HF-9000PH, like RADE: the RTTY mode
+   button opens it. The decoders, the squelch and the AFSK transmitter are those of
+   "RTTY Station for QMX" (DJ0CU); here they listen to the HF-9000PH's own receiver
+   and transmit through its transmit protection and the radio's USB sound card.
+
+   Receive: the receiver audio (USB audio, or the PC's own I/Q receiver) at 8 kHz →
+            three decoders side by side (Normal, Flutter, Plain), the best one printed.
+            A signal clicked on the band scope lands at 1500 Hz, where the decoders listen.
+   Transmit: AFSK tones (mark/space around the receive frequency), USOS, diddles,
+            1 / 1.5 / 2 stop bits. PTT through the HF-9000PH (TX ENABLE, band plan …).
+   ========================================================================== */
+import { Channel, BaudotEncoder, codesToItems, B_LTRS, findCall, BAUDS, SHIFTS } from '../rtty/dsp.js';
+
+const WORKLETS = `
+class RttyDown8k extends AudioWorkletProcessor {
+  constructor(){
+    super();
+    this.R = Math.max(1, Math.round(sampleRate / 8000)); const L = 127, fc = 3400 / sampleRate; this.L = L;
+    this.h = new Float32Array(L); let s = 0;
+    for (let n = 0; n < L; n++){ const m = n - (L - 1) / 2, w = .42 - .5 * Math.cos(2 * Math.PI * n / (L - 1)) + .08 * Math.cos(4 * Math.PI * n / (L - 1));
+      this.h[n] = (m === 0 ? 2 * fc : Math.sin(2 * Math.PI * fc * m) / (Math.PI * m)) * w; s += this.h[n]; }
+    for (let n = 0; n < L; n++) this.h[n] /= s;
+    this.x = new Float32Array(L * 2); this.xi = 0; this.ph = 0; this.b = new Float32Array(256); this.n = 0; this.on = true;
+    this.port.onmessage = e => { if ('on' in e.data) this.on = e.data.on; };
+  }
+  process(inputs){
+    const ch = inputs[0] && inputs[0][0]; if (!ch || !this.on) return true;
+    const L = this.L, x = this.x, h = this.h;
+    for (let i = 0; i < ch.length; i++){
+      x[this.xi] = x[this.xi + L] = ch[i]; this.xi = (this.xi + 1) % L;
+      if (++this.ph < this.R) continue; this.ph = 0;
+      let acc = 0; const base = this.xi; for (let k = 0; k < L; k++) acc += h[k] * x[base + k];
+      this.b[this.n++] = acc;
+      if (this.n === 256){ this.port.postMessage({ fs: sampleRate / this.R, b: this.b }, [this.b.buffer]); this.b = new Float32Array(256); this.n = 0; }
+    }
+    return true;
+  }
+}
+registerProcessor('rtty-down8k', RttyDown8k);
+class RttyFsk extends AudioWorkletProcessor {
+  constructor(){
+    super(); this.q = []; this.cur = null; this.left = 0; this.ph = 0; this.fm = 1585; this.fsp = 1415; this.baud = 45.45;
+    this.running = false; this.tune = false; this.ending = false; this.reqd = false;
+    this.port.onmessage = e => { const m = e.data;
+      if (m.cfg) { this.fm = m.cfg.fm; this.fsp = m.cfg.fs; this.baud = m.cfg.baud; }
+      if (m.start) { this.running = true; this.ending = false; this.q = []; this.cur = null; this.left = 0; this.reqd = false; }
+      if (m.items) { for (const it of m.items) this.q.push(it); this.reqd = false; }
+      if (m.end) this.ending = true;
+      if (m.abort) { this.running = false; this.q = []; this.cur = null; this.left = 0; this.tune = false; this.ending = false; }
+      if ('tune' in m) this.tune = m.tune;
+    };
+  }
+  process(_, outputs){
+    const o = outputs[0], out = o[0]; if (!out) return true;
+    const sr = sampleRate, spb = sr / this.baud;
+    for (let i = 0; i < out.length; i++) {
+      let f;
+      if (this.tune) f = this.fm;
+      else if (!this.running) { out[i] = 0; continue; }
+      else {
+        if (this.left <= 0) {
+          const it = this.q.shift();
+          if (it) { this.cur = it; this.left += it.bits * spb; if (it.tag != null) this.port.postMessage({ sent: it.tag }); }
+          else if (this.ending) { this.running = false; this.ending = false; this.port.postMessage({ done: true }); out[i] = 0; continue; }
+          else { this.cur = { mark: true, bits: 1 }; this.left += spb; }
+        }
+        f = this.cur.mark ? this.fm : this.fsp; this.left -= 1;
+      }
+      this.ph += 6.283185307179586 * f / sr; if (this.ph > 6.283185307179586) this.ph -= 6.283185307179586;
+      out[i] = Math.sin(this.ph) * 0.9;
+    }
+    for (let c = 1; c < o.length; c++) o[c].set(out);
+    if (this.running && !this.ending && this.q.length < 24 && !this.reqd) { this.reqd = true; this.port.postMessage({ need: true }); }
+    return true;
+  }
+}
+registerProcessor('rtty-fsk', RttyFsk);
+`;
+const workletURL = () => 'data:application/javascript;charset=utf-8,' + encodeURIComponent(WORKLETS);
+
+export const RTTY_MACROS = [
+  { label: 'CQ', text: 'CQ CQ CQ DE {MYCALL} {MYCALL} {MYCALL} PSE K' },
+  { label: 'ANSWER', text: '{CALL} DE {MYCALL} {MYCALL} K' },
+  { label: 'REPORT', text: '{CALL} DE {MYCALL} TNX FER CALL UR RST {RST} {RST} NAME {MYNAME} {MYNAME} QTH {MYQTH} {MYQTH} LOC {MYLOC} HW? {CALL} DE {MYCALL} K' },
+  { label: '73', text: '{CALL} TNX FER QSO {NAME} 73 ES GL {CALL} DE {MYCALL} SK' },
+  { label: 'AGN', text: 'AGN AGN PSE' },
+  { label: 'CQ TEST', text: 'CQ TEST {MYCALL} {MYCALL} CQ' },
+  { label: 'EXCH', text: '{CALL} 599 {SERIAL} {SERIAL} {CALL}' },
+  { label: 'TU', text: 'TU {MYCALL} TEST' },
+];
+const DEF = { baud: 45.45, shift: 170, rev: false, afc: true, squelch: 45, confirmN: 2, stopBits: 1.5, usos: true, diddle: true, autoRx: true, drive: -6, macros: RTTY_MACROS };
+const KEY_MIN = 1.6;          // both tones must key on and off (a carrier sitting on one tone never prints)
+const TX_LIMIT = 5 * 60e3;    // transmit safety limit
+
+export class RttyModem extends EventTarget {
+  constructor(app) {
+    super(); this.app = app; this.active = false; this.ch = null; this.tap = null;
+    this.tx = { on: false, ending: false, tune: false }; this.queue = ''; this.best = 0; this.gates = [];
+    this.text = []; this.heard = ''; this.snr = 0; this.level = 0; this.outCtx = this.outNode = this.outGain = null;
+  }
+  get cfg() { return Object.assign({}, DEF, this.app.settings.get('rtty') || {}); }
+  setCfg(o) { this.app.settings.patch('rtty', o); this.applyCfg(); }
+  get centre() { return this.app.settings.get('digiOffset') ?? 1500; }
+
+  /* ---------- RTTY on / off ---------- */
+  async enter() {
+    const A = this.app, r = A.radio;
+    if (A.rade && A.rade.active) await A.rade.exit();
+    const m = ['USB-D', 'DATA', 'USB'].find(x => r.modeOk(x)); if (m && r.state.mode !== m) r.setMode(m);
+    A.audio.applyFilters && A.audio.applyFilters();
+    this.active = true; this.makeChannel(); this.gates = []; this.best = 0;
+    try { await this.startReceive(); } catch (e) { A.toast('RTTY receive: ' + e.message, 'warn', 8000); }
+    this.change(); return true;
+  }
+  async exit() {
+    if (this.tx.on || this.tx.tune) await this.abort();
+    this.active = false;
+    if (this.tap) { this.tap.port.postMessage({ on: false }); try { this.app.audio.pre.disconnect(this.tap); } catch (e) { } this.tap.port.onmessage = null; try { this.tap.disconnect(); } catch (e) { } this.tap = null; }
+    if (this.outCtx) { try { await this.outCtx.close(); } catch (e) { } this.outCtx = this.outNode = this.outGain = null; this.outId = null; }
+    this.ch = null; this.change();
+  }
+  change() { this.dispatchEvent(new CustomEvent('change')); }
+
+  /* ---------- receive ---------- */
+  makeChannel() {
+    const c = this.cfg;
+    this.ch = new Channel(8000, { center: this.centre, shift: +c.shift, baud: +c.baud, rev: !!c.rev, afc: c.afc !== false, usos: c.usos !== false, engines: ['normal', 'flutter', 'plain'], onChar: (...a) => this.onChar(...a) });
+  }
+  applyCfg() { if (!this.ch) return; const c = this.cfg; this.ch.shift = +c.shift; this.ch.rev = !!c.rev; this.ch.afc = c.afc !== false; this.ch.usos = c.usos !== false; if (this.ch.baud !== +c.baud) this.ch.setBaud(+c.baud); this.ch.tune(this.centre); }
+  /** back to the nominal 1500 Hz (after a click on the scope the signal sits there; AFC then follows it) */
+  recentre() { if (this.ch) this.ch.tune(this.centre); }
+  async startReceive() {
+    const a = this.app.audio; await a.start();
+    if (!this.tap) {
+      await a.ctx.audioWorklet.addModule(workletURL());
+      this.tap = new AudioWorkletNode(a.ctx, 'rtty-down8k', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
+      this.tap.port.onmessage = e => this.onAudio(e.data.b, e.data.fs);
+    }
+    try { a.pre.connect(this.tap); } catch (e) { }
+    this.tap.port.postMessage({ on: true });
+  }
+  onAudio(b, fs) {
+    if (!this.ch) return;
+    if (fs && Math.abs(fs - this.ch.fs) > 1) { const c = this.ch; this.ch = null; this.ch = new Channel(fs, { center: c.center, shift: c.shift, baud: c.baud, rev: c.rev, afc: c.afc, usos: c.usos, engines: ['normal', 'flutter', 'plain'], onChar: (...a) => this.onChar(...a) }); }
+    this.ch.process(b);
+    const e = this.ch.engines[0]; if (e) { const n = this.ch.noiseRef || 1e-9; this.snr = 20 * Math.log10(Math.max(e.m, e.s) / n + 1e-9); this.level = Math.max(e.m, e.s); }
+  }
+  /** one character from one decoder: the best decoder (with some hysteresis) is printed, through the squelch */
+  onChar(ch, ei, c, q, qmin, cont, snr, key) {
+    if (this.tx.on || this.tx.tune || this.app.tx.phase !== 'rx') return;
+    const sc = ch.engines.map(e => e.score); let b = this.best; sc.forEach((v, i) => { if (v > sc[b] * 1.15 + 0.02) b = i; }); this.best = b;
+    if (ei !== b) return;
+    const g = this.gates[ei] || (this.gates[ei] = { run: [], printing: false }), thr = 1 + this.cfg.squelch / 30;
+    let out;
+    if (thr <= 1.001) out = c || '';
+    else {
+      const good = snr >= thr && key >= KEY_MIN;
+      if (!good || !cont) { g.run = []; g.printing = false; }
+      if (!good) out = '';
+      else { g.run.push(c); if (g.printing) out = c || ''; else if (g.run.length >= (this.cfg.confirmN || 2)) { g.printing = true; out = g.run.filter(Boolean).join(''); g.run = []; } else out = ''; }
+    }
+    if (out) this.print(out, 'rx');
+  }
+  print(s, kind) {
+    const t = this.text, last = t[t.length - 1];
+    if (last && last.k === kind) last.s += s; else t.push({ k: kind, s });
+    if (t.length > 400) t.splice(0, t.length - 400);
+    if (kind === 'rx') { const recent = t.filter(x => x.k === 'rx').slice(-3).map(x => x.s).join('').slice(-300), c = findCall(recent); if (c && c !== this.app.settings.get('operator').call) this.heard = c; }
+    this.dispatchEvent(new CustomEvent('text', { detail: { s, kind } }));
+  }
+  clear() { this.text = []; this.heard = ''; this.dispatchEvent(new CustomEvent('text', { detail: { clear: true } })); }
+
+  /* ---------- transmit ---------- */
+  tones() { const c = this.cfg, centre = this.ch ? this.ch.center : this.centre, sg = c.rev ? -1 : 1; return { fm: centre + sg * c.shift / 2, fs: centre - sg * c.shift / 2, baud: +c.baud }; }
+  async ensureOut() {
+    const out = await this.app.rade.rigOutDevice();
+    if (!out) throw new Error('the radio\'s USB sound card output was not found – choose it under Settings → Audio (advanced) → Transceiver USB audio output');
+    if (!this.outCtx) {
+      this.outCtx = new AudioContext({ latencyHint: 'interactive' });
+      await this.outCtx.audioWorklet.addModule(workletURL());
+      this.outNode = new AudioWorkletNode(this.outCtx, 'rtty-fsk', { numberOfInputs: 0, outputChannelCount: [2] });
+      this.outGain = this.outCtx.createGain(); this.outNode.connect(this.outGain).connect(this.outCtx.destination);
+      this.outNode.port.onmessage = e => this.onTxMsg(e.data);
+    }
+    this.outGain.gain.value = Math.pow(10, (this.cfg.drive ?? -6) / 20);
+    if (this.outId !== out) { if (this.outCtx.setSinkId) await this.outCtx.setSinkId(out); this.outId = out; }
+    if (this.outCtx.state !== 'running') await this.outCtx.resume();
+  }
+  /** the QMX in I/Q mode must be in normal audio mode to transmit (as in RTTY Station for QMX) */
+  iqWanted() { const r = this.app.radio; return !!(r.iqWanted && r.profile.caps.iq && r.driver.setIq); }
+  async key(on) {
+    const A = this.app, r = A.radio, sleep = ms => new Promise(res => setTimeout(res, ms));
+    if (on) {
+      const why = A.tx.blockReason && A.tx.blockReason(); if (why) { A.tx.notify ? A.tx.notify(why, 'warn') : A.toast(why, 'warn'); return false; }
+      if (this.iqWanted()) { r.send(r.driver.setIq(false)); await sleep(150); }
+      if (!A.tx.ptt(true)) { if (this.iqWanted()) r.send(r.driver.setIq(true)); return false; }
+      return true;
+    }
+    if (A.tx.phase !== 'rx') A.tx.ptt(false);
+    if (this.iqWanted()) { await sleep(80); r.send(r.driver.setIq(true)); }
+    return true;
+  }
+  async startTx() {
+    const A = this.app;
+    if (!this.active) return false;
+    if (this.tx.on) { this.tx.ending = false; this.change(); return true; }
+    if (this.tx.tune) await this.stopTune();
+    try { await this.ensureOut(); } catch (e) { A.toast('RTTY transmit: ' + e.message, 'warn', 9000); return false; }
+    if (!(await this.key(true))) return false;
+    this.tx.on = true; this.tx.ending = false; this.sentAny = false; this.enc = new BaudotEncoder(this.cfg.usos !== false); this.change();
+    await new Promise(r => setTimeout(r, 80));
+    const n = this.outNode, sb = +this.cfg.stopBits; n.port.postMessage({ cfg: this.tones() }); n.port.postMessage({ start: true });
+    const pre = [{ mark: true, bits: 3 }]; for (let i = 0; i < 3; i++) pre.push(...codesToItems([B_LTRS], sb));
+    n.port.postMessage({ items: pre });
+    this.print('\n', 'tx');
+    clearTimeout(this.watch); this.watch = setTimeout(() => { if (this.tx.on) { this.abort(); A.toast('RTTY: transmit stopped after 5 minutes (safety limit)', 'warn', 8000); } }, TX_LIMIT);
+    return true;
+  }
+  /** text to send: added to the type-ahead queue; start = key up now */
+  send(text, start = true) { this.queue += text.toUpperCase().replace(/\r/g, ''); this.change(); if (start && !this.tx.on) return this.startTx(); return Promise.resolve(true); }
+  requestRx() { if (this.tx.tune) return this.stopTune(); if (!this.tx.on) return; if (this.tx.ending) return this.abort(); this.tx.ending = true; this.change(); }
+  onTxMsg(m) { if (m.need) this.onNeed(); if (m.sent != null) this.print(m.sent, 'tx'); if (m.done) this.finish(); }
+  onNeed() {
+    if (!this.tx.on || !this.outNode) return;
+    const n = this.outNode, sb = +this.cfg.stopBits, items = [];
+    n.port.postMessage({ cfg: this.tones() });
+    while (this.queue.length && items.length < 14) { const ch = this.queue[0]; this.queue = this.queue.slice(1); const codes = this.enc.encode(ch); if (codes.length) items.push(...codesToItems(codes, sb, ch)); }
+    if (items.length) { this.sentAny = true; n.port.postMessage({ items }); this.change(); return; }
+    // back to receive when told to, or (if chosen) once the text has gone – an over started with nothing typed waits for typing
+    if (this.tx.ending || (this.cfg.autoRx && this.sentAny)) { n.port.postMessage({ items: codesToItems([B_LTRS], sb).concat([{ mark: true, bits: 2 }]) }); n.port.postMessage({ end: true }); this.tx.ending = true; this.change(); return; }
+    n.port.postMessage({ items: this.cfg.diddle ? codesToItems([B_LTRS], sb) : [{ mark: true, bits: 7 }] });
+  }
+  async finish() { clearTimeout(this.watch); this.tx.on = false; this.tx.ending = false; await this.key(false); this.print('\n', 'tx'); this.change(); }
+  /** STOP, Esc, the watchdog, a lost connection or leaving RTTY: silence at once and back to receive */
+  async abort() {
+    clearTimeout(this.watch); clearTimeout(this.tuneT);
+    if (this.outNode) this.outNode.port.postMessage({ abort: true });
+    const was = this.tx.on || this.tx.tune; this.tx.on = this.tx.ending = this.tx.tune = false; this.queue = '';
+    if (was) await this.key(false);
+    this.change();
+  }
+  async toggleTune() {
+    if (this.tx.tune) return this.stopTune();
+    if (this.tx.on) await this.abort();
+    try { await this.ensureOut(); } catch (e) { this.app.toast('RTTY tune: ' + e.message, 'warn', 9000); return; }
+    if (!(await this.key(true))) return;
+    this.tx.tune = true; this.outNode.port.postMessage({ cfg: this.tones() }); this.outNode.port.postMessage({ tune: true }); this.change();
+    this.tuneT = setTimeout(() => this.stopTune(), 10000);
+  }
+  async stopTune() { clearTimeout(this.tuneT); if (!this.tx.tune) return; if (this.outNode) this.outNode.port.postMessage({ tune: false }); this.tx.tune = false; await this.key(false); this.change(); }
+
+  /** a macro: {MYCALL} {MYNAME} {MYQTH} {MYLOC} {CALL} {NAME} {RST} {SERIAL}; sent at once */
+  expand(t, f = {}) {
+    const op = this.app.settings.get('operator') || {}, map = { MYCALL: op.call, MYNAME: op.name, MYQTH: op.qth, MYLOC: op.locator, CALL: f.call || '', NAME: f.name || '', RST: f.rst || '599', SERIAL: String(f.serial || 1).padStart(3, '0') };
+    return t.replace(/\{(\w+)\}/g, (m, k) => (k in map ? map[k] || '' : m)).replace(/\s+/g, ' ').trim().toUpperCase();
+  }
+  sendMacro(i, f) { const m = this.cfg.macros[i]; if (!m) return; return this.send((this.tx.on ? ' ' : '') + this.expand(m.text, f) + ' '); }
+}
+export { BAUDS, SHIFTS };
