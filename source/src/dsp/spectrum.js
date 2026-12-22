@@ -11,6 +11,14 @@
 import { MODE_SIDE } from '../radio/common.js';
 import { bcdToNum } from '../radio/icom.js';
 
+/** the bins around the centre replaced by a straight line between the quiet levels on each side */
+export function bridgeCentre(raw, k) {
+  const L = raw.length, c = L >> 1, lo = c - k, hi = c + k; if (lo < 9 || hi > L - 10) return raw;
+  const r = raw.slice(), side = (a, b) => { const v = Array.from(raw.slice(a, b)).sort((x, y) => x - y); return v[v.length >> 1]; };
+  const a = side(lo - 8, lo), b = side(hi + 1, hi + 9);
+  for (let i = lo; i <= hi; i++) r[i] = a + (b - a) * (i - lo) / (hi - lo);
+  return r;
+}
 export class SpectrumAnalyser {
   constructor(audio, settings) {
     this.audio = audio; this.settings = settings; this.raw = null; this.display = null; this.peakDisplay = null; this.peaks = []; this.newLines = 0; this.frozen = false; this.native = null; this.nativeOn = false; this.fs = 48000; this.iq = false;
@@ -28,7 +36,8 @@ export class SpectrumAnalyser {
   view(radio, s) {
     const dial = radio.freq, mode = radio.state.mode, z = Math.max(1, s.zoom || 1), pan = s.pan || 0;
     if (this.nativeOn && this.native) return { fLo: this.native.lo, fHi: this.native.hi };
-    if (this.source === 'iq') { const half = this.fs / 2 / z, c = this.iqCentre(dial) + pan * half; return { fLo: c - half, fHi: c + half }; }
+    // I/Q: centred on the QMX's own centre (its local oscillator, 12 kHz below the dial), or on the dial if chosen in SETTINGS → Spectrum
+    if (this.source === 'iq') { const half = this.fs / 2 / z, c = (s.centreDial ? dial : this.iqCentre(dial)) + pan * half; return { fLo: c - half, fHi: c + half }; }
     const maxA = Math.min(this.fs / 2, 4000) / z * (z > 1 ? 1 : 1), a0 = Math.max(0, pan * maxA), a1 = a0 + maxA;
     const side = MODE_SIDE[mode] || 1, off = mode === 'CW' || mode === 'CW-R' ? this.settings.get('cw').pitch * side : 0;
     const f0 = dial + side * a0 - off, f1 = dial + side * a1 - off;
@@ -46,7 +55,10 @@ export class SpectrumAnalyser {
     if (!this.raw) { this.display = null; this.message = ['WAITING FOR AUDIO', 'from ' + (this.audio.deviceLabel || 'the radio') + ' – click anywhere once if it does not start']; return; }
     if (!this.dirty && this.display && this.display.length === pixels && this._v === v.fLo + ':' + v.fHi) return;
     this._v = v.fLo + ':' + v.fHi; this.dirty = false;
-    const raw = this.raw, L = raw.length, out = new Float32Array(pixels), binHz = this.iq ? this.fs / L : this.fs / 2 / L;
+    let raw = this.raw; const L = raw.length, out = new Float32Array(pixels), binHz = this.iq ? this.fs / L : this.fs / 2 / L;
+    // I/Q: the QMX's own local oscillator shows as a hump in the middle of its band (12 kHz below the dial), growing on the
+    // higher bands. It is not a signal: bridged over (±1 kHz) unless switched off in SETTINGS → Spectrum.
+    if (this.iq && s.hideCentre !== false) raw = bridgeCentre(raw, Math.ceil(1000 / binHz));
     for (let p = 0; p < pixels; p++) {
       const fa = v.fLo + (v.fHi - v.fLo) * p / pixels, fb = v.fLo + (v.fHi - v.fLo) * (p + 1) / pixels;
       let a, b;

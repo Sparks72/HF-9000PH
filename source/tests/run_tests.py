@@ -257,6 +257,27 @@ async def tip_test(pg, show):
         good = r['vis'] and r['key'] == p['key'] and len(r['t']) > 1 and len(r['h']) > 10
         out.append(('PASS ' if good else 'FAIL ') + 'tip ' + p['key'] + ('' if good else ' got ' + str(r)))
         if show: print('%-16s | %s | %s' % (p['key'], r['t'], r['h']))
+    # help tips switched off (SETTINGS → Display): pointing at a knob shows nothing
+    await pg.evaluate("HF.settings.set('helpTips', false)")
+    for p in pts[:6]:
+        await pg.mouse.move(3, 3); await pg.wait_for_timeout(40); await pg.mouse.move(p['x'], p['y'], steps=2); await pg.wait_for_timeout(60)
+        vis = await pg.evaluate("document.getElementById('tip').style.display !== 'none'")
+        out.append(('PASS ' if not vis else 'FAIL ') + 'tips off: no tip over ' + p['key'])
+    await pg.evaluate("HF.settings.set('helpTips', true)")
+    # I/Q: the tuned frequency in the centre when chosen
+    r = await pg.evaluate("""(() => { const S = HF.spectrum, sp = HF.settings.get('spectrum'), src = HF.audio.source, fs = S.fs; HF.audio.source = 'iq'; S.fs = 48000;
+      const r = { freq: 7030000, state: { mode: 'CW' } }; const a = S.view(r, Object.assign({}, sp, { zoom: 1, pan: 0, centreDial: false })), b = S.view(r, Object.assign({}, sp, { zoom: 1, pan: 0, centreDial: true }));
+      HF.audio.source = src; S.fs = fs; return { a: (a.fLo + a.fHi) / 2, b: (b.fLo + b.fHi) / 2 }; })()""")
+    out.append(('PASS ' if r['b'] == 7030000 and r['a'] < 7030000 - 10000 else 'FAIL ') + 'I/Q: "keep the tuned frequency in the centre" centres the panorama on the dial ' + str(r))
+    # I/Q: the QMX's centre hump is bridged over in the panorama (the peak markers must not find it)
+    r = await pg.evaluate("""(() => { const S = HF.spectrum, src = HF.audio.source, raw0 = S.raw, fs0 = S.fs, iq0 = S.iq, L = 4096, raw = new Float32Array(L).fill(-130);
+      for (let i = -60; i <= 60; i++) raw[2048 + i] = -80 - Math.abs(i) * .4; raw[2048] = -60; raw[2600] = -70;   // hump in the middle, a real signal elsewhere
+      HF.audio.source = 'iq'; S.raw = raw; S.fs = 48000; S.iq = true; S.dirty = true; const r = { freq: 7030000, state: { mode: 'USB-D' }, connected: true, profile: { name: 'QMX' } };
+      HF.settings.patch('spectrum', { zoom: 1, pan: 0, hideCentre: true, centreDial: false }); S.peakT = 0; S.prepare(r, 800); const pk1 = S.peaks.map(p => Math.round(p.f / 100) / 10);
+      HF.settings.patch('spectrum', { hideCentre: false }); S.dirty = true; S.peakT = 0; S.prepare(r, 800); const pk2 = S.peaks.map(p => Math.round(p.f / 100) / 10);
+      HF.settings.patch('spectrum', { hideCentre: true }); HF.audio.source = src; S.raw = raw0; S.fs = fs0; S.iq = iq0; S.dirty = true; return { on: pk1, off: pk2 }; })()""")
+    hump = lambda pk: any(abs(f - 7018.0) < 1.2 for f in pk)
+    out.append(('PASS ' if not hump(r['on']) and hump(r['off']) and any(abs(f - 7024.5) < 1 for f in r['on']) else 'FAIL ') + 'I/Q: the QMX centre hump is hidden, real signals still marked ' + str(r))
     await pg.mouse.move(3, 3); await pg.set_viewport_size({'width': 1920, 'height': 1080}); await pg.evaluate("dispatchEvent(new Event('resize'))")
     return out
 TUNE_TEST = r"""
@@ -384,6 +405,43 @@ async def digit_test(pg):
         await pg.keyboard.press('ArrowUp'); await pg.keyboard.press('ArrowUp'); await pg.keyboard.press('ArrowDown'); await pg.wait_for_timeout(100)
         f1 = await pg.evaluate("HF.radio.freq")
         out.append(('PASS ' if f1 - f0 == 10 ** pw else 'FAIL ') + 'digit: pointer on the %s digit, arrow keys up, up, down → +%d Hz' % (name, 10 ** pw) + ('' if f1 - f0 == 10 ** pw else '  got %d' % (f1 - f0)))
+    # user suggestions (3.21): click a digit = tuning step; click the other VFO; click the status badge to connect;
+    # the last two digits hidden but still tunable; a click outside a window closes it; TX ENABLE message names CONNECT
+    TPT = """(q) => { const A = HF, P = A.panel, el = P.renderer.domElement, b = el.getBoundingClientRect(); P.scene.updateMatrixWorld(true);
+      A.spectrum.prepare(A.radio, Math.round(A.tft.W - 28)); A.tft.draw(performance.now());
+      let x, y; if (q.pow != null) { const d = A.tft.digitRects.find(r => r.pow === q.pow); x = d.x + d.w / 2; y = d.y + d.h / 2; } else { const r = A.tft[q.rect]; x = r.x + r.w / 2; y = r.y + r.h / 2; }
+      const t = P.tftMesh, g = t.geometry.parameters, W = A.tft.W, H = A.tft.H;
+      const v = t.localToWorld(new HF.V3((x / W - .5) * g.width, (.5 - y / H) * g.height, 0)); v.project(P.camera);
+      return { x: (v.x + 1) / 2 * b.width + b.left, y: (1 - v.y) / 2 * b.height + b.top }; }"""
+    for pw in (2, 1):
+        pt = await pg.evaluate(TPT, {'pow': pw}); await pg.mouse.click(pt['x'], pt['y']); await pg.wait_for_timeout(100)
+        st = await pg.evaluate("HF.settings.get('step')")
+        out.append(('PASS ' if st == 10 ** pw else 'FAIL ') + 'click on the %d Hz digit sets the tuning step to %d Hz' % (10 ** pw, 10 ** pw) + ('' if st == 10 ** pw else ' got %s' % st))
+    await pg.evaluate("HF._press = HF.press; HF.pressed_ = []; HF.press = id => { HF.pressed_.push(id); }")
+    pt = await pg.evaluate(TPT, {'rect': 'otherVfoRect'}); await pg.mouse.click(pt['x'], pt['y']); await pg.wait_for_timeout(60)
+    pt = await pg.evaluate(TPT, {'rect': 'connRect'}); await pg.mouse.click(pt['x'], pt['y']); await pg.wait_for_timeout(60)
+    pr = await pg.evaluate("(() => { const p = HF.pressed_.filter(Boolean); HF.press = HF._press; return p; })()")
+    out.append(('PASS ' if pr[:1] == ['vfoAB'] else 'FAIL ') + 'click on the other VFO selects it (A / B) ' + str(pr))
+    out.append(('PASS ' if pr[1:2] == ['cat'] else 'FAIL ') + 'click on NOT CONNECTED / CONNECTION LOST opens CONNECT ' + str(pr))
+    await pg.evaluate("HF.win.closeTop()")
+    await pg.evaluate("HF.settings.set('lowDigits', 'hide')")
+    pt = await pg.evaluate(TPT, {'pow': 1}); await pg.mouse.move(pt['x'], pt['y'], steps=2); await pg.wait_for_timeout(60)
+    f0 = await pg.evaluate("HF.radio.freq"); await pg.keyboard.press('ArrowUp'); await pg.wait_for_timeout(60); f1 = await pg.evaluate("HF.radio.freq")
+    n = await pg.evaluate("HF.tft.digitRects.filter(r => r.pow === 0 || r.pow === 1).length")
+    out.append(('PASS ' if n == 2 and f1 - f0 == 10 else 'FAIL ') + 'last two digits hidden: still tunable with the pointer and arrow keys (%d, %+d Hz)' % (n, f1 - f0))
+    await pg.evaluate("HF.settings.set('lowDigits', 'normal'); HF.settings.set('step', 10)")
+    await pg.evaluate("HF.win.open('settings', 'display')"); await pg.mouse.click(4, 4); await pg.wait_for_timeout(100)
+    op = await pg.evaluate("HF.win.isOpen('settings')")
+    out.append(('PASS ' if not op else 'FAIL ') + 'a click outside a window (on the bare background) closes it, like ESC')
+    await pg.evaluate("HF.win.open('settings', 'display')"); pt = await pg.evaluate(TPT, {'pow': 3}); await pg.mouse.move(pt['x'], pt['y']); await pg.wait_for_timeout(50)
+    op = await pg.evaluate("HF.win.isOpen('settings')"); await pg.evaluate("HF.win.close('settings')")
+    out.append(('PASS ' if op else 'FAIL ') + 'pointer moving over the panel does not close a window')
+    xs = await pg.evaluate("(() => { HF.win.open('settings', 'display'); const r = document.querySelector('.win .x').getBoundingClientRect(); HF.win.close('settings'); return [r.width, r.height]; })()")
+    out.append(('PASS ' if xs[0] >= 50 and xs[1] >= 44 else 'FAIL ') + 'window close box is large (%dx%d px)' % tuple(xs))
+    if not await pg.evaluate("HF.radio.connected"):
+        await pg.evaluate("document.getElementById('toasts').innerHTML = ''; HF.press('txen')"); await pg.wait_for_timeout(100)
+        t = await pg.evaluate("document.getElementById('toasts').textContent")
+        out.append(('PASS ' if 'press CONNECT' in t else 'FAIL ') + 'TX ENABLE without a radio says "press CONNECT": ' + t)
     await pg.mouse.move(3, 3)
     await pg.set_viewport_size({'width': 1920, 'height': 1080}); await pg.evaluate("dispatchEvent(new Event('resize'))")
     return out

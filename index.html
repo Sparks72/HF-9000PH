@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="hf9000ph-version" content="3.19 beta" data-build="2026-12-21 19:13">
+<meta name="hf9000ph-version" content="3.21 beta" data-build="2026-12-22 07:23">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>G4ADF HF-9000PH · Universal HF Transceiver Console</title>
 <!--
@@ -53,7 +53,8 @@ html, body { margin: 0; height: 100%; background: #0b0c0e; overflow: hidden; fon
 h3.step { color: #ffc24a; font-size: 15px; letter-spacing: .08em; margin: 16px 0 8px; } .stat.big1 { font-size: 19px; font-weight: 800; color: #e8eaee; }
 #windows button.big.huge { padding: 20px 44px; min-width: 240px; font-size: 22px; font-weight: 800; letter-spacing: .06em; }
 .wh { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px 10px 20px; font: 700 15px "Roboto", Arial; letter-spacing: 2px; color: #e7c98a; border-bottom: 1px solid #2c2e34; cursor: move; }
-.wh .x { background: none; border: 1px solid #3c3f46; color: #ccc; width: 38px; height: 34px; border-radius: 8px; font-size: 18px; cursor: pointer; }
+.wh .x { background: #3a1616; border: 2px solid #d05050; color: #fff; width: 54px; height: 46px; border-radius: 9px; font: 700 26px/1 system-ui, sans-serif; cursor: pointer; }
+.wh .x:hover { background: #c03030; border-color: #ff8080; }
 .wb { padding: 14px 20px 18px; overflow: auto; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
 .tabs button { background: #20232a; color: #bfc3cb; border: 1px solid #343842; border-radius: 8px; padding: 9px 13px; font: 600 14px "Roboto", Arial; cursor: pointer; }
@@ -100,7 +101,7 @@ ul.checks { line-height: 1.8; color: #cfd3da; }
 </style>
 </head>
 <body>
-<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 3.19 BETA &middot; BUILT 21.12.2026 19:13</div></div>
+<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 3.21 BETA &middot; BUILT 22.12.2026 07:23</div></div>
 <div id="stage"></div>
 <div id="tip"><div id="tipTitle"></div><div id="tipHelp"></div></div>
 <div id="windows"></div>
@@ -26482,7 +26483,11 @@ registerProcessor('rade-down8k', Down8k);
       };
       let x = 18 + q.measureText(r.profile.name.toUpperCase()).width + 34;
       const conn = r.connected ? [r.status === "CONNECTED" ? "CAT OK" : r.status, "#041a08", r.status === "CONNECTED" ? "#4fe07a" : "#ffcf4a"] : [r.status, "#1a0404", "#ff6a5a"];
-      x = badge(conn[0], x, conn[1], conn[2]);
+      {
+        const x0 = x;
+        x = badge(conn[0], x, conn[1], conn[2]);
+        this.connRect = { x: x0, y: 8, w: x - x0 - 8, h: 32 };
+      }
       x = badge(this.ctx.spectrum.sourceLabel, x, th.bg0, th.dim);
       const d = /* @__PURE__ */ new Date(), utc = d.toISOString().slice(11, 19), loc = d.toTimeString().slice(0, 8);
       q.textAlign = "right";
@@ -26522,8 +26527,15 @@ registerProcessor('rade-down8k', Down8k);
       q.shadowColor = th.glow;
       q.shadowBlur = 22 * br.digits;
       q.globalAlpha = Math.max(0.25, br.digits);
+      const lowMode = s.get("lowDigits") || "normal", a0 = q.globalAlpha;
       for (let i = 0; i < txt.length; i++) {
-        const ch = txt[i], w = ch === "." ? dotAdv : adv;
+        const ch = txt[i], w = ch === "." ? dotAdv : adv, low = powers[i] === 0 || powers[i] === 1;
+        if (low && lowMode === "hide") {
+          this.digitRects.push({ x, y: base - size * 0.78, w, h: size * 0.86, pow: powers[i] });
+          x += w;
+          continue;
+        }
+        q.globalAlpha = low && lowMode === "dim" ? a0 * 0.3 : a0;
         if (ch === ".") {
           q.fillStyle = th.digit;
           q.beginPath();
@@ -26590,6 +26602,7 @@ registerProcessor('rade-down8k', Down8k);
       q.font = `700 22px ${FONT_UI}`;
       q.fillStyle = th.dim;
       q.fillText("VFO " + (active === "A" ? "B" : "A"), rx, 92);
+      this.otherVfoRect = { x: rx - 12, y: 64, w: 420, h: 100 };
       if (lcd) {
         let bx = rx;
         for (const ch of fmtF(other).trim()) {
@@ -26859,6 +26872,9 @@ registerProcessor('rade-down8k', Down8k);
     readoutAt(x, y) {
       const r = this.specRect;
       return y > 36 && (!r || y < r.y - 4);
+    }
+    inRect(k, x, y) {
+      return !!k && x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h;
     }
     inKeypad(x, y) {
       const k = this.keypadRect;
@@ -27846,6 +27862,17 @@ function pcm(m) {
   };
 
   // src/dsp/spectrum.js
+  function bridgeCentre(raw, k) {
+    const L = raw.length, c = L >> 1, lo = c - k, hi = c + k;
+    if (lo < 9 || hi > L - 10) return raw;
+    const r = raw.slice(), side = (a2, b2) => {
+      const v = Array.from(raw.slice(a2, b2)).sort((x, y) => x - y);
+      return v[v.length >> 1];
+    };
+    const a = side(lo - 8, lo), b = side(hi + 1, hi + 9);
+    for (let i = lo; i <= hi; i++) r[i] = a + (b - a) * (i - lo) / (hi - lo);
+    return r;
+  }
   var SpectrumAnalyser = class {
     constructor(audio, settings) {
       this.audio = audio;
@@ -27897,7 +27924,7 @@ function pcm(m) {
       const dial = radio.freq, mode = radio.state.mode, z = Math.max(1, s.zoom || 1), pan = s.pan || 0;
       if (this.nativeOn && this.native) return { fLo: this.native.lo, fHi: this.native.hi };
       if (this.source === "iq") {
-        const half = this.fs / 2 / z, c = this.iqCentre(dial) + pan * half;
+        const half = this.fs / 2 / z, c = (s.centreDial ? dial : this.iqCentre(dial)) + pan * half;
         return { fLo: c - half, fHi: c + half };
       }
       const maxA = Math.min(this.fs / 2, 4e3) / z * (z > 1 ? 1 : 1), a0 = Math.max(0, pan * maxA), a1 = a0 + maxA;
@@ -27928,7 +27955,9 @@ function pcm(m) {
       if (!this.dirty && this.display && this.display.length === pixels && this._v === v.fLo + ":" + v.fHi) return;
       this._v = v.fLo + ":" + v.fHi;
       this.dirty = false;
-      const raw = this.raw, L = raw.length, out = new Float32Array(pixels), binHz = this.iq ? this.fs / L : this.fs / 2 / L;
+      let raw = this.raw;
+      const L = raw.length, out = new Float32Array(pixels), binHz = this.iq ? this.fs / L : this.fs / 2 / L;
+      if (this.iq && s.hideCentre !== false) raw = bridgeCentre(raw, Math.ceil(1e3 / binHz));
       for (let p = 0; p < pixels; p++) {
         const fa = v.fLo + (v.fHi - v.fLo) * p / pixels, fb = v.fLo + (v.fHi - v.fLo) * (p + 1) / pixels;
         let a, b;
@@ -29145,7 +29174,7 @@ function pcm(m) {
   };
 
   // src/version.js
-  var VERSION = "3.19 beta";
+  var VERSION = "3.21 beta";
   var WL_VERSION = "3.7";
 
   // src/ptc/station.js
@@ -30202,6 +30231,8 @@ function pcm(m) {
         <h3>Meter</h3><div class="grid3">${sel("d_ms", [["analogue", "Analogue moving-coil meter"], ["digital", "Digital bar graph"]], s.get("meterStyle"))}${sel("d_mf", METER_FNS.map((f) => [f.id, f.label]), s.get("meterFn"))}</div>
         <div class="grid2">${rng("d_atk", "Needle attack", 0.05, 1, 0.05, s.get("meterAttack"))}${rng("d_dec", "Needle decay", 0.05, 1, 0.05, s.get("meterDecay"))}</div>
         <h3>Tuning</h3><div class="grid3">${sel("d_step", STEPS.map((v) => [v, v >= 1e3 ? v / 1e3 + " kHz" : v + " Hz"]), s.get("step"))}</div><div class="grid2">${rng("d_acc", "Speed-up when the dial is spun fast (0 = off)", 0, 1.5, 0.05, s.get("accel"))}</div>
+        <h3>Last two frequency digits (10 Hz and 1 Hz)</h3><div class="row">${sel("d_low", [["normal", "Normal"], ["dim", "Dimmed"], ["hide", "Hidden"]], s.get("lowDigits") || "normal")}</div>
+        <h3>Help tips</h3><div class="row">${chk("d_tips", "Show help tips when the pointer rests on a knob or button", s.get("helpTips") !== false)}</div>
         <h3>Sound effects</h3><div class="row">${chk("d_sfx", "Sound effects", s.get("sfx").on)}${chk("d_enc", "Encoder clicks", s.get("encoderClicks"))}</div><div class="grid2">${rng("d_sv", "Effects volume", 0, 1, 0.05, s.get("sfx").vol)}</div>`,
         spectrum: () => {
           const sp = s.get("spectrum");
@@ -30210,6 +30241,7 @@ function pcm(m) {
         <div class="grid3">${sel("p_fft", [1024, 2048, 4096, 8192, 16384, 32768].map((n) => [n, "FFT " + n]), sp.fft)}${sel("p_win", [["blackman", "Blackman-Harris window"], ["hann", "Hann window"]], sp.window)}${sel("p_pal", [["classic", "Traditional blue\u2013yellow\u2013red"], ["rainbow", "Rainbow"], ["ice", "Ice blue"], ["phosphor", "Green phosphor"], ["mono", "Monochrome"], ["contrast", "High contrast"]], sp.palette)}</div>
         <div class="grid2">${rng("p_avg", "Averaging", 0, 0.95, 0.05, sp.avg)}${rng("p_spd", "Waterfall speed", 0.1, 2, 0.05, sp.speed)}${rng("p_fpos", "Noise floor height (automatic level)", 0, 60, 5, Math.round((sp.floorPos ?? 0.2) * 100), " %")}${rng("p_rng", "Range \u2013 fewer dB shows the noise in more detail", 30, 140, 1, sp.range, " dB")}${rng("p_ref", "Reference level (when the automatic level is off)", -80, 20, 1, sp.ref, " dB")}${rng("p_h", "Spectrum height vs waterfall", 0.15, 0.85, 0.01, sp.specHeight)}${rng("p_zoom", "Zoom", 1, 32, 0.25, sp.zoom || 1, "\xD7")}</div>
         <div class="row">${chk("p_auto", "Automatic level: keep the noise floor at the height above", sp.autoScope !== false)}</div>
+        <div class="row">${chk("p_hc", "I/Q mode: hide the QMX's centre hump (its own oscillator, 12 kHz below the dial \u2013 not a signal)", sp.hideCentre !== false)}</div><div class="row">${chk("p_ctr", "I/Q mode: keep the tuned frequency in the centre. (The QMX sends the band from 36 kHz below to 12 kHz above the dial, so at full width the right-hand edge stays dark \u2013 zoom in once with the mouse wheel to fill it.)", !!sp.centreDial)}</div>
         <div class="row">${chk("p_peak", "Peak hold", sp.peakHold)}<button class="big" id="p_frz">${A.spectrum.frozen ? "Resume" : "Freeze"}</button><button class="big" id="p_reset">Reset zoom and pan</button></div>
         <p class="note">Mouse wheel over the spectrum zooms, Shift + wheel pans, Ctrl + wheel raises or lowers the noise floor. Click a signal to tune to it (CW: to the carrier; USB-D/DATA: signal placed at ${s.get("digiOffset") ?? 1500} Hz audio; SSB: clicked point becomes the carrier). With audio from a receiver the spectrum covers only the receiver's audio passband.</p>`;
         },
@@ -30409,6 +30441,11 @@ function pcm(m) {
         this.on("d_step", "change", () => s.set("step", +v("d_step")));
         this.on("d_sfx", "change", () => s.patch("sfx", { on: c("d_sfx") }));
         this.on("d_enc", "change", () => s.set("encoderClicks", c("d_enc")));
+        this.on("d_low", "change", () => s.set("lowDigits", v("d_low")));
+        this.on("d_tips", "change", () => {
+          s.set("helpTips", c("d_tips"));
+          if (!c("d_tips")) A.hideTip();
+        });
       }
       if (t === "spectrum") {
         const sp = (k, x) => {
@@ -30427,6 +30464,15 @@ function pcm(m) {
         live("p_h", (x) => sp("specHeight", x));
         live("p_zoom", (x) => sp("zoom", x), "\xD7");
         this.on("p_peak", "change", () => sp("peakHold", c("p_peak")));
+        this.on("p_hc", "change", () => {
+          sp("hideCentre", c("p_hc"));
+          A.spectrum.dirty = true;
+        });
+        this.on("p_ctr", "change", () => {
+          sp("centreDial", c("p_ctr"));
+          sp("pan", 0);
+          A.spectrum.dirty = true;
+        });
         this.on("p_frz", "click", () => {
           A.spectrum.freeze(!A.spectrum.frozen);
           this.tab("spectrum");
@@ -31051,7 +31097,7 @@ function pcm(m) {
     }
     confirmArm() {
       const A = this.app, r = A.radio;
-      if (!r.connected) return A.toast("Connect a radio first \u2013 press CAT", "info");
+      if (!r.connected) return A.toast("Connect a radio first \u2013 press CONNECT", "info");
       const w = this.frame("arm", "ENABLE TRANSMITTER", `<p>Transmission will be allowed on the <b>${esc2(r.profile.name)}</b> until you press TX ENABLE again, change profile or disconnect.</p>
       <ul class="checks"><li>Antenna or dummy load connected</li><li>Frequency ${(r.freq / 1e6).toFixed(6)} MHz in ${esc2((bandOf(r.freq) || {}).label || "no amateur band")}</li><li>Timeout ${A.settings.get("txTimeout")} s${A.settings.get("useRadioTimeout") && r.driver.armTimeout ? " (radio timeout armed as well)" : ""}</li><li>Maximum power ${A.settings.get("maxPower") ?? r.profile.caps.maxPower} W</li></ul>
       <div class="row"><button class="big danger" id="arm_ok">Enable transmitter</button><button class="big" id="arm_x">Cancel</button></div>`, "dlg");
@@ -33031,7 +33077,10 @@ function pcm(m) {
       });
       el.addEventListener("pointerdown", (e) => {
         const h = hit(e);
-        if (!h) return;
+        if (!h) {
+          if (e.button === 0 && this.win.stack.length) this.win.closeTop();
+          return;
+        }
         el.setPointerCapture(e.pointerId);
         if (h.ctl.type === "knob" && this.panel.knobs[h.ctl.id].slider) {
           const k = this.panel.knobs[h.ctl.id], b = el.getBoundingClientRect(), px2 = (dx) => {
@@ -33066,6 +33115,13 @@ function pcm(m) {
           } else if (e.button === 0 && this.tft.inKeypad(p.x, p.y)) {
             this.sfx.play("button");
             this.win.open("keypad");
+          } else if (e.button === 0 && this.tft.inRect(this.tft.connRect, p.x, p.y) && !this.radio.connected) this.press("cat");
+          else if (e.button === 0 && this.tft.inRect(this.tft.otherVfoRect, p.x, p.y)) this.press("vfoAB");
+          else if (e.button === 0 && this.tft.digitAt(p.x, p.y) != null) {
+            const st = Math.min(1e5, Math.pow(10, this.tft.digitAt(p.x, p.y)));
+            this.settings.set("step", st);
+            this.sfx.play("button");
+            this.showTip("step", { title: "STEP " + (st >= 1e3 ? st / 1e3 + " kHz" : st + " Hz"), help: "The dial now moves this digit. Click another digit to change it." }, e, 1800);
           }
         } else if (h.ctl.type === "meter") {
           if (e.button === 2) {
@@ -33201,6 +33257,10 @@ function pcm(m) {
     /** Pointer over a control: its tip appears when the pointer arrives, stays up to 7 s, and goes when the pointer leaves.
         Moving within the same control only moves the tip (knob values are refreshed). */
     hoverTip(h, e) {
+      if (this.settings.get("helpTips") === false) {
+        if (this.tipKey) this.hideTip();
+        return;
+      }
       let key = null, extra = {};
       if (h && h.ctl.type === "tft") {
         const p = { x: h.uv.x * this.tft.W, y: (1 - h.uv.y) * this.tft.H };
@@ -33233,6 +33293,7 @@ function pcm(m) {
     }
     /** after a switch-type button is pressed, the tip shows its new state (buttons that open windows hide the tip) */
     refreshTipAfterPress(ctl) {
+      if (this.settings.get("helpTips") === false) return;
       const key = "button:" + ctl.id, live = /^(band:|mode:)/.test(ctl.id) || ["att", "pre", "agcF", "agcM", "agcS", "nb", "nr", "anf", "notch", "vox", "bkin", "keyer", "tuner", "moni", "mute", "lock", "vfoAB", "aeqb", "swap", "split", "rit", "xit", "meter", "bstk", "power", "ptt", "stop"].includes(ctl.id);
       if (!live) {
         this.hideTip();

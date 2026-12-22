@@ -90,7 +90,7 @@ export class TFTRenderer {
     const badge = (txt, x, col, fill) => { q.font = `700 18px ${FONT_UI}`; const w = q.measureText(txt).width + 18; q.fillStyle = fill; roundRect(q, x, 11, w, 26, 5); q.fill(); q.fillStyle = col; q.fillText(txt, x + 9, 25); return x + w + 8; };
     let x = 18 + q.measureText(r.profile.name.toUpperCase()).width + 34;
     const conn = r.connected ? [r.status === 'CONNECTED' ? 'CAT OK' : r.status, '#041a08', r.status === 'CONNECTED' ? '#4fe07a' : '#ffcf4a'] : [r.status, '#1a0404', '#ff6a5a'];
-    x = badge(conn[0], x, conn[1], conn[2]);
+    { const x0 = x; x = badge(conn[0], x, conn[1], conn[2]); this.connRect = { x: x0, y: 8, w: x - x0 - 8, h: 32 }; }
     x = badge(this.ctx.spectrum.sourceLabel, x, th.bg0, th.dim);
     const d = new Date(), utc = d.toISOString().slice(11, 19), loc = d.toTimeString().slice(0, 8);
     q.textAlign = 'right'; q.font = `600 22px ${FONT_UI}`; q.fillStyle = th.text;
@@ -111,8 +111,12 @@ export class TFTRenderer {
     this.digitRects = []; let x = x0, pow = 0;
     const powers = []; for (let i = txt.length - 1, p = 0; i >= 0; i--) { if (txt[i] === '.' ) powers[i] = -1; else powers[i] = p++; }
     q.save(); q.shadowColor = th.glow; q.shadowBlur = 22 * br.digits; q.globalAlpha = Math.max(.25, br.digits);
+    const lowMode = s.get('lowDigits') || 'normal', a0 = q.globalAlpha;
     for (let i = 0; i < txt.length; i++) {
-      const ch = txt[i], w = ch === '.' ? dotAdv : adv;
+      const ch = txt[i], w = ch === '.' ? dotAdv : adv, low = powers[i] === 0 || powers[i] === 1;
+      // the 10 Hz and 1 Hz digits can be dimmed or hidden (SETTINGS → Display); hidden ones still tune with the wheel and keys
+      if (low && lowMode === 'hide') { this.digitRects.push({ x, y: base - size * .78, w, h: size * .86, pow: powers[i] }); x += w; continue; }
+      q.globalAlpha = low && lowMode === 'dim' ? a0 * .3 : a0;
       if (ch === '.') { q.fillStyle = th.digit; q.beginPath(); if (ds === 'dot') q.arc(x + w / 2, base - 9, 9, 0, 7); else q.arc(x + w / 2, base - 6, 7.5, 0, 7); q.fill(); }
       else if (lcd) {   // LCD digits: the same boxes, so tuning by digit works as before; a blank place shows only the unlit segments
         const small = powers[i] < 3, hh = size * (small ? .56 : .72), ww = w * (small ? .74 : .8);
@@ -146,6 +150,7 @@ export class TFTRenderer {
     // right column
     const rx = 1210; q.textAlign = 'left';
     q.font = `700 22px ${FONT_UI}`; q.fillStyle = th.dim; q.fillText('VFO ' + (active === 'A' ? 'B' : 'A'), rx, 92);
+    this.otherVfoRect = { x: rx - 12, y: 64, w: 420, h: 100 };   // a click here makes the other VFO the main one
     if (lcd) { let bx = rx; for (const ch of fmtF(other).trim()) { if (ch === '.') { q.fillStyle = th.text; q.beginPath(); q.arc(bx + 6, 145, 3.2, 0, 7); q.fill(); bx += 12; } else { lcdDigit(q, ds, ch, bx + 2, 106, 24, 40, th.text, .06); bx += 30; } } }
     else { q.font = `400 56px ${FONT_DIGITS}`; q.fillStyle = th.text; q.fillText(fmtF(other).trim(), rx, 148); }
     const flag = (t, on, x, y, col) => { q.font = `700 22px ${FONT_UI}`; const w = q.measureText(t).width + 18; q.fillStyle = on ? col : 'rgba(255,255,255,.05)'; roundRect(q, x, y - 20, w, 28, 5); q.fill(); q.fillStyle = on ? '#0a0a0a' : th.dim; q.fillText(t, x + 9, y + 2); return x + w + 10; };
@@ -259,6 +264,7 @@ export class TFTRenderer {
   freqAt(x, y) { const r = this.specRect, v = this.view; if (!r || !v || x < r.x || x > r.x + r.w || y < r.y || y > r.y + r.h) return null; return v.fLo + (x - r.x) / r.w * (v.fHi - v.fLo); }
   /** The whole frequency-readout window (everything between the top status bar and the spectrum). */
   readoutAt(x, y) { const r = this.specRect; return y > 36 && (!r || y < r.y - 4); }
+  inRect(k, x, y) { return !!k && x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h; }
   inKeypad(x, y) { const k = this.keypadRect; return !!k && x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h; }
   digitAt(x, y) { for (const d of this.digitRects) if (x >= d.x && x < d.x + d.w && y >= d.y - 20 && y <= d.y + d.h + 20 && d.pow >= 0) return d.pow; return null; }
 }

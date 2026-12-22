@@ -452,7 +452,8 @@ class App {
     el.addEventListener('contextmenu', e => e.preventDefault());
     el.addEventListener('pointerleave', () => { this.tipKey = null; this.hideTip(); this.tft.cursor = null; this.tft.hoverDigit = null; });
     el.addEventListener('pointerdown', e => {
-      const h = hit(e); if (!h) return; el.setPointerCapture(e.pointerId);
+      const h = hit(e); if (!h) { if (e.button === 0 && this.win.stack.length) this.win.closeTop(); return; }   // a click on the bare panel closes the top window, like ESC
+      el.setPointerCapture(e.pointerId);
       if (h.ctl.type === 'knob' && this.panel.knobs[h.ctl.id].slider) {   // fader: drag the cap; a click in the slot moves it a notch that way
         const k = this.panel.knobs[h.ctl.id], b = el.getBoundingClientRect(), px = dx => { const v = new T.Vector3(); k.grp.getWorldPosition(v); v.x += dx; v.project(this.panel.camera); return (v.x + 1) / 2 * b.width + b.left; };
         const left = px(-k.len / 20), lenPx = Math.max(20, px(k.len / 20) - left);
@@ -463,7 +464,13 @@ class App {
       else if (h.ctl.type === 'button') { const o = this.panel.buttons[h.ctl.id]; o.press = 1; this.pressed = h.ctl.id; this.press(h.ctl.id); this.refreshTipAfterPress(h.ctl); }
       else if (h.ctl.type === 'tft') { const p = tftPx(h.uv), f = this.tft.freqAt(p.x, p.y);
         if (f != null && e.button === 0) { const f0 = this.radio.freq; this.spectrum.tuneTo(this.radio, this.spectrum.snapToSignal(this.radio, f)); this.radio.logLine('info', null, `Band scope click: ${(f0 / 1e6).toFixed(6)} → ${(this.radio.freq / 1e6).toFixed(6)} MHz`); this.sfx.play('detent'); }
-        else if (e.button === 0 && this.tft.inKeypad(p.x, p.y)) { this.sfx.play('button'); this.win.open('keypad'); } }   // the KEYPAD button in the display opens the frequency pad; a click on a digit does nothing
+        else if (e.button === 0 && this.tft.inKeypad(p.x, p.y)) { this.sfx.play('button'); this.win.open('keypad'); }
+        else if (e.button === 0 && this.tft.inRect(this.tft.connRect, p.x, p.y) && !this.radio.connected) this.press('cat');   // CONNECTION LOST / NOT CONNECTED: click to connect again
+        else if (e.button === 0 && this.tft.inRect(this.tft.otherVfoRect, p.x, p.y)) this.press('vfoAB');                      // the small VFO becomes the main one
+        else if (e.button === 0 && this.tft.digitAt(p.x, p.y) != null) {                                                          // a click on a digit: tuning step = that digit
+          const st = Math.min(100000, Math.pow(10, this.tft.digitAt(p.x, p.y))); this.settings.set('step', st); this.sfx.play('button');
+          this.showTip('step', { title: 'STEP ' + (st >= 1000 ? st / 1000 + ' kHz' : st + ' Hz'), help: 'The dial now moves this digit. Click another digit to change it.' }, e, 1800);
+        } }   // the KEYPAD button in the display opens the frequency pad; a click on a digit does nothing
       else if (h.ctl.type === 'meter') { if (e.button === 2) { const s = this.settings; s.set('meterStyle', s.get('meterStyle') === 'digital' ? 'analogue' : 'digital'); } else this.press('meter'); }
     });
     el.addEventListener('pointermove', e => {
@@ -523,6 +530,7 @@ class App {
   /** Pointer over a control: its tip appears when the pointer arrives, stays up to 7 s, and goes when the pointer leaves.
       Moving within the same control only moves the tip (knob values are refreshed). */
   hoverTip(h, e) {
+    if (this.settings.get('helpTips') === false) { if (this.tipKey) this.hideTip(); return; }   // switched off in SETTINGS → Display
     let key = null, extra = {};
     if (h && h.ctl.type === 'tft') { const p = { x: h.uv.x * this.tft.W, y: (1 - h.uv.y) * this.tft.H }; extra.zone = this.tft.freqAt(p.x, p.y) != null ? 'scope' : this.tft.inKeypad(p.x, p.y) ? 'keypad' : null; if (extra.zone) key = 'tft:' + extra.zone; }   // no tip over the digits: it would cover them
     else if (h) key = h.ctl.type + ':' + h.ctl.id;
@@ -536,6 +544,7 @@ class App {
   }
   /** after a switch-type button is pressed, the tip shows its new state (buttons that open windows hide the tip) */
   refreshTipAfterPress(ctl) {
+    if (this.settings.get('helpTips') === false) return;
     const key = 'button:' + ctl.id, live = /^(band:|mode:)/.test(ctl.id) || ['att', 'pre', 'agcF', 'agcM', 'agcS', 'nb', 'nr', 'anf', 'notch', 'vox', 'bkin', 'keyer', 'tuner', 'moni', 'mute', 'lock', 'vfoAB', 'aeqb', 'swap', 'split', 'rit', 'xit', 'meter', 'bstk', 'power', 'ptt', 'stop'].includes(ctl.id);
     if (!live) { this.hideTip(); return; }
     setTimeout(() => { if (this.tipKey !== key || $('tip').style.display === 'none') return; const tip = tipFor(this, ctl); if (tip) this.showTip(key, tip, null, 5000); }, 250);

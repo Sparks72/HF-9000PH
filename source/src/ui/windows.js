@@ -108,12 +108,15 @@ export class Windows {
         <h3>Meter</h3><div class="grid3">${sel('d_ms', [['analogue', 'Analogue moving-coil meter'], ['digital', 'Digital bar graph']], s.get('meterStyle'))}${sel('d_mf', METER_FNS.map(f => [f.id, f.label]), s.get('meterFn'))}</div>
         <div class="grid2">${rng('d_atk', 'Needle attack', .05, 1, .05, s.get('meterAttack'))}${rng('d_dec', 'Needle decay', .05, 1, .05, s.get('meterDecay'))}</div>
         <h3>Tuning</h3><div class="grid3">${sel('d_step', STEPS.map(v => [v, v >= 1000 ? v / 1000 + ' kHz' : v + ' Hz']), s.get('step'))}</div><div class="grid2">${rng('d_acc', 'Speed-up when the dial is spun fast (0 = off)', 0, 1.5, .05, s.get('accel'))}</div>
+        <h3>Last two frequency digits (10 Hz and 1 Hz)</h3><div class="row">${sel('d_low', [['normal', 'Normal'], ['dim', 'Dimmed'], ['hide', 'Hidden']], s.get('lowDigits') || 'normal')}</div>
+        <h3>Help tips</h3><div class="row">${chk('d_tips', 'Show help tips when the pointer rests on a knob or button', s.get('helpTips') !== false)}</div>
         <h3>Sound effects</h3><div class="row">${chk('d_sfx', 'Sound effects', s.get('sfx').on)}${chk('d_enc', 'Encoder clicks', s.get('encoderClicks'))}</div><div class="grid2">${rng('d_sv', 'Effects volume', 0, 1, .05, s.get('sfx').vol)}</div>`,
       spectrum: () => { const sp = s.get('spectrum'); return `<h3>Source: ${esc(A.spectrum.sourceLabel)}</h3>
         ${r.profile.caps.scope ? `<div class="row">${chk('p_nat', 'Use the radio\'s own scope data (IC-7300 27 00) – experimental, not yet checked on a real IC-7300', A.spectrum.nativeOn)}</div>` : ''}
         <div class="grid3">${sel('p_fft', [1024, 2048, 4096, 8192, 16384, 32768].map(n => [n, 'FFT ' + n]), sp.fft)}${sel('p_win', [['blackman', 'Blackman-Harris window'], ['hann', 'Hann window']], sp.window)}${sel('p_pal', [['classic', 'Traditional blue–yellow–red'], ['rainbow', 'Rainbow'], ['ice', 'Ice blue'], ['phosphor', 'Green phosphor'], ['mono', 'Monochrome'], ['contrast', 'High contrast']], sp.palette)}</div>
         <div class="grid2">${rng('p_avg', 'Averaging', 0, .95, .05, sp.avg)}${rng('p_spd', 'Waterfall speed', .1, 2, .05, sp.speed)}${rng('p_fpos', 'Noise floor height (automatic level)', 0, 60, 5, Math.round((sp.floorPos ?? .2) * 100), ' %')}${rng('p_rng', 'Range – fewer dB shows the noise in more detail', 30, 140, 1, sp.range, ' dB')}${rng('p_ref', 'Reference level (when the automatic level is off)', -80, 20, 1, sp.ref, ' dB')}${rng('p_h', 'Spectrum height vs waterfall', .15, .85, .01, sp.specHeight)}${rng('p_zoom', 'Zoom', 1, 32, .25, sp.zoom || 1, '×')}</div>
         <div class="row">${chk('p_auto', 'Automatic level: keep the noise floor at the height above', sp.autoScope !== false)}</div>
+        <div class="row">${chk('p_hc', 'I/Q mode: hide the QMX\'s centre hump (its own oscillator, 12 kHz below the dial – not a signal)', sp.hideCentre !== false)}</div><div class="row">${chk('p_ctr', 'I/Q mode: keep the tuned frequency in the centre. (The QMX sends the band from 36 kHz below to 12 kHz above the dial, so at full width the right-hand edge stays dark – zoom in once with the mouse wheel to fill it.)', !!sp.centreDial)}</div>
         <div class="row">${chk('p_peak', 'Peak hold', sp.peakHold)}<button class="big" id="p_frz">${A.spectrum.frozen ? 'Resume' : 'Freeze'}</button><button class="big" id="p_reset">Reset zoom and pan</button></div>
         <p class="note">Mouse wheel over the spectrum zooms, Shift + wheel pans, Ctrl + wheel raises or lowers the noise floor. Click a signal to tune to it (CW: to the carrier; USB-D/DATA: signal placed at ${s.get('digiOffset') ?? 1500} Hz audio; SSB: clicked point becomes the carrier). With audio from a receiver the spectrum covers only the receiver's audio passband.</p>`; },
       cwset: () => { const c = s.get('cw'); return `<div class="grid2">${rng('w_wpm', 'Speed', 5, 60, 1, c.wpm, ' WPM')}${rng('w_pitch', 'Sidetone / pitch', 300, 1000, 10, c.pitch, ' Hz')}${rng('w_bw', 'CW filter bandwidth', 50, 1000, 10, c.bw, ' Hz')}</div>
@@ -209,13 +212,13 @@ export class Windows {
       for (const k of ['tft', 'digits', 'meter', 'buttons', 'leds', 'waterfall']) live('d_b_' + k, x => s.patch('bright', { [k]: x }));
       this.on('d_ms', 'change', () => s.set('meterStyle', v('d_ms'))); this.on('d_mf', 'change', () => s.set('meterFn', v('d_mf')));
       live('d_atk', x => s.set('meterAttack', x)); live('d_dec', x => s.set('meterDecay', x)); live('d_acc', x => s.set('accel', x)); live('d_sv', x => s.patch('sfx', { vol: x }));
-      this.on('d_step', 'change', () => s.set('step', +v('d_step'))); this.on('d_sfx', 'change', () => s.patch('sfx', { on: c('d_sfx') })); this.on('d_enc', 'change', () => s.set('encoderClicks', c('d_enc')));
+      this.on('d_step', 'change', () => s.set('step', +v('d_step'))); this.on('d_sfx', 'change', () => s.patch('sfx', { on: c('d_sfx') })); this.on('d_enc', 'change', () => s.set('encoderClicks', c('d_enc'))); this.on('d_low', 'change', () => s.set('lowDigits', v('d_low'))); this.on('d_tips', 'change', () => { s.set('helpTips', c('d_tips')); if (!c('d_tips')) A.hideTip(); });
     }
     if (t === 'spectrum') {
       const sp = (k, x) => { s.patch('spectrum', { [k]: x }); A.spectrum.applyConfig(); };
       this.on('p_fft', 'change', () => sp('fft', +v('p_fft'))); this.on('p_win', 'change', () => sp('window', v('p_win'))); this.on('p_pal', 'change', () => sp('palette', v('p_pal')));
       live('p_avg', x => sp('avg', x)); live('p_spd', x => sp('speed', x)); live('p_ref', x => sp('ref', x), ' dB'); live('p_fpos', x => sp('floorPos', x / 100), ' %'); this.on('p_auto', 'change', () => sp('autoScope', c('p_auto'))); live('p_rng', x => sp('range', x), ' dB'); live('p_h', x => sp('specHeight', x)); live('p_zoom', x => sp('zoom', x), '×');
-      this.on('p_peak', 'change', () => sp('peakHold', c('p_peak'))); this.on('p_frz', 'click', () => { A.spectrum.freeze(!A.spectrum.frozen); this.tab('spectrum'); }); this.on('p_reset', 'click', () => { sp('zoom', 1); sp('pan', 0); this.tab('spectrum'); });
+      this.on('p_peak', 'change', () => sp('peakHold', c('p_peak'))); this.on('p_hc', 'change', () => { sp('hideCentre', c('p_hc')); A.spectrum.dirty = true; }); this.on('p_ctr', 'change', () => { sp('centreDial', c('p_ctr')); sp('pan', 0); A.spectrum.dirty = true; }); this.on('p_frz', 'click', () => { A.spectrum.freeze(!A.spectrum.frozen); this.tab('spectrum'); }); this.on('p_reset', 'click', () => { sp('zoom', 1); sp('pan', 0); this.tab('spectrum'); });
       this.on('p_nat', 'change', () => { A.spectrum.nativeOn = c('p_nat'); if (r.connected && r.driver.scopeOn) r.send(r.driver.scopeOn(A.spectrum.nativeOn)); });
     }
     if (t === 'cwset') {
@@ -483,7 +486,7 @@ export class Windows {
   }
   confirmArm() {
     const A = this.app, r = A.radio;
-    if (!r.connected) return A.toast('Connect a radio first – press CAT', 'info');
+    if (!r.connected) return A.toast('Connect a radio first – press CONNECT', 'info');
     const w = this.frame('arm', 'ENABLE TRANSMITTER', `<p>Transmission will be allowed on the <b>${esc(r.profile.name)}</b> until you press TX ENABLE again, change profile or disconnect.</p>
       <ul class="checks"><li>Antenna or dummy load connected</li><li>Frequency ${(r.freq / 1e6).toFixed(6)} MHz in ${esc((bandOf(r.freq) || {}).label || 'no amateur band')}</li><li>Timeout ${A.settings.get('txTimeout')} s${A.settings.get('useRadioTimeout') && r.driver.armTimeout ? ' (radio timeout armed as well)' : ''}</li><li>Maximum power ${A.settings.get('maxPower') ?? r.profile.caps.maxPower} W</li></ul>
       <div class="row"><button class="big danger" id="arm_ok">Enable transmitter</button><button class="big" id="arm_x">Cancel</button></div>`, 'dlg');

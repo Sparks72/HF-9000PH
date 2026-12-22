@@ -90,6 +90,14 @@ If the radio did something unexpected, say what you pressed just before.
   TX ENABLE, and while transmitting only "Receive" and "Stop" are heard.
 - The PC loudspeaker is muted while the radio transmits (also when keyed from the
   radio's own paddle), so you never hear the transmitter's noise on the USB audio.
+- I/Q panorama (QMX / QMX+): the QMX's own oscillator hump in the middle of its band
+  (12 kHz below the dial) is hidden, and the tuned frequency can be kept in the centre
+  (SETTINGS → Spectrum).
+- Help tips on every knob and button – switch them off in SETTINGS → Display.
+- Click a frequency digit to make it the tuning step; click the small VFO to make it the
+  main one; the 10 Hz and 1 Hz digits can be dimmed or hidden (SETTINGS → Display).
+- A click outside a window closes it (like ESC); click NOT CONNECTED / CONNECTION LOST
+  in the display to connect again.
 - Complete backup and restore of settings, memories and logbook.
 
 ## Running it from your own PC
@@ -104,7 +112,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The loading screen shows the version and when it
-was built (for example *VERSION 3.19 BETA · BUILT 21.12.2026 19:13*), and so does
+was built (for example *VERSION 3.21 BETA · BUILT 22.12.2026 07:23*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## Source
