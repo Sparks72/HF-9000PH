@@ -59,16 +59,18 @@ export function openRttyWindow(A) {
   const fields = () => ({ call: $('rt_call').value.trim().toUpperCase(), name: $('rt_name').value.trim().toUpperCase(), rst: $('rt_rst').value.trim() || '599' });
   const render = () => { rx.innerHTML = R.text.map(t => `<span class="k-${t.k}">${esc(t.s)}</span>`).join(''); rx.scrollTop = rx.scrollHeight; };
   const onText = e => { if (!document.body.contains(w)) { R.removeEventListener('text', onText); return; } if (e.detail.clear) return render(); const d = e.detail, last = rx.lastElementChild; if (last && last.className === 'k-' + d.kind) last.textContent += d.s; else { const s = document.createElement('span'); s.className = 'k-' + d.kind; s.textContent = d.s; rx.appendChild(s); } if (rx.childNodes.length > 420) render(); rx.scrollTop = rx.scrollHeight; };
+  // the page is only touched when something changed (dictation extensions such as Dragon react to every change)
+  const put = (id, k, val) => { const e = $(id); if (e && e['_' + k] !== val) { e['_' + k] = val; if (k === 'w') e.style.width = val; else if (k === 'c') e.classList.toggle(val[0], val[1]); else e.textContent = val; } };
   const upd = () => {
     if (!document.body.contains(w)) { R.removeEventListener('change', upd); clearInterval(t); return; }
-    const on = R.tx.on || R.tx.tune, st = $('rt_state');
-    st.textContent = R.tx.tune ? 'TUNE' : R.tx.on ? (R.tx.ending ? 'TX → RX' : 'TX') : R.active ? 'RX' : 'OFF'; st.classList.toggle('tx', on);
-    $('rt_tx').textContent = R.tx.on ? '■ RECEIVE' : '● TRANSMIT'; $('rt_tx').classList.toggle('on', R.tx.on); $('rt_tune').classList.toggle('on', R.tx.tune);
-    $('rt_q').textContent = R.queue.length ? R.queue.length + ' characters waiting' : '';
-    $('rt_lvl').style.width = Math.max(0, Math.min(100, R.snr * 4)) + '%'; $('rt_snr').textContent = R.active && R.level > 1e-5 ? Math.max(0, Math.round(R.snr)) + ' dB' : '–';
-    $('rt_heard').textContent = R.heard && R.heard !== fields().call ? 'heard: ' + R.heard : '';
+    const on = R.tx.on || R.tx.tune;
+    put('rt_state', 't', R.tx.tune ? 'TUNE' : R.tx.on ? (R.tx.ending ? 'TX → RX' : 'TX') : R.active ? 'RX' : 'OFF'); put('rt_state', 'c', ['tx', on]);
+    put('rt_tx', 't', R.tx.on ? '■ RECEIVE' : '● TRANSMIT'); put('rt_tx', 'c', ['on', R.tx.on]); put('rt_tune', 'c', ['on', R.tx.tune]);
+    put('rt_q', 't', R.queue.length ? R.queue.length + ' characters waiting' : '');
+    put('rt_lvl', 'w', Math.round(Math.max(0, Math.min(100, R.snr * 4)) / 5) * 5 + '%'); put('rt_snr', 't', R.active && R.level > 1e-5 ? Math.max(0, Math.round(R.snr)) + ' dB' : '–');
+    put('rt_heard', 't', R.heard && R.heard !== fields().call ? 'heard: ' + R.heard : '');
   };
-  R.addEventListener('text', onText); R.addEventListener('change', upd); const t = setInterval(upd, 300);
+  R.addEventListener('text', onText); R.addEventListener('change', upd); const t = setInterval(upd, 500);
   render(); upd();
   $('rt_baud').onchange = () => R.setCfg({ baud: +$('rt_baud').value });
   $('rt_shift').onchange = () => R.setCfg({ shift: +$('rt_shift').value });

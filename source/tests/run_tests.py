@@ -438,6 +438,19 @@ async () => {
   A.radio.setIq(false); await sleep(300);
   // leaving RTTY
   A.press('mode:USB'); await sleep(500); ok(!R.active && !A.win.isOpen('rtty') && A.radio.state.mode === 'USB', 'another mode leaves RTTY');
+  // SETTINGS → RTTY: start / leave, defaults, macros
+  A.win.open('settings', 'rtty'); await sleep(100); const q = id => document.getElementById(id);
+  ok(!!q('rt_go') && /START RTTY/.test(q('rt_go').textContent), 'SETTINGS has an RTTY tab with START RTTY');
+  q('rt_go').click(); await sleep(900); ok(R.active && A.win.isOpen('rtty') && /LEAVE RTTY/.test(q('rt_go').textContent), 'START RTTY starts it and opens the RTTY window');
+  q('rs_baud').value = '50'; q('rs_baud').dispatchEvent(new Event('change')); ok(R.cfg.baud === 50 && R.ch.baud === 50, 'speed set in SETTINGS reaches the decoder', R.cfg.baud);
+  q('rs_baud').value = '45.45'; q('rs_baud').dispatchEvent(new Event('change'));
+  ok(document.querySelectorAll('#windows .win input[type=text], #windows .win input:not([type]), #windows .win textarea').length <= 6, 'only a few text boxes open (Dragon-friendly): ' + document.querySelectorAll('#windows .win input[type=text], #windows .win input:not([type]), #windows .win textarea').length);
+  q('rm_pick').value = '2'; q('rm_pick').dispatchEvent(new Event('change')); ok(q('rm_l').value === 'REPORT', 'picking button 3 shows its macro', q('rm_l').value);
+  q('rm_pick').value = '0'; q('rm_pick').dispatchEvent(new Event('change'));
+  q('rm_l').value = 'CQ DX'; q('rm_t').value = 'CQ DX DE {MYCALL} K'; q('rm_save').click(); await sleep(100);
+  ok(R.cfg.macros[0].label === 'CQ DX' && R.cfg.macros[2].label === 'REPORT' && [...document.querySelectorAll('.rtmac button')].some(b => b.textContent === 'CQ DX'), 'macro edited in SETTINGS shows in the RTTY window, the others kept');
+  q('rm_def').click(); await sleep(100); ok(R.cfg.macros[0].label === 'CQ', 'standard macros restored');
+  q('rt_go').click(); await sleep(500); ok(!R.active && !A.win.isOpen('rtty'), 'LEAVE RTTY stops it'); A.win.close('settings');
   sim.kw = kw0; A.tx.disarm && A.tx.disarm(); await A.radio.disconnect(); return out;
 }
 """
@@ -468,11 +481,22 @@ async def digit_test(pg):
         pt = await pg.evaluate(TPT, {'pow': pw}); await pg.mouse.click(pt['x'], pt['y']); await pg.wait_for_timeout(100)
         st = await pg.evaluate("HF.settings.get('step')")
         out.append(('PASS ' if st == 10 ** pw else 'FAIL ') + 'click on the %d Hz digit sets the tuning step to %d Hz' % (10 ** pw, 10 ** pw) + ('' if st == 10 ** pw else ' got %s' % st))
+    # 3.24: the mode list in the display – one click changes mode; the step recorder notes buttons and tabs
+    await pg.evaluate("HF.tft.modeRects = HF.tft.modeRects || []"); await pg.evaluate("HF.tft.draw(performance.now())")
+    pt = await pg.evaluate(TPT.replace("const r = A.tft[q.rect];", "const r = q.rect === 'mode' ? A.tft.modeRects.find(k => k.m === q.m) : A.tft[q.rect];"), {'rect': 'mode', 'm': 'USB'})
     await pg.evaluate("HF._press = HF.press; HF.pressed_ = []; HF.press = id => { HF.pressed_.push(id); }")
-    pt = await pg.evaluate(TPT, {'rect': 'otherVfoRect'}); await pg.mouse.click(pt['x'], pt['y']); await pg.wait_for_timeout(60)
+    await pg.mouse.click(pt['x'], pt['y']); await pg.wait_for_timeout(80)
+    pr = await pg.evaluate("(() => { const p = HF.pressed_.filter(Boolean); HF.press = HF._press; return p; })()")
+    out.append(('PASS ' if pr[:1] == ['mode:USB'] else 'FAIL ') + 'mode list in the display: click on USB chooses USB ' + str(pr))
+    st = await pg.evaluate("(() => { HF.press('step'); HF.win.open('settings', 'display'); HF.win.tab('rtty'); HF.win.close('settings'); return JSON.parse(localStorage.getItem('hf9000ph-steps')).steps.slice(-4).join(' | '); })()")
+    out.append(('PASS ' if 'button step' in st and 'SETTINGS tab rtty' in st else 'FAIL ') + 'step recorder notes buttons, windows and tabs: ' + st)
+    await pg.evaluate("HF.settings.set('step', 10); while (HF.win.stack.length) HF.win.closeTop()"); await pg.wait_for_timeout(600)
+    await pg.evaluate("HF._press = HF.press; HF.pressed_ = []; HF.press = id => { HF.pressed_.push(id); }")
+    pt = await pg.evaluate(TPT, {'rect': 'otherVfoRect'}); dbg = await pg.evaluate("(p) => { const e = document.elementFromPoint(p.x, p.y); return (e && (e.id || e.tagName)) + ' win:' + HF.win.stack.map(w => w.n || w.id || '?').join(',') + ' rect:' + JSON.stringify(HF.tft.otherVfoRect); }", pt)
+    await pg.mouse.click(pt['x'], pt['y']); await pg.wait_for_timeout(60)
     pt = await pg.evaluate(TPT, {'rect': 'connRect'}); await pg.mouse.click(pt['x'], pt['y']); await pg.wait_for_timeout(60)
     pr = await pg.evaluate("(() => { const p = HF.pressed_.filter(Boolean); HF.press = HF._press; return p; })()")
-    out.append(('PASS ' if pr[:1] == ['vfoAB'] else 'FAIL ') + 'click on the other VFO selects it (A / B) ' + str(pr))
+    out.append(('PASS ' if pr[:1] == ['vfoAB'] else 'FAIL ') + 'click on the other VFO selects it (A / B) ' + str(pr) + ('' if pr[:1] == ['vfoAB'] else ' ' + dbg))
     out.append(('PASS ' if pr[1:2] == ['cat'] else 'FAIL ') + 'click on NOT CONNECTED / CONNECTION LOST opens CONNECT ' + str(pr))
     await pg.evaluate("HF.win.closeTop()")
     await pg.evaluate("HF.settings.set('lowDigits', 'hide')")
@@ -496,6 +520,12 @@ async def digit_test(pg):
     await pg.mouse.move(3, 3)
     await pg.set_viewport_size({'width': 1920, 'height': 1080}); await pg.evaluate("dispatchEvent(new Event('resize'))")
     return out
+async def crash_note_test(pg):
+    """the step recorder: a session that ended without closing is reported on the next start"""
+    await pg.evaluate("addEventListener('pagehide', () => localStorage.setItem('hf9000ph-steps', JSON.stringify({ steps: ['10:47:01  window settings', '10:47:03  SETTINGS tab rtty'], clean: false })))")
+    await pg.reload(); await pg.wait_for_function('window.HF && window.HF.panel', timeout=180000)
+    e = await pg.evaluate("window.__hfErrors.join(' / ')")
+    return [('PASS ' if 'LAST SESSION ENDED WITHOUT CLOSING' in e and 'SETTINGS tab rtty' in e else 'FAIL ') + 'step recorder: an unclosed last session goes into the problem report  ' + e[:160]]
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'])
@@ -506,7 +536,7 @@ async def main():
         await pg.goto(SRC, timeout=180000); await pg.wait_for_function('window.HF && window.HF.panel', timeout=180000)
         await pg.mouse.click(5, 5); await pg.wait_for_timeout(1500)
         results = []
-        which = sys.argv[1:] or ['ui', 'tune', 'drag', 'digit', 'click', 'tips', 'kw', 'yaesu', 'civ', 'lost', 'store', 'dsp', 'cw', 'voice', 'rtty']
+        which = sys.argv[1:] or ['ui', 'tune', 'drag', 'digit', 'click', 'tips', 'kw', 'yaesu', 'civ', 'lost', 'store', 'dsp', 'cw', 'voice', 'rtty', 'crash']
         if 'ui' in which:
             try: results += await asyncio.wait_for(pg.evaluate(UI_TEST), 120)
             except Exception as e: print('UI TEST STOPPED:', str(e)[:200]); print(await pg.evaluate('window.__ui'))
@@ -519,6 +549,7 @@ async def main():
         if 'dsp' in which: results += await asyncio.wait_for(pg.evaluate(DSP_TEST), 200)
         if 'tune' in which: results += await pg.evaluate(TUNE_TEST)
         if 'voice' in which: results += await asyncio.wait_for(pg.evaluate(VOICE_TEST), 120)
+        if 'crash' in which: results += await crash_note_test(pg)
         if 'rtty' in which: results += await asyncio.wait_for(pg.evaluate(RTTY_TEST), 120)
         if 'drag' in which: results += await drag_test(pg)
         if 'digit' in which: results += await digit_test(pg)

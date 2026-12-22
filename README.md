@@ -88,7 +88,8 @@ If the radio did something unexpected, say what you pressed just before.
   listening to the HF-9000PH's receiver. Click a signal on the band scope, it is decoded;
   macros, call / name / RST, Rev, AFC, 45–300 baud, 170–850 Hz shift. Transmit goes through
   the same protection as every other mode (TX ENABLE, STOP, ESC). In I/Q mode the QMX is
-  switched to normal audio for each over and back afterwards.
+  switched to normal audio for each over and back afterwards. Defaults and the macros
+  are set in SETTINGS → RTTY.
 - **Voice control** (VOICE button or the V key): say "Radio" and a command –
   "Radio, forty metres", "Radio, seven oh seven four", "Radio, upper sideband",
   "Radio, up five hundred", "Radio, louder", "Radio, what frequency?". "Stop" always
@@ -100,6 +101,8 @@ If the radio did something unexpected, say what you pressed just before.
 - I/Q panorama (QMX / QMX+): the QMX's own oscillator hump in the middle of its band
   (12 kHz below the dial) is hidden, and the tuned frequency can be kept in the centre
   (SETTINGS → Spectrum).
+- The display lists every mode the connected radio has, plus the modes the PC adds
+  (RTTY, RADE) – the current one lit; one click on a mode changes to it.
 - Help tips on every knob and button – switch them off in SETTINGS → Display.
 - Click a frequency digit to make it the tuning step; click the small VFO to make it the
   main one; the 10 Hz and 1 Hz digits can be dimmed or hidden (SETTINGS → Display).
@@ -119,7 +122,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The loading screen shows the version and when it
-was built (for example *VERSION 3.22 BETA · BUILT 22.12.2026 07:40*), and so does
+was built (for example *VERSION 3.25 BETA · BUILT 22.12.2026 11:43*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## Source

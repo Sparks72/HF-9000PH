@@ -105,12 +105,14 @@ export class RttyModem extends EventTarget {
 
   /* ---------- RTTY on / off ---------- */
   async enter() {
+    window.__hfStep && window.__hfStep('RTTY start');
     const A = this.app, r = A.radio;
     if (A.rade && A.rade.active) await A.rade.exit();
     const m = ['USB-D', 'DATA', 'USB'].find(x => r.modeOk(x)); if (m && r.state.mode !== m) r.setMode(m);
     A.audio.applyFilters && A.audio.applyFilters();
     this.active = true; this.makeChannel(); this.gates = []; this.best = 0;
-    try { await this.startReceive(); } catch (e) { A.toast('RTTY receive: ' + e.message, 'warn', 8000); }
+    window.__hfStep && window.__hfStep('RTTY receive starting');
+    try { await this.startReceive(); window.__hfStep && window.__hfStep('RTTY receive running'); } catch (e) { A.toast('RTTY receive: ' + e.message, 'warn', 8000); }
     this.change(); return true;
   }
   async exit() {

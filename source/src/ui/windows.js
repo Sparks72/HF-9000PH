@@ -15,10 +15,12 @@ const sel = (id, opts, val) => `<select id="${id}">${opts.map(([v, l]) => `<opti
 const chk = (id, label, on) => `<label class="chk"><input type="checkbox" id="${id}"${on ? ' checked' : ''}> ${label}</label>`;
 const rng = (id, label, min, max, step, val, unit = '') => `<label class="rng"><span>${label}</span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"><b id="${id}_v">${val}${unit}</b></label>`;
 const fld = (id, label, val, type = 'text', extra = '') => `<label class="fld"><span>${label}</span><input id="${id}" type="${type}" value="${esc(val)}" ${extra}></label>`;
-const TABS = [['connect', 'Connect radio'], ['sound', 'Sound'], ['radio', 'Radio & operator'], ['cat', 'CAT (advanced)'], ['audio', 'Audio (advanced)'], ['display', 'Display'], ['spectrum', 'Spectrum & waterfall'], ['cwset', 'CW'], ['digital', 'Digital modes'], ['rade', 'RADE V1'], ['ptc', 'PTC · Winlink'], ['transmit', 'Transmit protection'], ['keys', 'Keyboard'], ['bandplan', 'Band plan'], ['diag', 'Diagnostics'], ['backup', 'Backup & restore']];
+const TABS = [['connect', 'Connect radio'], ['sound', 'Sound'], ['radio', 'Radio & operator'], ['cat', 'CAT (advanced)'], ['audio', 'Audio (advanced)'], ['display', 'Display'], ['spectrum', 'Spectrum & waterfall'], ['cwset', 'CW'], ['digital', 'Digital modes'], ['rade', 'RADE V1'], ['rtty', 'RTTY'], ['ptc', 'PTC · Winlink'], ['transmit', 'Transmit protection'], ['keys', 'Keyboard'], ['bandplan', 'Band plan'], ['diag', 'Diagnostics'], ['backup', 'Backup & restore']];
 
 import { PactorUI, parseGateways } from './pactor.js';
 import { VERSION } from '../version.js';
+import { RTTY_MACROS, BAUDS as RTTY_BAUDS, SHIFTS as RTTY_SHIFTS } from '../dsp/rtty.js';
+import { openRttyWindow } from './rttywin.js';
 const BUILD = (() => { try { return document.querySelector('meta[name=hf9000ph-version]').dataset.build || ''; } catch { return ''; } })();
 import { shareableSettings } from '../store.js';
 export class Windows {
@@ -48,6 +50,7 @@ export class Windows {
     return w;
   }
   open(n, tab) {
+    window.__hfStep && window.__hfStep('window ' + n);
     const f = { settings: () => this.settings(tab), cw: () => this.cw(), memories: () => this.memories(), log: () => this.logbook(), keypad: () => this.keypad(), digi: () => this.digi(), pactor: () => this.pactor.open(tab) }[n];
     if (f) f();
   }
@@ -63,6 +66,7 @@ export class Windows {
   /** Switch tabs from code (e.g. a button that leads to another tab) and keep the tab row in step. */
   showTab(t) { const w = this.$('setBody') && this.$('setBody').closest('.win'); if (w) w.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.t === t)); this.tab(t); }
   tab(t) {
+    window.__hfStep && window.__hfStep('SETTINGS tab ' + t);
     const A = this.app, s = A.settings, r = A.radio, p = r.profile, rc = r.cfg, body = this.$('setBody'); this.curTab = t;
     if (t === 'connect' || t === 'sound') { clearInterval(this.cdTimer); return this.renderConnect(body, t); }
     const op = s.get('operator');
@@ -130,6 +134,19 @@ export class Windows {
           <label class="col">PTCClose – PTC commands sent before leaving host mode<textarea id="pc_close" rows="5" spellcheck="false" class="mono">${esc(c.close)}</textarea></label></div>
         <label class="col">Winlink Pactor gateways – one per line: callsign, <b>dial</b> frequency (MHz or kHz), a note (${gw} understood)<textarea id="pc_gw" rows="6" spellcheck="false" class="mono" placeholder="DL0XYZ 14.1080 Hamburg">${esc(c.gateways)}</textarea></label>
         <p class="note">Winlink's channel list gives the <b>centre</b> frequency of a Pactor gateway; the dial is 1.5 kHz lower (USB). Check mail tunes the radio there over CAT and connects.</p>`; },
+      rtty: () => { const R = A.rtty, c = R.cfg;
+        return `<p class="note">RTTY runs in the PC, with the decoders, squelch and transmitter of RTTY Station for QMX. Press <b>START RTTY</b> below, or <b>RTTY</b> among the mode buttons: the radio goes to USB-D / DATA and the RTTY window opens. Click a signal on the band scope – it lands at 1500 Hz, where the decoders listen. Choose another mode to leave RTTY.</p>
+        <h3>Status</h3><div class="row"><button class="big huge ${R.active ? '' : 'go'}" id="rt_go">${R.active ? 'LEAVE RTTY' : 'START RTTY'}</button>${R.active ? '<button class="big huge" id="rt_win">OPEN RTTY WINDOW</button>' : ''}<span class="stat">${R.active ? 'Listening at ' + R.centre + ' Hz' : 'Not running'}</span></div>
+        <h3>Receive</h3><div class="grid3">${sel('rs_baud', RTTY_BAUDS.map(b => [b, b + ' baud']), c.baud)}${sel('rs_shift', RTTY_SHIFTS.map(x => [x, x + ' Hz shift']), c.shift)}${sel('rs_conf', [1, 2, 3, 4, 5].map(n => [n, 'Print after ' + n + ' good character' + (n > 1 ? 's' : '')]), c.confirmN)}</div>
+        <div class="row">${chk('rs_rev', 'Rev (mark and space swapped)', c.rev)}${chk('rs_afc', 'AFC (follow a signal that drifts)', c.afc !== false)}</div>
+        <div class="grid2">${rng('rs_sq', 'Squelch (0 = print everything)', 0, 90, 5, c.squelch)}</div>
+        <h3>Transmit</h3><div class="grid3">${sel('rs_stop', [[1, '1 stop bit'], [1.5, '1.5 stop bits'], [2, '2 stop bits']], c.stopBits)}</div>
+        <div class="row">${chk('rs_usos', 'Unshift on space (USOS)', c.usos !== false)}${chk('rs_did', 'Send diddles while waiting for text', c.diddle !== false)}${chk('rs_arx', 'Back to receive when the text has gone', c.autoRx)}</div>
+        <div class="grid2">${rng('rs_drive', 'Drive to the radio', -24, 0, 1, c.drive ?? -6, ' dB')}</div>
+        <h3>Macros</h3><p class="note">{MYCALL} {MYNAME} {MYQTH} {MYLOC} come from Radio &amp; operator; {CALL} {NAME} {RST} from the RTTY window; {SERIAL} = 001.</p>
+        <div class="grid3">${sel('rm_pick', c.macros.slice(0, 8).map((m, i) => [i, 'Button ' + (i + 1) + ': ' + m.label]), 0)}</div>
+        <div class="grid2" style="grid-template-columns:200px 1fr">${fld('rm_l', 'Button name', c.macros[0].label)}${fld('rm_t', 'Text it sends', c.macros[0].text)}</div>
+        <div class="row"><button class="big go" id="rm_save">Save this macro</button><button class="big" id="rm_def">Back to the standard macros</button></div>`; },
       rade: () => { const R = A.rade, rc = R.cfg;
         return `<p class="note">RADE V1 is FreeDV's digital voice. Press <b>START RADE V1</b> below, or <b>RADE</b> among the mode buttons: the HF-9000PH sets FreeDV's sideband (LSB below 10 MHz except 60 m, USB above), listens, and plays decoded speech on your PC loudspeakers. <b>PTT</b> sends a RADE over through the normal transmit protection (TX ENABLE first); PTT again ends it with RADE's end-of-over. In RADE mode the band buttons go to the usual FreeDV frequencies. The engines are G4ADF's rade-tx (FreeDV's rade_c, Opus and FARGAN as WebAssembly).</p>
         <h3>Status</h3><div class="row"><button class="big huge ${R.active ? '' : 'go'}" id="rd_go">${R.active ? 'LEAVE RADE' : 'START RADE V1'}</button><span class="stat" id="rd_stat">${R.loaded ? 'Engines running (started in ' + R.loadMs + ' ms)' : R.error ? 'Failed: ' + esc(R.error) : 'Not running. The engines load when RADE starts and are unloaded again when you leave it.'}</span></div>
@@ -229,6 +246,25 @@ export class Windows {
     if (t === 'ptc') {
       const put = () => s.set('ptc', Object.assign({}, s.get('ptc') || {}, { baud: this.$('pc_baud').value, password: this.$('pc_pw').value, start: this.$('pc_start').value, close: this.$('pc_close').value, gateways: this.$('pc_gw').value }));
       for (const id of ['pc_baud', 'pc_pw', 'pc_start', 'pc_close', 'pc_gw']) this.on(id, 'change', put);
+    }
+    if (t === 'rtty') {
+      this.on('rt_go', 'click', async () => {
+        const b = this.$('rt_go'); b.disabled = true;
+        if (A.rtty.active) { await A.rtty.exit(); this.close('rtty'); A.toast('RTTY off – the radio stays in ' + A.radio.state.mode + '.', 'info', 3000); }
+        else { A.sfx.play('button'); await A.rttyMode(); }
+        if (this.curTab === 'rtty' && this.isOpen('settings')) this.tab('rtty');
+      });
+      this.on('rt_win', 'click', () => openRttyWindow(A));
+      { const rs = (k, x) => A.rtty.setCfg({ [k]: x });
+        this.on('rs_baud', 'change', () => rs('baud', +v('rs_baud'))); this.on('rs_shift', 'change', () => rs('shift', +v('rs_shift'))); this.on('rs_conf', 'change', () => rs('confirmN', +v('rs_conf')));
+        this.on('rs_rev', 'change', () => rs('rev', c('rs_rev'))); this.on('rs_afc', 'change', () => rs('afc', c('rs_afc'))); this.on('rs_stop', 'change', () => rs('stopBits', +v('rs_stop')));
+        this.on('rs_usos', 'change', () => rs('usos', c('rs_usos'))); this.on('rs_did', 'change', () => rs('diddle', c('rs_did'))); this.on('rs_arx', 'change', () => rs('autoRx', c('rs_arx')));
+        live('rs_sq', x => rs('squelch', x)); live('rs_drive', x => rs('drive', x), ' dB');
+        // one macro at a time: only two text boxes on the page (dictation extensions such as Dragon slow down with many)
+        this.on('rm_pick', 'change', () => { const m = A.rtty.cfg.macros[+v('rm_pick')] || {}; this.$('rm_l').value = m.label || ''; this.$('rm_t').value = m.text || ''; });
+        this.on('rm_save', 'click', () => { const i = +v('rm_pick'), m = A.rtty.cfg.macros.slice(0, 8).map(x => Object.assign({}, x)); m[i] = { label: (v('rm_l') || ('M' + (i + 1))).trim(), text: v('rm_t') };
+          rs('macros', m); this.$('rm_pick').options[i].textContent = 'Button ' + (i + 1) + ': ' + m[i].label; A.toast('RTTY macro ' + (i + 1) + ' saved', 'info'); if (this.isOpen('rtty')) openRttyWindow(A); });
+        this.on('rm_def', 'click', () => { rs('macros', RTTY_MACROS); this.tab('rtty'); if (this.isOpen('rtty')) openRttyWindow(A); }); }
     }
     if (t === 'rade') {
       const put = p => { s.set('rade', Object.assign({}, A.rade.cfg, p)); A.rade.lastGain = null; };

@@ -59,7 +59,7 @@ server.listen(PORT, '127.0.0.1', () => {
   console.log('G4ADF HF-9000PH is running at http://localhost:' + PORT);
   const all = pages();
   console.log('Serving: ' + (all.length ? label(all[0]) : '(no HF-9000PH file found in this folder)'));
-  if (all.length > 1) { console.log('Also in this folder (older, not used):'); all.slice(1).forEach(p => console.log('   ' + label(p))); }
+  if (all.length > 1) console.log((all.length - 1) + ' older HF-9000PH file' + (all.length > 2 ? 's' : '') + ' in this folder (not used – you may delete ' + (all.length > 2 ? 'them' : 'it') + '), e.g. ' + all.slice(1, 3).map(p => p.f).join(', ') + (all.length > 3 ? ' …' : ''));
   console.log('Keep this window open while you use the HF-9000PH. Close it to stop.');
   open();
 });

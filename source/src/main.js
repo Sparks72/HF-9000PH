@@ -28,6 +28,18 @@ import { openRttyWindow } from './ui/rttywin.js';
 window.__hfErrors = window.__hfErrors || [];
 const noteErr = t => { const a = window.__hfErrors; a.push(new Date().toISOString().slice(11, 19) + '  ' + t); if (a.length > 60) a.shift(); };
 window.addEventListener('error', e => noteErr((e.message || 'error') + (e.lineno ? ' (line ' + e.lineno + ')' : '')));
+/* STEP RECORDER (3.24): the last 25 actions are kept in the browser. If the page stops responding, the next start shows
+   them and they go into the problem report – so a freeze that cannot be repeated at the author's desk can still be found. */
+const CRUMB_KEY = 'hf9000ph-steps';
+const crumbs = (() => { try { return JSON.parse(localStorage.getItem(CRUMB_KEY) || '{}'); } catch (e) { return {}; } })();
+const lastRun = crumbs.steps && crumbs.steps.length && !crumbs.clean ? { steps: crumbs.steps.slice(), start: crumbs.start } : null;   // the previous session did not close normally (a copy: crumbs is reused below)
+const crumbSave = () => { try { localStorage.setItem(CRUMB_KEY, JSON.stringify(crumbs)); } catch (e) { } };
+crumbs.steps = []; crumbs.clean = false; crumbs.start = new Date().toISOString(); crumbSave();
+window.__hfStep = t => { crumbs.steps.push(new Date().toTimeString().slice(0, 8) + '  ' + t); if (crumbs.steps.length > 25) crumbs.steps.shift(); crumbs.alive = Date.now(); crumbSave(); };
+addEventListener('pagehide', () => { crumbs.clean = true; crumbSave(); });
+if (lastRun) noteErr('LAST SESSION ENDED WITHOUT CLOSING (stuck or crashed?) – its last steps: ' + lastRun.steps.slice(-10).join('  |  '));
+{ let tick = performance.now(); setInterval(() => { const now = performance.now(), gap = now - tick; tick = now;
+  if (gap > 3000) noteErr('Page stuck for ' + (gap / 1000).toFixed(1) + ' s after: ' + (crumbs.steps.slice(-3).join('  |  ') || '(start)')); }, 500); }
 window.addEventListener('unhandledrejection', e => noteErr('Unhandled: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
 
 const $ = id => document.getElementById(id);
@@ -54,7 +66,7 @@ class App {
     this.tx = new TransmitProtection(this.radio, this.settings, (m, k) => this.toast(m, k));
     this.powered = true; this.knobVals = {}; this.local = { mute: false, notch: false, lock: false, nb: false, nr: false, anf: false, agc: 'off', moni: false };
     this.panel = new FrontPanel($('stage'), { test: TEST });
-    const ctx = { radio: this.radio, settings: this.settings, spectrum: this.spectrum, tx: this.tx, rade: this.rade, powered: () => this.powered };
+    const ctx = { radio: this.radio, settings: this.settings, spectrum: this.spectrum, tx: this.tx, rade: this.rade, rtty: this.rtty, powered: () => this.powered };
     this.tft = new TFTRenderer(this.panel.tftCanvas, ctx);
     this.meter = new MeterManager(this.panel.meterCanvas, ctx);
     this.win = new Windows(this);
@@ -74,6 +86,7 @@ class App {
     // the first user gesture starts audio (browsers require it)
     const go = () => { this.sfx.init(); this.audio.start().then(() => { this.audio.cwConfig(this.settings.get('cw')); this.spectrum.applyConfig(); this.safeOutput(); }); };
     addEventListener('pointerdown', go, { once: true, capture: true }); addEventListener('keydown', go, { once: true, capture: true });
+    if (lastRun && !TEST) setTimeout(() => this.toast('Last time the HF-9000PH stopped without closing normally. Its last steps are in SETTINGS → Diagnostics → problem report: ' + lastRun.steps.slice(-3).map(x => x.slice(10)).join(' → '), 'warn', 15000), 2500);
     if (TEST) { window.HF = this; this.V3 = T.Vector3; this.RTTYDSP = { BaudotEncoder, codesToItems, B_LTRS }; } else requestAnimationFrame(t => this.loop(t));
     window.HF = this;
     this.last = performance.now();
@@ -292,6 +305,7 @@ class App {
   }
   /* ---------------- buttons ---------------- */
   press(id) {
+    window.__hfStep && window.__hfStep('button ' + id);
     const r = this.radio, st = r.state, s = this.settings;
     if (id === 'power') { this.powered = !this.powered; this.sfx.play('power'); if (!this.powered) this.audio.setMuted(true); else this.audio.setMuted(this.local.mute); return; }
     if (!this.powered) return;
@@ -479,6 +493,7 @@ class App {
       else if (h.ctl.type === 'tft') { const p = tftPx(h.uv), f = this.tft.freqAt(p.x, p.y);
         if (f != null && e.button === 0) { const f0 = this.radio.freq; this.spectrum.tuneTo(this.radio, this.spectrum.snapToSignal(this.radio, f)); this.radio.logLine('info', null, `Band scope click: ${(f0 / 1e6).toFixed(6)} → ${(this.radio.freq / 1e6).toFixed(6)} MHz`); this.sfx.play('detent'); }
         else if (e.button === 0 && this.tft.inKeypad(p.x, p.y)) { this.sfx.play('button'); this.win.open('keypad'); }
+        else if (e.button === 0 && this.tft.modeAt(p.x, p.y)) this.press('mode:' + this.tft.modeAt(p.x, p.y));   // the mode list in the display: one click changes mode
         else if (e.button === 0 && this.tft.inRect(this.tft.connRect, p.x, p.y) && !this.radio.connected) this.press('cat');   // CONNECTION LOST / NOT CONNECTED: click to connect again
         else if (e.button === 0 && this.tft.inRect(this.tft.otherVfoRect, p.x, p.y)) this.press('vfoAB');                      // the small VFO becomes the main one
         else if (e.button === 0 && this.tft.digitAt(p.x, p.y) != null) {                                                          // a click on a digit: tuning step = that digit

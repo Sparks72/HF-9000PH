@@ -138,15 +138,30 @@ export class TFTRenderer {
     q.fillText('MHz', x + 6, base - 4);
     const band = bandOf(f), step = s.get('step');
     q.font = `700 32px ${FONT_UI}`; q.fillStyle = th.accent;
-    const rade = this.ctx.rade && this.ctx.rade.active;
-    const line = [rade ? 'RADE ' + st.mode : st.mode, st.filter || 'FIL1', band ? band.label : 'GEN', 'STEP ' + (step >= 1000 ? step / 1000 + ' kHz' : step + ' Hz')];
+    const rade = this.ctx.rade && this.ctx.rade.active, rtty = this.ctx.rtty && this.ctx.rtty.active;
+    const line = [rade ? 'RADE ' + st.mode : rtty ? 'RTTY ' + st.mode : st.mode, st.filter || 'FIL1', band ? band.label : 'GEN', 'STEP ' + (step >= 1000 ? step / 1000 + ' kHz' : step + ' Hz')];
     let lx = 38; for (const [i, t] of line.entries()) { q.font = `${i === 0 ? 800 : 600} ${i === 0 ? 34 : 26}px ${FONT_UI}`; q.fillStyle = i === 0 ? th.accent : th.text; q.fillText(t, lx, 318 - 14); lx += q.measureText(t).width + 30; }
     // the frequency pad: its own button, so a click on a digit never opens it by accident
     { q.font = `700 24px ${FONT_UI}`; const t = '⌨ KEYPAD', w = q.measureText(t).width + 28, kx = lx + 10, ky = 318 - 44;
       this.keypadRect = { x: kx, y: ky, w, h: 40 }; const hov = this.cursor && this.inKeypad(this.cursor.x, this.cursor.y);
       q.fillStyle = hov ? 'rgba(255,255,255,.16)' : 'rgba(255,255,255,.06)'; roundRect(q, kx, ky, w, 40, 7); q.fill();
       q.strokeStyle = hov ? th.accent : th.dim; q.lineWidth = 2; roundRect(q, kx, ky, w, 40, 7); q.stroke();
-      q.fillStyle = hov ? th.accent : th.text; q.fillText(t, kx + 14, ky + 29); }
+      q.fillStyle = hov ? th.accent : th.text; q.fillText(t, kx + 14, ky + 29);
+      // MODE LIST (3.24): every mode this radio has, then the modes the PC adds – the current one lit; a click changes mode
+      this.modeRects = []; const caps = (r.profile && r.profile.caps && r.profile.caps.modes) || [], ok = m => r.modeOk ? r.modeOk(m) : caps.includes(m);
+      const pc = ['RTTY', 'RADE'].filter(() => ok('USB') || ok('USB-D') || ok('DATA')), cur = rade ? 'RADE' : rtty ? 'RTTY' : st.mode;
+      let mx = kx + w + 34; const maxX = 1170, rows = [['', caps.filter(m => m !== 'RTTY' || !pc.includes('RTTY'))], ['PC', pc]];
+      let my = 280; q.font = `700 21px ${FONT_UI}`;
+      for (const [label, list] of rows) {
+        if (!list.length) continue;
+        if (label) { q.fillStyle = th.dim; q.fillText(label + ' MODES:', mx, my); mx += q.measureText(label + ' MODES:').width + 10; }
+        for (const m of list) {
+          const mw = q.measureText(m).width + 12; if (mx + mw > maxX) { mx = kx + w + 34; my += 26; }
+          const on = m === cur; if (on) { q.fillStyle = 'rgba(255,255,255,.14)'; roundRect(q, mx - 4, my - 20, mw, 26, 5); q.fill(); }
+          q.fillStyle = on ? th.accent : th.text; q.fillText(m, mx + 2, my); this.modeRects.push({ x: mx - 4, y: my - 21, w: mw, h: 27, m }); mx += mw + 2;
+        }
+        mx = kx + w + 34; my += 28;   // the PC modes on a line of their own
+      } }
     // right column
     const rx = 1210; q.textAlign = 'left';
     q.font = `700 22px ${FONT_UI}`; q.fillStyle = th.dim; q.fillText('VFO ' + (active === 'A' ? 'B' : 'A'), rx, 92);
@@ -265,6 +280,7 @@ export class TFTRenderer {
   /** The whole frequency-readout window (everything between the top status bar and the spectrum). */
   readoutAt(x, y) { const r = this.specRect; return y > 36 && (!r || y < r.y - 4); }
   inRect(k, x, y) { return !!k && x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h; }
+  modeAt(x, y) { const k = (this.modeRects || []).find(k => this.inRect(k, x, y)); return k ? k.m : null; }
   inKeypad(x, y) { const k = this.keypadRect; return !!k && x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h; }
   digitAt(x, y) { for (const d of this.digitRects) if (x >= d.x && x < d.x + d.w && y >= d.y - 20 && y <= d.y + d.h + 20 && d.pow >= 0) return d.pow; return null; }
 }
