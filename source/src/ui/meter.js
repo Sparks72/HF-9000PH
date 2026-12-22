@@ -40,7 +40,9 @@ export class MeterManager {
     const c = 2 * Math.sqrt(k) * .78;                                                                // slightly under-damped like a real movement
     for (let i = 0; i < 4; i++) { const h = dt / 4; this.vel += (k * (target - this.pos) - c * this.vel) * h; this.pos += this.vel * h; }
     this.pos = clamp(this.pos, -.02, 1.1); this.peak = Math.max(this.pos, this.peak - dt * .25);
-    this.draw(fn, rd);
+    // 3.26: draw only when something on the meter changed (needle, peak, reading, power, settings) – a still meter costs nothing
+    const key = [Math.round(this.pos * 2000), Math.round(this.peak * 500), fn, rd.label, rd.text, this.ctx.powered(), s.get('meterStyle'), s.get('theme'), JSON.stringify(s.get('bright'))].join('|');
+    if (key !== this.drawKey) { this.drawKey = key; this.draw(fn, rd); }
   }
   draw(fn, rd) {
     const q = this.q, W = this.c.width, H = this.c.height, s = this.ctx.settings, br = s.get('bright').meter, powered = this.ctx.powered();

@@ -103,7 +103,9 @@ If the radio did something unexpected, say what you pressed just before.
   (SETTINGS → Spectrum).
 - The display lists every mode the connected radio has, plus the modes the PC adds
   (RTTY, RADE) – the current one lit; one click on a mode changes to it.
-- Help tips on every knob and button – switch them off in SETTINGS → Display.
+- Light on the PC: the 3D panel is drawn only when something on it changes; the display
+  and the S-meter are live pictures laid over their windows.
+- Help tips on every knob and button – switch them off with the TIPS button or in SETTINGS → Display.
 - Click a frequency digit to make it the tuning step; click the small VFO to make it the
   main one; the 10 Hz and 1 Hz digits can be dimmed or hidden (SETTINGS → Display).
 - A click outside a window closes it (like ESC); click NOT CONNECTED / CONNECTION LOST
@@ -122,7 +124,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The loading screen shows the version and when it
-was built (for example *VERSION 3.25 BETA · BUILT 22.12.2026 11:43*), and so does
+was built (for example *VERSION 3.29 BETA · BUILT 22.12.2026 16:33*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## Source

@@ -220,8 +220,41 @@ export class FrontPanel {
     this.meterTex = canvasTex(this.meterCanvas);
     this.meterMat = new T.MeshBasicMaterial({ map: this.meterTex, toneMapped: false });
     const mf = new T.Mesh(new T.PlaneGeometry(U(METER.w), U(METER.h)), this.meterMat); mf.position.set(X(METER.x + METER.w / 2), Y(METER.y + METER.h / 2), .02);
-    mf.userData.ctl = { type: 'meter' }; this.pick.push(mf); this.scene.add(mf);
+    mf.userData.ctl = { type: 'meter' }; this.pick.push(mf); this.scene.add(mf); this.meterMesh = mf;
     this.glass(METER, .3, .07);
+    this.makeOverlays();
+  }
+  /* ---------------- live screens (3.26) ----------------
+     The display and the S-meter are shown as flat 2D pictures laid exactly over their windows in the 3D panel
+     (the camera never moves), so the waterfall and the needle never force the whole 3D panel to be drawn again.
+     The pictures let the pointer through: clicks still reach the 3D panel underneath, exactly as before. */
+  makeOverlays() {
+    this.overlays = [];
+    for (const [mesh, cv, sheen] of [[this.tftMesh, this.tftCanvas, .07], [this.meterMesh, this.meterCanvas, .1]]) {
+      const d = document.createElement('div'); d.className = 'liveScreen';
+      d.style.cssText = `position:absolute;left:0;top:0;width:${cv.width}px;height:${cv.height}px;transform-origin:0 0;pointer-events:none;z-index:1;display:none`;
+      cv.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block';
+      const g = document.createElement('div');   // a faint glass sheen, as the 3D glass had
+      g.style.cssText = `position:absolute;inset:0;background:linear-gradient(160deg, rgba(255,255,255,${sheen}) 0%, rgba(255,255,255,${sheen * .35}) 22%, rgba(255,255,255,0) 45%);mix-blend-mode:screen`;
+      d.append(cv, g); this.container.appendChild(d); this.overlays.push({ d, mesh, w: cv.width, h: cv.height });
+    }
+    if (getComputedStyle(this.container).position === 'static') this.container.style.position = 'relative';
+  }
+  /** keeps the live screens on their windows when the panel moves on the page (loading screen gone, window resized, scrolled) */
+  trackOverlays() {
+    const el = this.renderer.domElement, cb = this.container.getBoundingClientRect(), b = el.getBoundingClientRect();
+    const key = [b.left - cb.left, b.top - cb.top, b.width, b.height].map(Math.round).join(',');
+    if (key !== this.ovKey) { this.ovKey = key; this.placeOverlays(); }
+  }
+  placeOverlays() {
+    if (!this.overlays) return;
+    const el = this.renderer.domElement, cb = this.container.getBoundingClientRect(), b = el.getBoundingClientRect(), v = new T.Vector3();
+    this.scene.updateMatrixWorld(true); this.camera.updateMatrixWorld(true);   // the camera is not in the scene: bring it up to date before projecting
+    for (const o of this.overlays) {
+      const g = o.mesh.geometry.parameters, pts = [[-g.width / 2, g.height / 2], [g.width / 2, g.height / 2], [-g.width / 2, -g.height / 2], [g.width / 2, -g.height / 2]].map(([x, y]) => {
+        o.mesh.localToWorld(v.set(x, y, 0)); v.project(this.camera); return [(v.x + 1) / 2 * b.width + b.left - cb.left, (1 - v.y) / 2 * b.height + b.top - cb.top]; });
+      o.d.style.transform = matrix3d(o.w, o.h, pts); o.d.style.display = 'block';
+    }
   }
   /* ---------------- camera: transceiver fills ~95 % of the width ---------------- */
   fit() {
@@ -235,10 +268,23 @@ export class FrontPanel {
     const needH = U(PANEL.h + 10) / .9; dist = Math.max(dist, (needH / 2) / Math.tan(vfov / 2));
     const elev = .085;
     this.camera.position.set(0, Math.sin(elev) * dist - .4, Math.cos(elev) * dist); this.camera.lookAt(0, -.35, 0); this.camera.updateProjectionMatrix();
+    this.placeOverlays(); this.dirty = true; this.shadowN = 3;
   }
   /** Shadows only need redrawing when something moves (a knob turns, a button is pressed). */
+  /** a short fingerprint of everything that can change on the 3D panel: the panel is drawn again only when it changes */
+  signature() {
+    const a = [this.quality];
+    for (const k of Object.values(this.knobs)) a.push(Math.round(k.angle * 2000));
+    for (const o of Object.values(this.buttons)) {
+      a.push(Math.round(o.grp.position.z * 1000));
+      if (o.ledMat) a.push(o.ledMat.color.getHex(), Math.round(o.lmat.emissiveIntensity * 100), o.lmat.emissive.getHex(), o.lmat.opacity);
+      if (o.ringMat) a.push(o.ringMat.color.getHex());
+    }
+    for (const m of Object.values(this.leds)) a.push(m.color.getHex());
+    return a.join(',');
+  }
   render(moving) {
-    if (moving || (this._sf++ & 15) === 0) this.renderer.shadowMap.needsUpdate = true;
+    if (this.shadowN > 0) { this.shadowN--; this.renderer.shadowMap.needsUpdate = true; }   // 3.26: shadows drawn once (start, resize), not every quarter second
     if (this.quality >= 2) { this.renderer.setRenderTarget(null); this.renderer.render(this.scene, this.camera); } else this.composer.render();
   }
   /** Graphics quality: 0 high, 1 medium (lower resolution), 2 low (no glow pass, lowest resolution). */
@@ -250,4 +296,15 @@ export class FrontPanel {
     for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) if (t.samples !== n) { t.samples = n; t.dispose(); }
     this.fit();
   }
+}
+
+/* CSS matrix3d that maps a w × h box onto four screen points (top-left, top-right, bottom-left, bottom-right) */
+function matrix3d(w, h, p) {
+  const adj = m => [m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4], m[5] * m[6] - m[3] * m[8], m[0] * m[8] - m[2] * m[6], m[2] * m[3] - m[0] * m[5], m[3] * m[7] - m[4] * m[6], m[1] * m[6] - m[0] * m[7], m[0] * m[4] - m[1] * m[3]];
+  const mul = (a, b) => { const c = Array(9); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) { let s = 0; for (let k = 0; k < 3; k++) s += a[3 * i + k] * b[3 * k + j]; c[3 * i + j] = s; } return c; };
+  const mv = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+  const basis = (x1, y1, x2, y2, x3, y3, x4, y4) => { const m = [x1, x2, x3, y1, y2, y3, 1, 1, 1], v = mv(adj(m), [x4, y4, 1]); return mul(m, [v[0], 0, 0, 0, v[1], 0, 0, 0, v[2]]); };
+  const s = basis(0, 0, w, 0, 0, h, w, h), d = basis(p[0][0], p[0][1], p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1]);
+  const t = mul(d, adj(s)).map((x, i, a) => x / a[8]);
+  return `matrix3d(${t[0]},${t[3]},0,${t[6]},${t[1]},${t[4]},0,${t[7]},0,0,1,0,${t[2]},${t[5]},0,${t[8]})`;
 }

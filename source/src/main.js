@@ -20,6 +20,7 @@ import { MemoryManager, LogbookManager } from './store.js';
 import { Windows } from './ui/windows.js';
 import { tipFor, knobLine } from './ui/tips.js';
 import { VoiceControl } from './voice/voice.js';
+import { VERSION } from './version.js';
 import { RttyModem } from './dsp/rtty.js';
 import { BaudotEncoder, codesToItems, B_LTRS } from './rtty/dsp.js';
 import { openRttyWindow } from './ui/rttywin.js';
@@ -35,11 +36,16 @@ const crumbs = (() => { try { return JSON.parse(localStorage.getItem(CRUMB_KEY) 
 const lastRun = crumbs.steps && crumbs.steps.length && !crumbs.clean ? { steps: crumbs.steps.slice(), start: crumbs.start } : null;   // the previous session did not close normally (a copy: crumbs is reused below)
 const crumbSave = () => { try { localStorage.setItem(CRUMB_KEY, JSON.stringify(crumbs)); } catch (e) { } };
 crumbs.steps = []; crumbs.clean = false; crumbs.start = new Date().toISOString(); crumbSave();
-window.__hfStep = t => { crumbs.steps.push(new Date().toTimeString().slice(0, 8) + '  ' + t); if (crumbs.steps.length > 25) crumbs.steps.shift(); crumbs.alive = Date.now(); crumbSave(); };
+window.__hfBusy = 0;   // milliseconds spent in the HF-9000PH's own code (frames, buttons, windows, tabs)
+const LOG = (...a) => console.info('%c[HF-9000PH]', 'color:#e8a030;font-weight:bold', ...a);
+window.__hfStep = t => { LOG(t); crumbs.steps.push(new Date().toTimeString().slice(0, 8) + '  ' + t); if (crumbs.steps.length > 25) crumbs.steps.shift(); crumbs.alive = Date.now(); crumbSave(); };
 addEventListener('pagehide', () => { crumbs.clean = true; crumbSave(); });
 if (lastRun) noteErr('LAST SESSION ENDED WITHOUT CLOSING (stuck or crashed?) – its last steps: ' + lastRun.steps.slice(-10).join('  |  '));
-{ let tick = performance.now(); setInterval(() => { const now = performance.now(), gap = now - tick; tick = now;
-  if (gap > 3000) noteErr('Page stuck for ' + (gap / 1000).toFixed(1) + ' s after: ' + (crumbs.steps.slice(-3).join('  |  ') || '(start)')); }, 500); }
+{ let tick = performance.now(), busy0 = 0; setInterval(() => { const now = performance.now(), gap = now - tick, own = window.__hfBusy - busy0; tick = now; busy0 = window.__hfBusy;
+  if (gap > 1500) {
+    const msg = 'Page stuck for ' + (gap / 1000).toFixed(1) + ' s – the HF-9000PH\'s own code used ' + (own / 1000).toFixed(2) + ' s of it' + (own < gap * .3 ? ' (the rest was outside the HF-9000PH: an extension such as Dragon, other tabs, or the graphics card)' : '') + '. Just before: ' + (crumbs.steps.slice(-3).join('  |  ') || '(start)');
+    console.warn('[HF-9000PH] ' + msg); if (gap > 3000) noteErr(msg);
+  } }, 500); }
 window.addEventListener('unhandledrejection', e => noteErr('Unhandled: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
 
 const $ = id => document.getElementById(id);
@@ -66,6 +72,7 @@ class App {
     this.tx = new TransmitProtection(this.radio, this.settings, (m, k) => this.toast(m, k));
     this.powered = true; this.knobVals = {}; this.local = { mute: false, notch: false, lock: false, nb: false, nr: false, anf: false, agc: 'off', moni: false };
     this.panel = new FrontPanel($('stage'), { test: TEST });
+    this.settings.addEventListener('change', () => { if (this.panel) this.panel.dirty = true; });   // a look setting changed: draw the panel again
     const ctx = { radio: this.radio, settings: this.settings, spectrum: this.spectrum, tx: this.tx, rade: this.rade, rtty: this.rtty, powered: () => this.powered };
     this.tft = new TFTRenderer(this.panel.tftCanvas, ctx);
     this.meter = new MeterManager(this.panel.meterCanvas, ctx);
@@ -86,6 +93,7 @@ class App {
     // the first user gesture starts audio (browsers require it)
     const go = () => { this.sfx.init(); this.audio.start().then(() => { this.audio.cwConfig(this.settings.get('cw')); this.spectrum.applyConfig(); this.safeOutput(); }); };
     addEventListener('pointerdown', go, { once: true, capture: true }); addEventListener('keydown', go, { once: true, capture: true });
+    console.info('%c[HF-9000PH]', 'color:#e8a030;font-weight:bold', 'version ' + VERSION + ' started. Debug lines: every button, window and SETTINGS tab is listed here with how long it took; a stuck page is reported with how much of the time was the HF-9000PH itself.');
     if (lastRun && !TEST) setTimeout(() => this.toast('Last time the HF-9000PH stopped without closing normally. Its last steps are in SETTINGS → Diagnostics → problem report: ' + lastRun.steps.slice(-3).map(x => x.slice(10)).join(' → '), 'warn', 15000), 2500);
     if (TEST) { window.HF = this; this.V3 = T.Vector3; this.RTTYDSP = { BaudotEncoder, codesToItems, B_LTRS }; } else requestAnimationFrame(t => this.loop(t));
     window.HF = this;
@@ -217,13 +225,19 @@ class App {
     }
   }
   frame(dt, now) {
+    const t0 = performance.now(); try { this.frameInner(dt, now); } finally { window.__hfBusy += performance.now() - t0; }
+  }
+  frameInner(dt, now) {
     this.updateIq();
     if (this.rade.active) { this.rade.applySideband(false); this.rade.setVolume(); }
-    this.spectrum.prepare(this.radio, Math.round(this.tft.W - 28));
-    this.tft.draw(now); this.panel.tftTex.needsUpdate = true;
-    this.meter.update(dt); this.panel.meterTex.needsUpdate = true;
+    // 3.26: the display (waterfall, scope, digits) is drawn 30 times a second; it and the meter are live 2D pictures over the panel
+    if (TEST || now - (this.tftT || 0) >= 32) { this.tftT = now; this.spectrum.prepare(this.radio, Math.round(this.tft.W - 28)); this.tft.draw(now); }
+    this.meter.update(dt);
+    if ((this.frames & 15) === 0 || TEST) this.panel.trackOverlays();
     this.animate(dt);
-    this.panel.render(this.moving);
+    // the 3D panel is drawn again only when something on it changed: a knob, a button, a lamp, the window size
+    const sig = this.panel.signature();
+    if (TEST || this.panel.dirty || this.moving || sig !== this.panelSig) { if (TEST) { this.panel.tftTex.needsUpdate = true; this.panel.meterTex.needsUpdate = true; } this.panel.render(this.moving); this.panelSig = sig; this.panel.dirty = false; this.renders = (this.renders || 0) + 1; }
   }
   /* ---------------- knobs ---------------- */
   knobDef(id) {
@@ -306,6 +320,9 @@ class App {
   /* ---------------- buttons ---------------- */
   press(id) {
     window.__hfStep && window.__hfStep('button ' + id);
+    const t0 = performance.now(); try { return this.pressInner(id); } finally { window.__hfBusy += performance.now() - t0; }
+  }
+  pressInner(id) {
     const r = this.radio, st = r.state, s = this.settings;
     if (id === 'power') { this.powered = !this.powered; this.sfx.play('power'); if (!this.powered) this.audio.setMuted(true); else this.audio.setMuted(this.local.mute); return; }
     if (!this.powered) return;
@@ -331,6 +348,9 @@ class App {
       case 'step': return this.win.stepDialog();
       case 'keypad': return this.win.open('keypad');
       case 'voice': this.voice.toggle(); return;
+      case 'tips': { const on = this.settings.get('helpTips') === false; this.hideTip(); this.settings.set('helpTips', on);
+        const cb = $('d_tips'); if (cb) cb.checked = on;   // SETTINGS → Display, if open
+        this.toast(on ? 'Help tips on' : 'Help tips off – press TIPS to bring them back', 'info', 2500); return; }
       case 'clicks': { const on = !this.settings.get('encoderClicks'); this.settings.set('encoderClicks', on); this.showTip('clicks', 'DIAL CLICKS ' + (on ? 'ON' : 'OFF')); return; }
       case 'mrcl': return this.win.open('memories');
       case 'mwr': return this.win.quickMemory();
@@ -445,6 +465,7 @@ class App {
         case 'aeqb': case 'swap': enabled = r.supports(id); break;
         case 'vfoAB': on = st.vfo === 'B'; break;
         case 'clicks': on = !!this.settings.get('encoderClicks'); col = 0x5bff8a; break;
+        case 'tips': on = this.settings.get('helpTips') !== false; col = 0x5bff8a; break;
         case 'voice': on = this.voice.on; col = this.voice.state === 'starting' ? 0xffc040 : 0x5bff8a; break;
         case 'pactor': on = this.win.pactor.active; col = 0x5bff8a; break;
         case 'txen': on = this.tx.armed; enabled = r.connected; col = 0xffa020; break;

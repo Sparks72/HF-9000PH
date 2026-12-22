@@ -50,7 +50,9 @@ export class Windows {
     return w;
   }
   open(n, tab) {
-    window.__hfStep && window.__hfStep('window ' + n);
+    const t0 = performance.now(); try { return this.openInner(n, tab); } finally { const ms = performance.now() - t0; window.__hfBusy = (window.__hfBusy || 0) + ms; window.__hfStep && window.__hfStep('window ' + n + ' – opened in ' + Math.round(ms) + ' ms'); }
+  }
+  openInner(n, tab) {
     const f = { settings: () => this.settings(tab), cw: () => this.cw(), memories: () => this.memories(), log: () => this.logbook(), keypad: () => this.keypad(), digi: () => this.digi(), pactor: () => this.pactor.open(tab) }[n];
     if (f) f();
   }
@@ -66,7 +68,9 @@ export class Windows {
   /** Switch tabs from code (e.g. a button that leads to another tab) and keep the tab row in step. */
   showTab(t) { const w = this.$('setBody') && this.$('setBody').closest('.win'); if (w) w.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.t === t)); this.tab(t); }
   tab(t) {
-    window.__hfStep && window.__hfStep('SETTINGS tab ' + t);
+    const t0 = performance.now(); try { return this.tabInner(t); } finally { const ms = performance.now() - t0; window.__hfBusy = (window.__hfBusy || 0) + ms; window.__hfStep && window.__hfStep('SETTINGS tab ' + t + ' – drawn in ' + Math.round(ms) + ' ms, ' + (this.$('setBody') ? this.$('setBody').querySelectorAll('input:not([type=checkbox]):not([type=range]), textarea').length : 0) + ' text boxes'); }
+  }
+  tabInner(t) {
     const A = this.app, s = A.settings, r = A.radio, p = r.profile, rc = r.cfg, body = this.$('setBody'); this.curTab = t;
     if (t === 'connect' || t === 'sound') { clearInterval(this.cdTimer); return this.renderConnect(body, t); }
     const op = s.get('operator');

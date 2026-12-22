@@ -166,8 +166,9 @@ export class RttyModem extends EventTarget {
   }
   print(s, kind) {
     const t = this.text, last = t[t.length - 1];
-    if (last && last.k === kind) last.s += s; else t.push({ k: kind, s });
-    if (t.length > 400) t.splice(0, t.length - 400);
+    // pieces of at most 1500 letters, at most 20 kept (about 30 000 letters): the window never grows without end
+    if (last && last.k === kind && last.s.length < 1500) last.s += s; else t.push({ k: kind, s });
+    if (t.length > 20) t.splice(0, t.length - 20);
     if (kind === 'rx') { const recent = t.filter(x => x.k === 'rx').slice(-3).map(x => x.s).join('').slice(-300), c = findCall(recent); if (c && c !== this.app.settings.get('operator').call) this.heard = c; }
     this.dispatchEvent(new CustomEvent('text', { detail: { s, kind } }));
   }

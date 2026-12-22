@@ -263,6 +263,8 @@ async def tip_test(pg, show):
         await pg.mouse.move(3, 3); await pg.wait_for_timeout(40); await pg.mouse.move(p['x'], p['y'], steps=2); await pg.wait_for_timeout(60)
         vis = await pg.evaluate("document.getElementById('tip').style.display !== 'none'")
         out.append(('PASS ' if not vis else 'FAIL ') + 'tips off: no tip over ' + p['key'])
+    r = await pg.evaluate("(() => { const a = []; HF.press('tips'); a.push(HF.settings.get('helpTips')); HF.press('tips'); a.push(HF.settings.get('helpTips')); return a; })()")
+    out.append(('PASS ' if r == [True, False] else 'FAIL ') + 'TIPS button switches help tips on and off ' + str(r))
     await pg.evaluate("HF.settings.set('helpTips', true)")
     # I/Q: the tuned frequency in the centre when chosen
     r = await pg.evaluate("""(() => { const S = HF.spectrum, sp = HF.settings.get('spectrum'), src = HF.audio.source, fs = S.fs; HF.audio.source = 'iq'; S.fs = 48000;
@@ -525,7 +527,28 @@ async def crash_note_test(pg):
     await pg.evaluate("addEventListener('pagehide', () => localStorage.setItem('hf9000ph-steps', JSON.stringify({ steps: ['10:47:01  window settings', '10:47:03  SETTINGS tab rtty'], clean: false })))")
     await pg.reload(); await pg.wait_for_function('window.HF && window.HF.panel', timeout=180000)
     e = await pg.evaluate("window.__hfErrors.join(' / ')")
-    return [('PASS ' if 'LAST SESSION ENDED WITHOUT CLOSING' in e and 'SETTINGS tab rtty' in e else 'FAIL ') + 'step recorder: an unclosed last session goes into the problem report  ' + e[:160]]
+    out = [('PASS ' if 'LAST SESSION ENDED WITHOUT CLOSING' in e and 'SETTINGS tab rtty' in e else 'FAIL ') + 'step recorder: an unclosed last session goes into the problem report  ' + e[:160]]
+    # 3.26: the live screens lie exactly on their windows in the 3D panel (within 2 px), also after the page layout moved
+    r = await pg.evaluate("""(() => { const P = HF.panel; HF.frame(.016, performance.now()); const el = P.renderer.domElement, b = el.getBoundingClientRect(), v = new HF.V3(), res = [];
+      for (const o of P.overlays) { const g = o.mesh.geometry.parameters, want = [[-g.width / 2, g.height / 2], [g.width / 2, -g.height / 2]].map(([x, y]) => { o.mesh.localToWorld(v.set(x, y, 0)); v.project(P.camera); return [(v.x + 1) / 2 * b.width + b.left, (1 - v.y) / 2 * b.height + b.top]; });
+        const M = new DOMMatrix(o.d.style.transform), cb = P.container.getBoundingClientRect(), pt = (x, y) => { const q = M.transformPoint(new DOMPoint(x, y, 0, 1)); return [q.x / q.w + cb.left, q.y / q.w + cb.top]; };
+        const tl = pt(0, 0), br = pt(o.w, o.h); res.push(Math.max(Math.abs(tl[0] - want[0][0]), Math.abs(tl[1] - want[0][1]), Math.abs(br[0] - want[1][0]), Math.abs(br[1] - want[1][1]))); }
+      return res; })()""")
+    out.append(('PASS ' if r and max(r) < 2.5 else 'FAIL ') + 'live display and meter lie on their windows (off by %s px)' % [round(x, 1) for x in r])
+    await pg.evaluate("document.body.style.paddingTop = '120px'"); await pg.wait_for_timeout(100)
+    r2 = await pg.evaluate("(() => { HF.frame(.016, performance.now()); const P = HF.panel, o = P.overlays[0], b = P.renderer.domElement.getBoundingClientRect(), v = new HF.V3(), g = o.mesh.geometry.parameters; o.mesh.localToWorld(v.set(-g.width / 2, g.height / 2, 0)); v.project(P.camera); return Math.abs(o.d.getBoundingClientRect().top - ((1 - v.y) / 2 * b.height + b.top)); })()")
+    out.append(('PASS ' if r2 < 2.5 else 'FAIL ') + 'live screens follow the panel when the page moves (off by %.1f px)' % r2)
+    await pg.evaluate("document.body.style.paddingTop = ''")
+    # 3.27: a backlog of waterfall lines (page not drawn for a while) is caught up in one step, not one full copy per line
+    await pg.evaluate("(async () => { SIM.use('kw'); HF.radio.selectProfile('qmxp'); await HF.radio.connect(); await new Promise(r => setTimeout(r, 1200)); })()")
+    t = await pg.evaluate("""(() => { const A = HF; A.spectrum.raw = A.spectrum.raw || new Float32Array(2048).fill(-120); A.spectrum.fs = 48000; A.spectrum.dirty = true; A.spectrum.prepare(A.radio, Math.round(A.tft.W - 28)); A.spectrum.display = A.spectrum.wfLine = new Float32Array(Math.round(A.tft.W - 28)).map((_, i) => -120 + (i % 97 === 0 ? 40 : 0)); A.spectrum.dirty = false; A.tft.draw(performance.now());
+      const t1 = performance.now(); A.spectrum.newLines = 1; A.tft.draw(performance.now()); const one = performance.now() - t1;
+      const t2 = performance.now(); A.spectrum.newLines = 6000; A.tft.draw(performance.now()); const many = performance.now() - t2; return [one, many, A.spectrum.newLines]; })()""")
+    await pg.evaluate("HF.radio.disconnect()")
+    out.append(('PASS ' if t[1] < t[0] * 4 + 40 and t[2] == 0 else 'FAIL ') + 'waterfall backlog of 6000 lines drawn as fast as one line (%.0f ms vs %.0f ms)' % (t[1], t[0]))
+    r3 = await pg.evaluate("""(() => { const R = HF.rtty; R.clear(); for (let i = 0; i < 400; i++) R.print('CQ CQ DE G0ABC G0ABC PSE K CQ CQ DE G0ABC G0ABC PSE K ' + (i % 2 ? '' : '\\n'), i % 7 ? 'rx' : 'tx'); return R.text.reduce((n, t) => n + t.s.length, 0); })()""")
+    out.append(('PASS ' if r3 <= 31000 else 'FAIL ') + 'RTTY text kept to about 30 000 letters (%d)' % r3)
+    return out
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path='/usr/bin/google-chrome', args=['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'])

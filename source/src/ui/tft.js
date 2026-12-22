@@ -151,16 +151,19 @@ export class TFTRenderer {
       this.modeRects = []; const caps = (r.profile && r.profile.caps && r.profile.caps.modes) || [], ok = m => r.modeOk ? r.modeOk(m) : caps.includes(m);
       const pc = ['RTTY', 'RADE'].filter(() => ok('USB') || ok('USB-D') || ok('DATA')), cur = rade ? 'RADE' : rtty ? 'RTTY' : st.mode;
       let mx = kx + w + 34; const maxX = 1170, rows = [['', caps.filter(m => m !== 'RTTY' || !pc.includes('RTTY'))], ['PC', pc]];
-      let my = 280; q.font = `700 21px ${FONT_UI}`;
+      // one line for the radio's modes: the letters shrink (down to 15 px) rather than wrap into the scope
+      const avail = maxX - (kx + w + 34), rowW = fs => { q.font = `700 ${fs}px ${FONT_UI}`; return rows[0][1].reduce((t, m) => t + q.measureText(m).width + 14, 0); };
+      let fsz = 21; while (fsz > 15 && rowW(fsz) > avail) fsz--;
+      let my = 279; q.font = `700 ${fsz}px ${FONT_UI}`;
       for (const [label, list] of rows) {
         if (!list.length) continue;
         if (label) { q.fillStyle = th.dim; q.fillText(label + ' MODES:', mx, my); mx += q.measureText(label + ' MODES:').width + 10; }
         for (const m of list) {
-          const mw = q.measureText(m).width + 12; if (mx + mw > maxX) { mx = kx + w + 34; my += 26; }
-          const on = m === cur; if (on) { q.fillStyle = 'rgba(255,255,255,.14)'; roundRect(q, mx - 4, my - 20, mw, 26, 5); q.fill(); }
-          q.fillStyle = on ? th.accent : th.text; q.fillText(m, mx + 2, my); this.modeRects.push({ x: mx - 4, y: my - 21, w: mw, h: 27, m }); mx += mw + 2;
+          const mw = q.measureText(m).width + 12; if (mx + mw > maxX) { mx = kx + w + 34; my += fsz + 5; }
+          const on = m === cur; if (on) { q.fillStyle = 'rgba(255,255,255,.14)'; roundRect(q, mx - 4, my - fsz, mw, fsz + 5, 5); q.fill(); }
+          q.fillStyle = on ? th.accent : th.text; q.fillText(m, mx + 2, my); this.modeRects.push({ x: mx - 4, y: my - fsz - 1, w: mw, h: fsz + 6, m }); mx += mw + 2;
         }
-        mx = kx + w + 34; my += 28;   // the PC modes on a line of their own
+        mx = kx + w + 34; my += fsz + 6;   // the PC modes on a line of their own
       } }
     // right column
     const rx = 1210; q.textAlign = 'left';
@@ -258,11 +261,16 @@ export class TFTRenderer {
         if (s.autoFloor !== false) { lo = this.floor - 4; span = Math.max(30, s.range * .6); }
       }
       const rowImg = this.wfq.createImageData(w, 1), rd = rowImg.data, L = this.lut;
-      for (let k = 0; k < sp.newLines; k++) {
+      // 3.26: lines that arrived while the page was not drawn (another window in front, a stall) are added in one step –
+      // never one full copy of the waterfall per missed line, which made the page slower the longer it ran
+      const nl = Math.min(sp.newLines, 4);
+      if (nl > 1) this.wfq.drawImage(this.wf, 0, nl - 1);
+      for (let k = 0; k < Math.min(nl, 1); k++) {
         this.wfq.drawImage(this.wf, 0, 1);
         const src = sp.wfLine || data;
         for (let i = 0; i < w; i++) { const v = src[Math.floor(i / w * src.length)]; let t = (v - lo) / span; t = t < 0 ? 0 : t > 1 ? 1 : t; const li = Math.round(t * 255) * 3; rd[i * 4] = L[li]; rd[i * 4 + 1] = L[li + 1]; rd[i * 4 + 2] = L[li + 2]; rd[i * 4 + 3] = 255; }
         this.wfq.putImageData(rowImg, 0, 0);
+        for (let r = 1; r < nl; r++) this.wfq.putImageData(rowImg, 0, r);   // the same newest line fills the gap
       }
       sp.newLines = 0;
     }

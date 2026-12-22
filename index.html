@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="hf9000ph-version" content="3.25 beta" data-build="2026-12-22 11:43">
+<meta name="hf9000ph-version" content="3.29 beta" data-build="2026-12-22 16:33">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>G4ADF HF-9000PH · Universal HF Transceiver Console</title>
 <!--
@@ -101,7 +101,7 @@ ul.checks { line-height: 1.8; color: #cfd3da; }
 </style>
 </head>
 <body>
-<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 3.25 BETA &middot; BUILT 22.12.2026 11:43</div></div>
+<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 3.29 BETA &middot; BUILT 22.12.2026 16:33</div></div>
 <div id="stage"></div>
 <div id="tip"><div id="tipTitle"></div><div id="tipHelp"></div></div>
 <div id="windows"></div>
@@ -25490,7 +25490,8 @@ registerProcessor('rade-down8k', Down8k);
     // beside the main dial: its step, and its click sound
     { id: "step", label: "STEP", x: 316, y: 100, w: 18, h: 8 },
     { id: "clicks", label: "CLICKS", x: 316, y: 113, w: 18, h: 8 },
-    { id: "voice", label: "VOICE", x: 316, y: 126, w: 18, h: 8 }
+    { id: "voice", label: "VOICE", x: 316, y: 126, w: 18, h: 8 },
+    { id: "tips", label: "TIPS", x: 316, y: 139, w: 18, h: 8 }
   ];
   var POWER = { x: 14, y: 31, r: 5.2 };
   var PTT = { x: 420, y: 158, r: 10 };
@@ -26300,7 +26301,52 @@ registerProcessor('rade-down8k', Down8k);
       mf.userData.ctl = { type: "meter" };
       this.pick.push(mf);
       this.scene.add(mf);
+      this.meterMesh = mf;
       this.glass(METER, 0.3, 0.07);
+      this.makeOverlays();
+    }
+    /* ---------------- live screens (3.26) ----------------
+       The display and the S-meter are shown as flat 2D pictures laid exactly over their windows in the 3D panel
+       (the camera never moves), so the waterfall and the needle never force the whole 3D panel to be drawn again.
+       The pictures let the pointer through: clicks still reach the 3D panel underneath, exactly as before. */
+    makeOverlays() {
+      this.overlays = [];
+      for (const [mesh, cv, sheen] of [[this.tftMesh, this.tftCanvas, 0.07], [this.meterMesh, this.meterCanvas, 0.1]]) {
+        const d = document.createElement("div");
+        d.className = "liveScreen";
+        d.style.cssText = `position:absolute;left:0;top:0;width:${cv.width}px;height:${cv.height}px;transform-origin:0 0;pointer-events:none;z-index:1;display:none`;
+        cv.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;display:block";
+        const g = document.createElement("div");
+        g.style.cssText = `position:absolute;inset:0;background:linear-gradient(160deg, rgba(255,255,255,${sheen}) 0%, rgba(255,255,255,${sheen * 0.35}) 22%, rgba(255,255,255,0) 45%);mix-blend-mode:screen`;
+        d.append(cv, g);
+        this.container.appendChild(d);
+        this.overlays.push({ d, mesh, w: cv.width, h: cv.height });
+      }
+      if (getComputedStyle(this.container).position === "static") this.container.style.position = "relative";
+    }
+    /** keeps the live screens on their windows when the panel moves on the page (loading screen gone, window resized, scrolled) */
+    trackOverlays() {
+      const el = this.renderer.domElement, cb = this.container.getBoundingClientRect(), b = el.getBoundingClientRect();
+      const key = [b.left - cb.left, b.top - cb.top, b.width, b.height].map(Math.round).join(",");
+      if (key !== this.ovKey) {
+        this.ovKey = key;
+        this.placeOverlays();
+      }
+    }
+    placeOverlays() {
+      if (!this.overlays) return;
+      const el = this.renderer.domElement, cb = this.container.getBoundingClientRect(), b = el.getBoundingClientRect(), v = new Vector3();
+      this.scene.updateMatrixWorld(true);
+      this.camera.updateMatrixWorld(true);
+      for (const o of this.overlays) {
+        const g = o.mesh.geometry.parameters, pts = [[-g.width / 2, g.height / 2], [g.width / 2, g.height / 2], [-g.width / 2, -g.height / 2], [g.width / 2, -g.height / 2]].map(([x, y]) => {
+          o.mesh.localToWorld(v.set(x, y, 0));
+          v.project(this.camera);
+          return [(v.x + 1) / 2 * b.width + b.left - cb.left, (1 - v.y) / 2 * b.height + b.top - cb.top];
+        });
+        o.d.style.transform = matrix3d(o.w, o.h, pts);
+        o.d.style.display = "block";
+      }
     }
     /* ---------------- camera: transceiver fills ~95 % of the width ---------------- */
     fit() {
@@ -26319,10 +26365,28 @@ registerProcessor('rade-down8k', Down8k);
       this.camera.position.set(0, Math.sin(elev) * dist - 0.4, Math.cos(elev) * dist);
       this.camera.lookAt(0, -0.35, 0);
       this.camera.updateProjectionMatrix();
+      this.placeOverlays();
+      this.dirty = true;
+      this.shadowN = 3;
     }
     /** Shadows only need redrawing when something moves (a knob turns, a button is pressed). */
+    /** a short fingerprint of everything that can change on the 3D panel: the panel is drawn again only when it changes */
+    signature() {
+      const a = [this.quality];
+      for (const k of Object.values(this.knobs)) a.push(Math.round(k.angle * 2e3));
+      for (const o of Object.values(this.buttons)) {
+        a.push(Math.round(o.grp.position.z * 1e3));
+        if (o.ledMat) a.push(o.ledMat.color.getHex(), Math.round(o.lmat.emissiveIntensity * 100), o.lmat.emissive.getHex(), o.lmat.opacity);
+        if (o.ringMat) a.push(o.ringMat.color.getHex());
+      }
+      for (const m of Object.values(this.leds)) a.push(m.color.getHex());
+      return a.join(",");
+    }
     render(moving) {
-      if (moving || (this._sf++ & 15) === 0) this.renderer.shadowMap.needsUpdate = true;
+      if (this.shadowN > 0) {
+        this.shadowN--;
+        this.renderer.shadowMap.needsUpdate = true;
+      }
       if (this.quality >= 2) {
         this.renderer.setRenderTarget(null);
         this.renderer.render(this.scene, this.camera);
@@ -26341,6 +26405,26 @@ registerProcessor('rade-down8k', Down8k);
       this.fit();
     }
   };
+  function matrix3d(w, h, p) {
+    const adj = (m) => [m[4] * m[8] - m[5] * m[7], m[2] * m[7] - m[1] * m[8], m[1] * m[5] - m[2] * m[4], m[5] * m[6] - m[3] * m[8], m[0] * m[8] - m[2] * m[6], m[2] * m[3] - m[0] * m[5], m[3] * m[7] - m[4] * m[6], m[1] * m[6] - m[0] * m[7], m[0] * m[4] - m[1] * m[3]];
+    const mul = (a, b) => {
+      const c = Array(9);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
+        let s2 = 0;
+        for (let k = 0; k < 3; k++) s2 += a[3 * i + k] * b[3 * k + j];
+        c[3 * i + j] = s2;
+      }
+      return c;
+    };
+    const mv = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+    const basis = (x1, y1, x2, y2, x3, y3, x4, y4) => {
+      const m = [x1, x2, x3, y1, y2, y3, 1, 1, 1], v = mv(adj(m), [x4, y4, 1]);
+      return mul(m, [v[0], 0, 0, 0, v[1], 0, 0, 0, v[2]]);
+    };
+    const s = basis(0, 0, w, 0, 0, h, w, h), d = basis(p[0][0], p[0][1], p[1][0], p[1][1], p[2][0], p[2][1], p[3][0], p[3][1]);
+    const t = mul(d, adj(s)).map((x, i, a) => x / a[8]);
+    return `matrix3d(${t[0]},${t[3]},0,${t[6]},${t[1]},${t[4]},0,${t[7]},0,0,1,0,${t[2]},${t[5]},0,${t[8]})`;
+  }
 
   // src/ui/tft.js
   var THEMES = {
@@ -26601,8 +26685,14 @@ registerProcessor('rade-down8k', Down8k);
         const pc = ["RTTY", "RADE"].filter(() => ok("USB") || ok("USB-D") || ok("DATA")), cur = rade ? "RADE" : rtty ? "RTTY" : st.mode;
         let mx = kx + w + 34;
         const maxX = 1170, rows = [["", caps.filter((m) => m !== "RTTY" || !pc.includes("RTTY"))], ["PC", pc]];
-        let my = 280;
-        q.font = `700 21px ${FONT_UI}`;
+        const avail = maxX - (kx + w + 34), rowW = (fs) => {
+          q.font = `700 ${fs}px ${FONT_UI}`;
+          return rows[0][1].reduce((t2, m) => t2 + q.measureText(m).width + 14, 0);
+        };
+        let fsz = 21;
+        while (fsz > 15 && rowW(fsz) > avail) fsz--;
+        let my = 279;
+        q.font = `700 ${fsz}px ${FONT_UI}`;
         for (const [label, list] of rows) {
           if (!list.length) continue;
           if (label) {
@@ -26614,21 +26704,21 @@ registerProcessor('rade-down8k', Down8k);
             const mw = q.measureText(m).width + 12;
             if (mx + mw > maxX) {
               mx = kx + w + 34;
-              my += 26;
+              my += fsz + 5;
             }
             const on = m === cur;
             if (on) {
               q.fillStyle = "rgba(255,255,255,.14)";
-              roundRect2(q, mx - 4, my - 20, mw, 26, 5);
+              roundRect2(q, mx - 4, my - fsz, mw, fsz + 5, 5);
               q.fill();
             }
             q.fillStyle = on ? th.accent : th.text;
             q.fillText(m, mx + 2, my);
-            this.modeRects.push({ x: mx - 4, y: my - 21, w: mw, h: 27, m });
+            this.modeRects.push({ x: mx - 4, y: my - fsz - 1, w: mw, h: fsz + 6, m });
             mx += mw + 2;
           }
           mx = kx + w + 34;
-          my += 28;
+          my += fsz + 6;
         }
       }
       const rx = 1210;
@@ -26858,7 +26948,9 @@ registerProcessor('rade-down8k', Down8k);
           }
         }
         const rowImg = this.wfq.createImageData(w, 1), rd = rowImg.data, L = this.lut;
-        for (let k = 0; k < sp.newLines; k++) {
+        const nl = Math.min(sp.newLines, 4);
+        if (nl > 1) this.wfq.drawImage(this.wf, 0, nl - 1);
+        for (let k = 0; k < Math.min(nl, 1); k++) {
           this.wfq.drawImage(this.wf, 0, 1);
           const src = sp.wfLine || data;
           for (let i = 0; i < w; i++) {
@@ -26872,6 +26964,7 @@ registerProcessor('rade-down8k', Down8k);
             rd[i * 4 + 3] = 255;
           }
           this.wfq.putImageData(rowImg, 0, 0);
+          for (let r = 1; r < nl; r++) this.wfq.putImageData(rowImg, 0, r);
         }
         sp.newLines = 0;
       }
@@ -27008,7 +27101,11 @@ registerProcessor('rade-down8k', Down8k);
       }
       this.pos = clamp2(this.pos, -0.02, 1.1);
       this.peak = Math.max(this.pos, this.peak - dt * 0.25);
-      this.draw(fn, rd);
+      const key = [Math.round(this.pos * 2e3), Math.round(this.peak * 500), fn, rd.label, rd.text, this.ctx.powered(), s.get("meterStyle"), s.get("theme"), JSON.stringify(s.get("bright"))].join("|");
+      if (key !== this.drawKey) {
+        this.drawKey = key;
+        this.draw(fn, rd);
+      }
     }
     draw(fn, rd) {
       const q = this.q, W = this.c.width, H = this.c.height, s = this.ctx.settings, br = s.get("bright").meter, powered = this.ctx.powered();
@@ -29212,7 +29309,7 @@ function pcm(m) {
   };
 
   // src/version.js
-  var VERSION = "3.25 beta";
+  var VERSION = "3.29 beta";
   var WL_VERSION = "3.7";
 
   // src/ptc/station.js
@@ -30850,9 +30947,9 @@ registerProcessor('rtty-fsk', RttyFsk);
     }
     print(s, kind) {
       const t = this.text, last = t[t.length - 1];
-      if (last && last.k === kind) last.s += s;
+      if (last && last.k === kind && last.s.length < 1500) last.s += s;
       else t.push({ k: kind, s });
-      if (t.length > 400) t.splice(0, t.length - 400);
+      if (t.length > 20) t.splice(0, t.length - 20);
       if (kind === "rx") {
         const recent = t.filter((x) => x.k === "rx").slice(-3).map((x) => x.s).join("").slice(-300), c = findCall(recent);
         if (c && c !== this.app.settings.get("operator").call) this.heard = c;
@@ -31120,14 +31217,14 @@ registerProcessor('rtty-fsk', RttyFsk);
       }
       if (e.detail.clear) return render();
       const d = e.detail, last = rx.lastElementChild;
-      if (last && last.className === "k-" + d.kind) last.textContent += d.s;
+      if (last && last.className === "k-" + d.kind && last.textContent.length < 1500) last.firstChild && last.firstChild.appendData ? last.firstChild.appendData(d.s) : last.textContent += d.s;
       else {
         const s = document.createElement("span");
         s.className = "k-" + d.kind;
         s.textContent = d.s;
         rx.appendChild(s);
       }
-      if (rx.childNodes.length > 420) render();
+      if (rx.childNodes.length > 24) render();
       rx.scrollTop = rx.scrollHeight;
     };
     const put = (id, k, val) => {
@@ -31294,7 +31391,16 @@ registerProcessor('rtty-fsk', RttyFsk);
       return w;
     }
     open(n, tab) {
-      window.__hfStep && window.__hfStep("window " + n);
+      const t0 = performance.now();
+      try {
+        return this.openInner(n, tab);
+      } finally {
+        const ms = performance.now() - t0;
+        window.__hfBusy = (window.__hfBusy || 0) + ms;
+        window.__hfStep && window.__hfStep("window " + n + " \u2013 opened in " + Math.round(ms) + " ms");
+      }
+    }
+    openInner(n, tab) {
       const f = { settings: () => this.settings(tab), cw: () => this.cw(), memories: () => this.memories(), log: () => this.logbook(), keypad: () => this.keypad(), digi: () => this.digi(), pactor: () => this.pactor.open(tab) }[n];
       if (f) f();
     }
@@ -31318,7 +31424,16 @@ registerProcessor('rtty-fsk', RttyFsk);
       this.tab(t);
     }
     tab(t) {
-      window.__hfStep && window.__hfStep("SETTINGS tab " + t);
+      const t0 = performance.now();
+      try {
+        return this.tabInner(t);
+      } finally {
+        const ms = performance.now() - t0;
+        window.__hfBusy = (window.__hfBusy || 0) + ms;
+        window.__hfStep && window.__hfStep("SETTINGS tab " + t + " \u2013 drawn in " + Math.round(ms) + " ms, " + (this.$("setBody") ? this.$("setBody").querySelectorAll("input:not([type=checkbox]):not([type=range]), textarea").length : 0) + " text boxes");
+      }
+    }
+    tabInner(t) {
       const A = this.app, s = A.settings, r = A.radio, p = r.profile, rc = r.cfg, body = this.$("setBody");
       this.curTab = t;
       if (t === "connect" || t === "sound") {
@@ -32535,6 +32650,8 @@ registerProcessor('rtty-fsk', RttyFsk);
         return r.supports(id) ? { title: "XIT  \xB7  " + onOff(st.xit), help: "Transmit incremental tuning: moves only your transmit frequency. Set the offset with the RIT / XIT knob." } : notHere("XIT");
       case "step":
         return { title: "STEP  \xB7  " + stepTxt(s.get("step")), help: "Chooses how far one click of the main dial moves the frequency. The S key does the same." };
+      case "tips":
+        return { title: "HELP TIPS  \xB7  " + (A.settings.get("helpTips") === false ? "OFF" : "ON"), help: "These help tips over the knobs and buttons. Press to switch them off or on again (also in SETTINGS \u2192 Display)." };
       case "voice": {
         const v = A.voice || {};
         return { title: "VOICE  \xB7  " + (v.on ? "LISTENING" : "OFF"), help: v.on ? 'Say "Radio" and a command, for example "Radio, forty metres" or "Radio, upper sideband". "Stop" always works. If the box is hidden, press VOICE (or V) to show it again; otherwise it stops listening.' : 'Control the radio by voice through the PC microphone. Say "Radio" and a command. Recognition runs on this PC in Chrome. Key: V' };
@@ -33477,7 +33594,10 @@ registerProcessor('rtty-fsk', RttyFsk);
   crumbs.clean = false;
   crumbs.start = (/* @__PURE__ */ new Date()).toISOString();
   crumbSave();
+  window.__hfBusy = 0;
+  var LOG = (...a) => console.info("%c[HF-9000PH]", "color:#e8a030;font-weight:bold", ...a);
   window.__hfStep = (t) => {
+    LOG(t);
     crumbs.steps.push((/* @__PURE__ */ new Date()).toTimeString().slice(0, 8) + "  " + t);
     if (crumbs.steps.length > 25) crumbs.steps.shift();
     crumbs.alive = Date.now();
@@ -33489,11 +33609,16 @@ registerProcessor('rtty-fsk', RttyFsk);
   });
   if (lastRun) noteErr("LAST SESSION ENDED WITHOUT CLOSING (stuck or crashed?) \u2013 its last steps: " + lastRun.steps.slice(-10).join("  |  "));
   {
-    let tick = performance.now();
+    let tick = performance.now(), busy0 = 0;
     setInterval(() => {
-      const now2 = performance.now(), gap = now2 - tick;
+      const now2 = performance.now(), gap = now2 - tick, own = window.__hfBusy - busy0;
       tick = now2;
-      if (gap > 3e3) noteErr("Page stuck for " + (gap / 1e3).toFixed(1) + " s after: " + (crumbs.steps.slice(-3).join("  |  ") || "(start)"));
+      busy0 = window.__hfBusy;
+      if (gap > 1500) {
+        const msg = "Page stuck for " + (gap / 1e3).toFixed(1) + " s \u2013 the HF-9000PH's own code used " + (own / 1e3).toFixed(2) + " s of it" + (own < gap * 0.3 ? " (the rest was outside the HF-9000PH: an extension such as Dragon, other tabs, or the graphics card)" : "") + ". Just before: " + (crumbs.steps.slice(-3).join("  |  ") || "(start)");
+        console.warn("[HF-9000PH] " + msg);
+        if (gap > 3e3) noteErr(msg);
+      }
     }, 500);
   }
   window.addEventListener("unhandledrejection", (e) => noteErr("Unhandled: " + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
@@ -33535,6 +33660,9 @@ registerProcessor('rtty-fsk', RttyFsk);
       this.knobVals = {};
       this.local = { mute: false, notch: false, lock: false, nb: false, nr: false, anf: false, agc: "off", moni: false };
       this.panel = new FrontPanel($("stage"), { test: TEST });
+      this.settings.addEventListener("change", () => {
+        if (this.panel) this.panel.dirty = true;
+      });
       const ctx = { radio: this.radio, settings: this.settings, spectrum: this.spectrum, tx: this.tx, rade: this.rade, rtty: this.rtty, powered: () => this.powered };
       this.tft = new TFTRenderer(this.panel.tftCanvas, ctx);
       this.meter = new MeterManager(this.panel.meterCanvas, ctx);
@@ -33578,6 +33706,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       };
       addEventListener("pointerdown", go, { once: true, capture: true });
       addEventListener("keydown", go, { once: true, capture: true });
+      console.info("%c[HF-9000PH]", "color:#e8a030;font-weight:bold", "version " + VERSION + " started. Debug lines: every button, window and SETTINGS tab is listed here with how long it took; a stuck page is reported with how much of the time was the HF-9000PH itself.");
       if (lastRun && !TEST) setTimeout(() => this.toast("Last time the HF-9000PH stopped without closing normally. Its last steps are in SETTINGS \u2192 Diagnostics \u2192 problem report: " + lastRun.steps.slice(-3).map((x) => x.slice(10)).join(" \u2192 "), "warn", 15e3), 2500);
       if (TEST) {
         window.HF = this;
@@ -33776,18 +33905,38 @@ registerProcessor('rtty-fsk', RttyFsk);
       }
     }
     frame(dt, now2) {
+      const t0 = performance.now();
+      try {
+        this.frameInner(dt, now2);
+      } finally {
+        window.__hfBusy += performance.now() - t0;
+      }
+    }
+    frameInner(dt, now2) {
       this.updateIq();
       if (this.rade.active) {
         this.rade.applySideband(false);
         this.rade.setVolume();
       }
-      this.spectrum.prepare(this.radio, Math.round(this.tft.W - 28));
-      this.tft.draw(now2);
-      this.panel.tftTex.needsUpdate = true;
+      if (TEST || now2 - (this.tftT || 0) >= 32) {
+        this.tftT = now2;
+        this.spectrum.prepare(this.radio, Math.round(this.tft.W - 28));
+        this.tft.draw(now2);
+      }
       this.meter.update(dt);
-      this.panel.meterTex.needsUpdate = true;
+      if ((this.frames & 15) === 0 || TEST) this.panel.trackOverlays();
       this.animate(dt);
-      this.panel.render(this.moving);
+      const sig = this.panel.signature();
+      if (TEST || this.panel.dirty || this.moving || sig !== this.panelSig) {
+        if (TEST) {
+          this.panel.tftTex.needsUpdate = true;
+          this.panel.meterTex.needsUpdate = true;
+        }
+        this.panel.render(this.moving);
+        this.panelSig = sig;
+        this.panel.dirty = false;
+        this.renders = (this.renders || 0) + 1;
+      }
     }
     /* ---------------- knobs ---------------- */
     knobDef(id) {
@@ -33917,6 +34066,14 @@ registerProcessor('rtty-fsk', RttyFsk);
     /* ---------------- buttons ---------------- */
     press(id) {
       window.__hfStep && window.__hfStep("button " + id);
+      const t0 = performance.now();
+      try {
+        return this.pressInner(id);
+      } finally {
+        window.__hfBusy += performance.now() - t0;
+      }
+    }
+    pressInner(id) {
       const r = this.radio, st = r.state, s = this.settings;
       if (id === "power") {
         this.powered = !this.powered;
@@ -33997,6 +34154,15 @@ registerProcessor('rtty-fsk', RttyFsk);
         case "voice":
           this.voice.toggle();
           return;
+        case "tips": {
+          const on = this.settings.get("helpTips") === false;
+          this.hideTip();
+          this.settings.set("helpTips", on);
+          const cb = $("d_tips");
+          if (cb) cb.checked = on;
+          this.toast(on ? "Help tips on" : "Help tips off \u2013 press TIPS to bring them back", "info", 2500);
+          return;
+        }
         case "clicks": {
           const on = !this.settings.get("encoderClicks");
           this.settings.set("encoderClicks", on);
@@ -34263,6 +34429,10 @@ registerProcessor('rtty-fsk', RttyFsk);
             break;
           case "clicks":
             on = !!this.settings.get("encoderClicks");
+            col = 6029194;
+            break;
+          case "tips":
+            on = this.settings.get("helpTips") !== false;
             col = 6029194;
             break;
           case "voice":
