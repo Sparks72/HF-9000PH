@@ -23,6 +23,10 @@
 - **EXPAND** gives the scope and waterfall the full width of the panel.
 - **Winlink e-mail over the radio's own USB cable (ARDOP)** – no extra modem. Choose a
   gateway, press **Check mail**. *New, and not yet tried on the air: testers wanted!*
+- **Quick tune on the QMX / QMX+** *(new in 4.4)*: in CW turn **KEY SPEED** down to 0 and the
+  key works as a straight key – hold it down for a carrier to tune with. Turn the speed up
+  again and the keyer is back. The radio's own key makes this carrier, so **TX ENABLE**
+  does not block it.
 - **No more stalling settings pages** with dictation programs and other browser
   extensions that read the page.
 
@@ -156,7 +160,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The loading screen shows the version and when it
-was built (for example *VERSION 4.3 BETA*), and so does
+was built (for example *VERSION 4.4 BETA*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## Source

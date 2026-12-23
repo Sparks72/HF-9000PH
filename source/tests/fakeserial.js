@@ -34,7 +34,7 @@
       else if (c === 'PC;') this.reply(this.tx ? 'PC48;' : 'PC0;');
       else if (c === 'SW;') this.reply(this.tx ? 'SW135;' : 'SW;');
       else if (c === 'ID;') this.reply('ID020;'); else if (c === 'VN;') this.reply('VN1_04_014QMX;');
-      else if (c === 'AG;') this.reply('AG0400;'); else if (c === 'RG;') this.reply('RG63;'); else if (c === 'KS;') this.reply('KS20;');
+      else if (c === 'AG;') this.reply('AG0400;'); else if (c === 'RG;') this.reply('RG63;'); else if (c === 'KS;') this.reply('KS' + (this.ks ?? '20') + ';'); else if (/^KS\d+;$/.test(c)) this.ks = c.slice(2, -1);
       else if (/^SP[01];$/.test(c)) { this.rxB = false; this.txB = c[2] === '1'; }   // QMX split: receive A, transmit B
       else if (/^F[RT][01];$/.test(c)) { if (c[1] === 'R') this.rxB = this.txB = c[2] === '1'; else this.txB = c[2] === '1'; }
       else if (/^RT[01];$/.test(c)) this.rit = c[2] === '1';

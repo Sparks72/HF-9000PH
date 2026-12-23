@@ -25,7 +25,7 @@ const KNOB_HELP = {
   nrLevel: local => local ? 'Strength of the PC\'s noise reduction and noise blanker. Switch them on with NR and NB.' : 'Strength of the radio\'s noise reduction. Switch it on with NR.',
   notchFreq: () => 'The tone the manual notch removes. Switch the notch on with M.NOTCH.',
   cwPitch: () => 'Your CW tone. The CW filter is centred on it.',
-  cwSpeed: local => local ? 'Morse speed for text sent from the CW window.' : 'Speed of the radio\'s CW keyer, also used for text sent from the CW window.',
+  cwSpeed: (local, A) => local ? 'Morse speed for text sent from the CW window.' : 'Speed of the radio\'s CW keyer, also used for text sent from the CW window.' + (A && A.radio.profile.caps.straight0 ? ' Turned down to 0 the key works as a straight key: hold it down for a carrier to tune with.' : ''),
 };
 
 const MODE_HELP = {
@@ -72,7 +72,7 @@ export function tipFor(A, ctl, extra = {}) {
     const d = A.knobDef(id); if (!d) return null;
     const route = A.ctlRoute(id);
     const title = knobLine(A, id, A.knobVals[id] ?? d.get());
-    const help = route === 'none' ? 'The ' + rn + ' ' + A.unsupportedReason(id) + '.' : (KNOB_HELP[id] ? KNOB_HELP[id](route === 'local') : '') + (route === 'local' && !['af', 'mic', 'monLevel', 'cwSpeed', 'cwPitch'].includes(id) && A.audio.source === 'none' ? ' Works once the radio\'s sound comes into the PC (AUDIO button).' : '');
+    const help = route === 'none' ? 'The ' + rn + ' ' + A.unsupportedReason(id) + '.' : (KNOB_HELP[id] ? KNOB_HELP[id](route === 'local', A) : '') + (route === 'local' && !['af', 'mic', 'monLevel', 'cwSpeed', 'cwPitch'].includes(id) && A.audio.source === 'none' ? ' Works once the radio\'s sound comes into the PC (AUDIO button).' : '');
     return { title, help };
   }
   if (ctl.type === 'button') return buttonTip(A, id);

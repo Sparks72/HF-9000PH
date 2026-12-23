@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="hf9000ph-version" content="4.3 beta" data-build="2026-12-23 00:14">
+<meta name="hf9000ph-version" content="4.4 beta" data-build="2026-12-23 17:47">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>G4ADF HF-9000PH · Universal HF Transceiver Console</title>
 <!--
@@ -183,7 +183,7 @@ new FontFace('Inter Display', 'url(data:font/otf;base64,T1RUTwAMAIAAAwBAQ0ZGII0J
 </script>
 </head>
 <body>
-<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 4.3 BETA &middot; BUILT 23.12.2026 00:14</div></div>
+<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 4.4 BETA &middot; BUILT 23.12.2026 17:47</div></div>
 <div id="stage"></div>
 <div id="tip"><div id="tipTitle"></div><div id="tipHelp"></div></div>
 <div id="windows"></div>
@@ -20090,7 +20090,7 @@ registerProcessor('rade-down8k', Down8k);
           if (this.has("PC") && !k.pcIsReading) S("PC" + pad(clamp2(v, k.pwrMin, k.pwrMax), 3) + ";");
           break;
         case "cwSpeed":
-          if (this.has("KS")) S("KS" + pad(clamp2(v, 5, 60), k.ksDigits) + ";");
+          if (this.has("KS")) S("KS" + pad(clamp2(v, k.ksMin ?? 5, 60), k.ksDigits) + ";");
           break;
         case "nb":
           if (this.has("NB")) S("NB" + (v ? 1 : 0) + ";");
@@ -20139,6 +20139,7 @@ registerProcessor('rade-down8k', Down8k);
     rgDigits: 2,
     pcIsReading: true,
     ksDigits: 2,
+    ksMin: 0,
     ftIsSplit: false,
     splitViaFR2: false,
     splitViaSP: true,
@@ -20925,6 +20926,7 @@ registerProcessor('rade-down8k', Down8k);
         cwText: true,
         radioTimeout: true,
         iq: true,
+        straight0: true,
         controls: C("af", "rf", "cwSpeed", "vfoAB", "swap", "aeqb", "split", "rit", "tx", "cwText", "vox", "meterS", "meterPo", "meterSwr")
       }
     },
@@ -20944,6 +20946,7 @@ registerProcessor('rade-down8k', Down8k);
         cwText: true,
         radioTimeout: true,
         iq: true,
+        straight0: true,
         controls: C("af", "rf", "cwSpeed", "vfoAB", "swap", "aeqb", "split", "rit", "tx", "cwText", "vox", "meterS", "meterPo", "meterSwr")
       }
     },
@@ -25472,8 +25475,8 @@ function pcm(m) {
   };
 
   // src/flat/version.js
-  var VERSION = "4.3 beta";
-  var WL_VERSION = "4.3";
+  var VERSION = "4.4 beta";
+  var WL_VERSION = "4.4";
 
   // src/ptc/station.js
   var PACTOR_CH = 31;
@@ -29035,6 +29038,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       }
       if (!A.radio.supports("cwText")) return A.toast("This radio has no CAT keyer for text", "info");
       if (!["CW", "CW-R"].includes(A.radio.state.mode)) return A.toast("Select CW mode first", "info");
+      if (A.radio.state.cwSpeed === 0) return A.toast("Key speed is 0 (straight key) \u2013 turn KEY SPEED up to send text", "warn", 5e3);
       const why = A.tx.blockReason();
       if (why) return A.toast(why, "warn");
       A.radio.sendCW(text);
@@ -29553,7 +29557,7 @@ registerProcessor('rtty-fsk', RttyFsk);
     nrLevel: (local) => local ? "Strength of the PC's noise reduction and noise blanker. Switch them on with NR and NB." : "Strength of the radio's noise reduction. Switch it on with NR.",
     notchFreq: () => "The tone the manual notch removes. Switch the notch on with M.NOTCH.",
     cwPitch: () => "Your CW tone. The CW filter is centred on it.",
-    cwSpeed: (local) => local ? "Morse speed for text sent from the CW window." : "Speed of the radio's CW keyer, also used for text sent from the CW window."
+    cwSpeed: (local, A) => local ? "Morse speed for text sent from the CW window." : "Speed of the radio's CW keyer, also used for text sent from the CW window." + (A && A.radio.profile.caps.straight0 ? " Turned down to 0 the key works as a straight key: hold it down for a carrier to tune with." : "")
   };
   var MODE_HELP = {
     LSB: "Lower sideband voice \u2013 usual below 10 MHz.",
@@ -29608,7 +29612,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       if (!d) return null;
       const route = A.ctlRoute(id);
       const title = knobLine(A, id, A.knobVals[id] ?? d.get());
-      const help = route === "none" ? "The " + rn + " " + A.unsupportedReason(id) + "." : (KNOB_HELP[id] ? KNOB_HELP[id](route === "local") : "") + (route === "local" && !["af", "mic", "monLevel", "cwSpeed", "cwPitch"].includes(id) && A.audio.source === "none" ? " Works once the radio's sound comes into the PC (AUDIO button)." : "");
+      const help = route === "none" ? "The " + rn + " " + A.unsupportedReason(id) + "." : (KNOB_HELP[id] ? KNOB_HELP[id](route === "local", A) : "") + (route === "local" && !["af", "mic", "monLevel", "cwSpeed", "cwPitch"].includes(id) && A.audio.source === "none" ? " Works once the radio's sound comes into the PC (AUDIO button)." : "");
       return { title, help };
     }
     if (ctl.type === "button") return buttonTip(A, id);
@@ -31011,7 +31015,8 @@ registerProcessor('rtty-fsk', RttyFsk);
         monLevel: Object.assign(lvl2("monLevel", true), { localFn: (v) => this.txAudio.setMonitor(this.local.moni, v) }),
         nrLevel: Object.assign(lvl2("nrLevel", true), { localFn: (v) => this.audio.setDsp({ nrLevel: v, nbLevel: v }) }),
         pwr: { min: caps.qrp ? 0.5 : 5, max: Math.min(caps.maxPower, this.settings.get("maxPower") || caps.maxPower), get: () => st.pwr ?? this.knobVals.pwr ?? caps.maxPower, fmt: (v) => v.toFixed(caps.qrp ? 1 : 0) + " W" },
-        cwSpeed: { min: 5, max: 60, get: () => st.cwSpeed ?? cw.wpm, fmt: (v) => Math.round(v) + " WPM", localFn: (v) => this.settings.patch("cw", { wpm: Math.round(v) }), local: true },
+        // speed 0 on the QMX = straight key: the key gives a steady carrier for tuning; the keyer returns with the speed
+        cwSpeed: { min: caps.straight0 ? 0 : 5, max: 60, get: () => st.cwSpeed ?? cw.wpm, fmt: (v) => Math.round(v) ? Math.round(v) + " WPM" : "STRAIGHT", localFn: (v) => this.settings.patch("cw", { wpm: Math.round(v) }), local: true },
         cwPitch: { min: 300, max: 1e3, get: () => st.cwPitch ?? cw.pitch, fmt: (v) => Math.round(v / 10) * 10 + " Hz", localFn: (v) => {
           this.settings.patch("cw", { pitch: Math.round(v / 10) * 10 });
           this.audio.cwConfig({ pitch: Math.round(v / 10) * 10 });

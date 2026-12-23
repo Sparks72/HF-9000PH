@@ -369,6 +369,7 @@ export class Windows {
     if (this.practice || !A.radio.connected) { A.audio.start().then(() => A.audio.playMorse(text, c.wpm, c.pitch)); return; }
     if (!A.radio.supports('cwText')) return A.toast('This radio has no CAT keyer for text', 'info');
     if (!['CW', 'CW-R'].includes(A.radio.state.mode)) return A.toast('Select CW mode first', 'info');
+    if (A.radio.state.cwSpeed === 0) return A.toast('Key speed is 0 (straight key) – turn KEY SPEED up to send text', 'warn', 5000);
     const why = A.tx.blockReason(); if (why) return A.toast(why, 'warn');
     A.radio.sendCW(text); A.toast('Sending: ' + text, 'info', 1500);
   }

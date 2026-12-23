@@ -64,6 +64,14 @@ async def main():
         await btn('setup'); await pg.mouse.click(4,430); await w(); ok(await ev("HF.win.stack.length")==0,'click beside the panel closes the window')
         await ev("HF.settings.set('helpTips',true)"); await pg.hover('[data-id="nar"]'); await w(); ok('NAR' in await pg.inner_text('#tip'),'help tip on a new button'); await pg.hover('[data-id="nb"]'); await w(); ok('NOISE BLANKER' in await pg.inner_text('#tip'),'help tip on a shared button')
         await btn('tips'); await pg.hover('[data-id="nr"]'); await w(); ok(not await pg.is_visible('#tip'),'TIPS switches the tips off'); await btn('tips')
+        # key speed down to 0 = straight key (QMX)
+        await w(1500); kb=await pg.locator('[data-knob="cwSpeed"]').bounding_box(); await pg.mouse.move(kb['x']+kb['width']/2,kb['y']+kb['height']/2)
+        for i in range(30): await pg.mouse.wheel(0,100); await w(120)
+        await w(2500); t=await pg.inner_text('#rig'); ok(await ev("SIM.sim.ks")=='00' and await ev("HF.radio.state.cwSpeed")==0 and 'STRAIGHT' in t,'KEY SPEED turns down to 0: the radio gets KS00, STRAIGHT is shown',await ev("[SIM.sim.ks,HF.radio.state.cwSpeed]"))
+        await ev("HF.radio.setMode('CW')"); await w(800); n=await ev("SIM.sim.log.length"); await ev("HF.win.cwSend('TEST')"); await w(500); ok(not await ev("SIM.sim.log.slice(%d).some(x=>(typeof x==='string'?x:new TextDecoder().decode(new Uint8Array(x))).startsWith('KY'))"%n) and 'straight key' in await pg.inner_text('body'),'at speed 0 no text is sent, with an explanation')
+        await pg.screenshot(path='/tmp/vt/ks0.png')
+        for i in range(17): await pg.mouse.wheel(0,-100); await w(120)
+        await w(2500); v=await ev("HF.radio.state.cwSpeed"); ok(15<=v<=25 and int(await ev("SIM.sim.ks"))==v,'turned up again: normal speed',v); await ev("HF.radio.setMode('USB')"); await w(700)
         # settings boxes: text boxes only while they are being edited
         nt="[...document.querySelectorAll('#windows input[data-tx]')].filter(e=>e.type!=='button').length"
         await btn('setup'); await pg.click('.tabs button[data-t="radio"]'); await w(); ok(await ev(nt)==0 and await pg.locator('#s_call').input_value()=='G0TST','Radio & operator: values shown, no text box yet')

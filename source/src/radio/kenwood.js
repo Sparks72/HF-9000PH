@@ -119,7 +119,7 @@ export class KenwoodDriver extends RadioDriver {
       case 'rf': if (this.has('RG')) S('RG' + pad(clamp(v, 0, 1) * k.rgMax, k.rgDigits) + ';'); break;
       case 'sql': if (this.has('SQ')) S('SQ0' + pad(clamp(v, 0, 1) * 255, 3) + ';'); break;
       case 'pwr': if (this.has('PC') && !k.pcIsReading) S('PC' + pad(clamp(v, k.pwrMin, k.pwrMax), 3) + ';'); break;
-      case 'cwSpeed': if (this.has('KS')) S('KS' + pad(clamp(v, 5, 60), k.ksDigits) + ';'); break;
+      case 'cwSpeed': if (this.has('KS')) S('KS' + pad(clamp(v, k.ksMin ?? 5, 60), k.ksDigits) + ';'); break;
       case 'nb': if (this.has('NB')) S('NB' + (v ? 1 : 0) + ';'); break;
       case 'nr': if (this.has('NR')) S('NR' + (v ? 1 : 0) + ';'); break;
       case 'anf': if (this.has('BC')) S('BC' + (v ? 1 : 0) + ';'); break;
@@ -146,7 +146,7 @@ const QMX_CMDS = ['FA', 'FB', 'FR', 'FT', 'IF', 'MD', 'TQ', 'TX', 'RX', 'KY', 'K
 export const QMX_KW = {
   cmds: new Set(QMX_CMDS), freqDigits: 11,
   modes: { LSB: '1', USB: '2', CW: '3', AM: '5', 'USB-D': '6', DATA: '6', 'CW-R': '7', 'LSB-D': '9' },
-  agMax: 799, rgMax: 100, rgDigits: 2, pcIsReading: true, ksDigits: 2, ftIsSplit: false, splitViaFR2: false, splitViaSP: true,
+  agMax: 799, rgMax: 100, rgDigits: 2, pcIsReading: true, ksDigits: 2, ksMin: 0, ftIsSplit: false, splitViaFR2: false, splitViaSP: true,
   // SM; returns the S-meter in dB. The radio's absolute reference depends on the build, so the operator sets the S9 reading in Settings.
   smToDb: (n, cfg) => n - (cfg.s9Ref ?? 73),
   txMeters: ['PC', 'SW'], slowPoll: ['AG', 'RG', 'KS'],

@@ -257,7 +257,8 @@ class App {
       monLevel: Object.assign(lvl('monLevel', true), { localFn: v => this.txAudio.setMonitor(this.local.moni, v) }),
       nrLevel: Object.assign(lvl('nrLevel', true), { localFn: v => this.audio.setDsp({ nrLevel: v, nbLevel: v }) }),
       pwr: { min: caps.qrp ? .5 : 5, max: Math.min(caps.maxPower, this.settings.get('maxPower') || caps.maxPower), get: () => st.pwr ?? this.knobVals.pwr ?? caps.maxPower, fmt: v => v.toFixed(caps.qrp ? 1 : 0) + ' W' },
-      cwSpeed: { min: 5, max: 60, get: () => st.cwSpeed ?? cw.wpm, fmt: v => Math.round(v) + ' WPM', localFn: v => this.settings.patch('cw', { wpm: Math.round(v) }), local: true },
+      // speed 0 on the QMX = straight key: the key gives a steady carrier for tuning; the keyer returns with the speed
+      cwSpeed: { min: caps.straight0 ? 0 : 5, max: 60, get: () => st.cwSpeed ?? cw.wpm, fmt: v => Math.round(v) ? Math.round(v) + ' WPM' : 'STRAIGHT', localFn: v => this.settings.patch('cw', { wpm: Math.round(v) }), local: true },
       cwPitch: { min: 300, max: 1000, get: () => st.cwPitch ?? cw.pitch, fmt: v => Math.round(v / 10) * 10 + ' Hz', localFn: v => { this.settings.patch('cw', { pitch: Math.round(v / 10) * 10 }); this.audio.cwConfig({ pitch: Math.round(v / 10) * 10 }); this.audio.applyFilters(); }, local: true },
       ifShift: { min: -1200, max: 1200, get: () => st.ifShift ?? this.knobVals.ifShift ?? 0, fmt: v => (v > 0 ? '+' : '') + Math.round(v / 20) * 20 + ' Hz', local: true, localFn: v => this.audio.setIfShift(Math.round(v / 20) * 20) },
       width: { min: 50, max: 4000, get: () => a.bpWidth, fmt: v => Math.round(v / 10) * 10 + ' Hz', localFn: v => { this.settings.patch('audio', { bp: true, bpWidth: Math.round(v), bpCenter: st.mode.startsWith('CW') ? cw.pitch : 1500 }); this.settings.patch('cw', { bw: Math.round(v) }); this.audio.applyFilters(); this.audio.cwConfig({ bw: Math.round(v) }); }, local: true },
