@@ -23,6 +23,16 @@
 - **EXPAND** gives the scope and waterfall the full width of the panel.
 - **Winlink e-mail over the radio's own USB cable (ARDOP)** – no extra modem. Choose a
   gateway, press **Check mail**. *New, and not yet tried on the air: testers wanted!*
+- **DUAL RX** *(new in 4.7)*: hear both VFOs at once on the QMX / QMX+ – the main one in the
+  left ear, the other in the right. Right-click a signal on the scope to put the second VFO
+  there. Both must lie within the 48 kHz the radio sends in I/Q mode. Ears and volume:
+  SETTINGS → Audio (advanced).
+- **TUNE on the QMX / QMX+** *(new in 4.7)*: a CW carrier for 10 seconds at most, with SWR and
+  power in the display. It needs **TX ENABLE**; TUNE, STOP or ESC ends it. It uses the radio's
+  key-down command (KD), which older firmware does not have – the program then says so. The
+  program's own SWR cut-off is off while you tune, so keep the radio's SWR protection on.
+- **The dial always stays in the scope** *(new in 4.7)*, at every zoom in I/Q mode, with a yellow
+  line and triangle; the second VFO has a magenta one.
 - **RTTY tuning cross and scrolling text in the main display** *(new in 4.6)*: press **RTTY**
   and the two crossed ellipses of the old terminal units appear beside the frequency, with an
   arrow that says which way to turn and how far. Click the cross and the radio goes onto the
@@ -85,6 +95,7 @@ frequency digit to tune in that step; **ENT** opens a number pad.
 | QMX / QMX+: CAT both ways, bands, modes, filters, RIT | tested on the air (QMX+) |
 | QMX split (SP1 / SP0) | changed after a user report – not yet tried on the air |
 | QMX / QMX+ I/Q mode: band scope, waterfall, receiver in the PC | tested on the air (QMX+) |
+| **DUAL RX and TUNE** (QMX / QMX+) | **new in 4.7** – tested with a simulated QMX only; **reports welcome** |
 | Receive audio to the PC loudspeakers, scope, waterfall | tested on the air |
 | IC-7300, FT-710, generic Icom / Yaesu / Kenwood | **written from the manuals, never tried on a real radio** |
 | **RADE V1** digital voice (FreeDV's RADE) | **experimental** – decodes in tests; not yet tried on the air |
@@ -167,7 +178,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The loading screen shows the version and when it
-was built (for example *VERSION 4.6 BETA*), and so does
+was built (for example *VERSION 4.7 BETA*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## Source

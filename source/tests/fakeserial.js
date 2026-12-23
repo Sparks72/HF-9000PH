@@ -29,6 +29,7 @@
       else if (c === 'MD;') this.reply('MD' + (M[this.mode] || '2') + ';');
       else if (c.startsWith('MD')) this.mode = MI[c[2]] || this.mode;
       else if (c === 'TX;') this.tx = true; else if (c === 'RX;') this.tx = false;
+      else if (c === 'KD1;' && !this.oldFw) { if (this.mode === 'CW') { this.tx = true; this.key = true; } } else if (c === 'KD0;' && !this.oldFw) this.key = false; else if (c === 'KD;' && !this.oldFw) this.reply('KD' + (this.key ? 1 : 0) + ';');
       else if (c === 'TQ;') this.reply('TQ' + (this.tx ? 1 : 0) + ';');
       else if (c === 'SM;') this.reply('SM' + pad(60 + Math.random() * 20, 3) + ';');
       else if (c === 'PC;') this.reply(this.tx ? 'PC48;' : 'PC0;');

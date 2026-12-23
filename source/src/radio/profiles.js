@@ -34,13 +34,13 @@ export const PROFILES = {
   qmx: {
     name: 'QRP Labs QMX', maker: 'QRP Labs', Driver: QMXDriver, kw: QMX_KW, serial: serial(115200),
     notes: 'QMX is a USB virtual COM port: the baud rate setting does not matter to it. Bands depend on the build – set them in Settings. TX meters: PC (power) and SW (SWR). No supply voltage or temperature over CAT.',
-    caps: { modes: ['LSB', 'USB', 'CW', 'CW-R', 'AM', 'USB-D', 'LSB-D', 'DATA'], bands: ['80', '60', '40', '30', '20'], maxPower: 5, qrp: true, tx: true, cwText: true, radioTimeout: true, iq: true, straight0: true,
+    caps: { modes: ['LSB', 'USB', 'CW', 'CW-R', 'AM', 'USB-D', 'LSB-D', 'DATA'], bands: ['80', '60', '40', '30', '20'], maxPower: 5, qrp: true, tx: true, cwText: true, radioTimeout: true, iq: true, straight0: true, tuneKey: true,
       controls: C('af', 'rf', 'cwSpeed', 'vfoAB', 'swap', 'aeqb', 'split', 'rit', 'tx', 'cwText', 'vox', 'meterS', 'meterPo', 'meterSwr') },
   },
   qmxp: {
     name: 'QRP Labs QMX+', maker: 'QRP Labs', Driver: QMXDriver, kw: QMX_KW, serial: serial(115200),
     notes: 'QMX+ covers 160–6 m. Same documented CAT command set as QMX.',
-    caps: { modes: ['LSB', 'USB', 'CW', 'CW-R', 'AM', 'USB-D', 'LSB-D', 'DATA'], bands: ALL_BANDS.slice(), maxPower: 5, qrp: true, tx: true, cwText: true, radioTimeout: true, iq: true, straight0: true,
+    caps: { modes: ['LSB', 'USB', 'CW', 'CW-R', 'AM', 'USB-D', 'LSB-D', 'DATA'], bands: ALL_BANDS.slice(), maxPower: 5, qrp: true, tx: true, cwText: true, radioTimeout: true, iq: true, straight0: true, tuneKey: true,
       controls: C('af', 'rf', 'cwSpeed', 'vfoAB', 'swap', 'aeqb', 'split', 'rit', 'tx', 'cwText', 'vox', 'meterS', 'meterPo', 'meterSwr') },
   },
   qdx: {

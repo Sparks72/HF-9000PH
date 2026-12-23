@@ -48,13 +48,35 @@ export class TransmitProtection extends EventTarget {
     this.dispatchEvent(new CustomEvent('armed', { detail: true })); return true;
   }
   disarm(why) {
-    if (this.phase !== 'rx') this.ptt(false);
+    if (this.phase !== 'rx') this.ptt(false); else this.endTune();
     if (this.armed) this.radio.logLine('info', null, 'Transmitter disabled (' + why + ')');
     this.armed = false; this.dispatchEvent(new CustomEvent('armed', { detail: false }));
+  }
+  /** TUNE: a steady carrier in CW for at most `secs` seconds, for adjusting an antenna. Goes through every check that PTT goes through. */
+  async tune(secs = 10) {
+    const r = this.radio; if (this.tuning) { this.ptt(false); return false; } if (this.phase !== 'rx') return false;
+    const why = this.blockReason(); if (why) { this.notify(why, 'warn'); return false; }
+    const T = this.tuning = { secs, back: /^CW/.test(r.state.mode) ? null : r.state.mode, start: performance.now(), keyed: false }, wait = ms => new Promise(ok => setTimeout(ok, ms)), gone = () => this.tuning !== T || !r.connected;
+    r.state.hasKD = false; r.send(r.driver.askKey()); for (let i = 0; i < 24 && !r.state.hasKD && !gone(); i++) await wait(50);   // older firmware does not know KD
+    if (gone()) return false;
+    if (!r.state.hasKD) { this.tuning = null; this.notify('This QMX firmware has no key-down command (KD). Update the firmware – or in CW turn KEY SPEED down to 0 and hold the key.', 'warn'); return false; }
+    if (T.back) { r.setMode('CW'); await wait(350); if (gone()) return false; }
+    const now = this.blockReason(); if (now) { this.notify(now, 'warn'); this.endTune(); return false; }
+    r.send(r.driver.armTimeout(12));   // the radio's own limit, should this page or the USB link die
+    T.keyed = true; this.phase = 'pending'; this.pendingSince = performance.now(); r.txPending = true; this.emitPhase(); r.send(r.driver.setKey(true)); r.logLine('info', null, 'TUNE: carrier for up to ' + secs + ' s');
+    return true;
+  }
+  /** seconds left, for the button */
+  get tuneLeft() { const T = this.tuning; return !T ? 0 : this.phase === 'tx' ? Math.max(0, Math.ceil(T.secs - (performance.now() - this.txSince) / 1000)) : T.secs; }
+  endTune() {
+    const T = this.tuning, r = this.radio; if (!T) return; this.tuning = null; if (!r.connected) return;
+    if (T.keyed) r.send(this.cfg.useRadioTimeout && this.armed ? r.driver.armTimeout(this.cfg.timeout) : r.driver.disarmTimeout());
+    if (T.back) setTimeout(() => { if (r.connected && !this.tuning && r.state.mode === 'CW') r.setMode(T.back); }, 350);
   }
   ptt(on) {
     const r = this.radio;
     if (on) {
+      if (this.tuning) return false;
       const why = this.blockReason(); if (why) { this.notify(why, 'warn'); return false; }
       this.phase = 'pending'; this.pendingSince = performance.now(); r.txPending = true; this.emitPhase();
       r.send(r.driver.setTx(true));
@@ -62,14 +84,14 @@ export class TransmitProtection extends EventTarget {
     }
     r.txPending = false;
     if (r.connected) { r.queue.dropPolls(); r.queue.push(r.driver.setTx(false), { front: true }); }
-    this.phase = r.state.tx ? 'pending-rx' : 'rx'; this.emitPhase();
+    this.phase = r.state.tx ? 'pending-rx' : 'rx'; r.state.keyDown = false; this.emitPhase(); this.endTune();
     return true;
   }
   /** Emergency return to receive: clear everything and send RX at once, twice. */
   emergency() {
-    const r = this.radio; r.txPending = false;
+    const r = this.radio; r.txPending = false; r.state.keyDown = false;
     if (r.connected) { r.queue.clear(); r.queue.push([...r.driver.stopCW(), ...r.driver.emergencyRx(), ...r.driver.emergencyRx()], { front: true }); }
-    this.phase = 'rx'; this.emitPhase(); this.notify('Emergency: receive command sent', 'warn');
+    this.phase = 'rx'; this.emitPhase(); this.endTune(); this.notify('Emergency: receive command sent', 'warn');
   }
   watch() {
     const r = this.radio, st = r.state, now = performance.now();
@@ -78,11 +100,13 @@ export class TransmitProtection extends EventTarget {
     if (this.phase === 'pending-rx' && !st.tx) { this.phase = 'rx'; this.emitPhase(); }
     if (this.phase === 'rx' && st.tx && r.connected) { this.phase = 'tx-ext'; this.txSince = now; this.emitPhase(); }   // keyed from the radio itself
     if (this.phase === 'tx-ext' && !st.tx) { this.phase = 'rx'; this.emitPhase(); }
+    if (this.tuning && this.tuning.keyed && this.phase === 'rx') this.ptt(false);   // the radio ended it itself (its own SWR protection, for example)
     if (this.phase === 'tx') {
+      if (this.tuning && now - this.txSince > this.tuning.secs * 1000) { this.ptt(false); return; }
       if (!st.tx && now - this.txSince > 1500) { this.phase = 'rx'; this.emitPhase(); }
       if ((now - this.txSince) / 1000 > this.cfg.timeout) { this.notify('Transmit timeout reached – returning to receive', 'warn'); this.ptt(false); }
       if (now - r.queue.lastRx > 2000) { this.notify('CAT watchdog: no answer from the radio while transmitting – sending receive', 'danger'); this.emergency(); }
-      if (st.swr != null && st.swr > this.cfg.swrLimit && (st.po == null || st.po > 0.5)) { this.notify('High SWR ' + st.swr.toFixed(1) + ':1', 'warn'); if (this.cfg.swrCut) this.ptt(false); }
+      if (st.swr != null && st.swr > this.cfg.swrLimit && (st.po == null || st.po > 0.5) && !this.tuning) { this.notify('High SWR ' + st.swr.toFixed(1) + ':1', 'warn'); if (this.cfg.swrCut && !this.tuning) this.ptt(false); }
     }
   }
 }

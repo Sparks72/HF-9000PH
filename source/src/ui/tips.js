@@ -125,7 +125,8 @@ function buttonTip(A, id) {
     case 'vox': return tog('VOX', 'Voice-operated transmit: your voice keys the transmitter.', isOn('vox'));
     case 'bkin': return tog('BK-IN  –  BREAK-IN', 'CW: the radio transmits as soon as you key, and listens between your characters.', isOn('bkin'));
     case 'keyer': return tog('KEYER', 'Switches the radio\'s automatic CW keyer for a paddle.', isOn('keyer'));
-    case 'tuner': return tog('TUNER', 'Switches the radio\'s antenna tuner in or out.', isOn('tuner'));
+    case 'tuner': if (A.radio.profile.caps.tuneKey) return { title: 'TUNE  –  CARRIER FOR 10 SECONDS', help: 'A steady CW carrier for adjusting the antenna. The display shows the SWR. Press again, STOP or ESC to end it. Needs TX ENABLE.' };
+      return tog('TUNER', 'Switches the radio\'s antenna tuner in or out.', isOn('tuner'));
     case 'moni': return tog('MONI  –  MONITOR', 'Lets you hear yourself while transmitting. Level: MONI slider.', isOn('moni'));
     case 'mute': return { title: 'MUTE  ·  ' + onOff(L.mute), help: 'Silences the radio\'s sound in the PC loudspeakers. The radio\'s own loudspeaker is not affected.' };
     case 'lock': return { title: 'LOCK  ·  ' + onOff(st.lock || L.lock), help: 'Locks the main dial so the frequency cannot be moved by accident.' + (route === 'radio' ? ' Also locks the radio\'s own dial.' : '') };

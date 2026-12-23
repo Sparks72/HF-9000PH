@@ -212,7 +212,13 @@ export class TFTRenderer {
     // filter passband shading and dial marker
     const pb = sp.passband(this.ctx.radio);
     if (pb) { const a = x0 + (pb[0] - view.fLo) / span * w, b = x0 + (pb[1] - view.fLo) / span * w; q.fillStyle = 'rgba(255,255,255,.06)'; q.fillRect(Math.min(a, b), top, Math.abs(b - a), hSpec); }
-    const dial = this.ctx.radio.freq, dx = x0 + (dial - view.fLo) / span * w; q.strokeStyle = 'rgba(255,80,60,.8)'; q.setLineDash([6, 5]); q.beginPath(); q.moveTo(dx, top); q.lineTo(dx, top + hSpec); q.stroke(); q.setLineDash([]);
+    const dial = this.ctx.radio.freq, dx = x0 + (dial - view.fLo) / span * w; q.strokeStyle = 'rgba(255,210,74,.9)'; q.lineWidth = 2; q.beginPath(); q.moveTo(dx, top); q.lineTo(dx, top + hSpec); q.stroke(); q.lineWidth = 1;
+    // the other VFO, while the second receiver or split uses it
+    const sub = sp.app && sp.app.subInfo ? sp.app.subInfo() : null, sx = sub ? x0 + (sub.f - view.fLo) / span * w : null;
+    if (sub) {
+      if (sub.dual) { const p = sp.passband(this.ctx.radio, sub.f); q.fillStyle = 'rgba(224,140,255,.16)'; q.fillRect(x0 + (p[0] - view.fLo) / span * w, top, (p[1] - p[0]) / span * w, hSpec); }
+      q.strokeStyle = 'rgba(224,140,255,.95)'; q.lineWidth = 2; q.setLineDash([7, 5]); q.beginPath(); q.moveTo(sx, top); q.lineTo(sx, top + hSpec); q.stroke(); q.setLineDash([]); q.lineWidth = 1;
+    }
     // trace
     const data = sp.display;   // Float32Array of dB, already mapped to view pixels
     if (data && data.length) {
@@ -276,6 +282,15 @@ export class TFTRenderer {
       sp.newLines = 0;
     }
     q.globalAlpha = br.waterfall; q.drawImage(this.wf, x0, top + hSpec); q.globalAlpha = 1;
+    // triangles at the top of the waterfall: yellow = the dial, magenta = the other VFO; outside the picture an arrow at that edge
+    const mark = (x, col, name) => {
+      const r = F(11), y = top + hSpec, c = Math.max(x0 + r + 1, Math.min(x1 - r - 1, x)), out = x < x0 - 1 ? -1 : x > x1 + 1 ? 1 : 0; q.fillStyle = col; q.strokeStyle = '#000b'; q.lineWidth = 2; q.beginPath();
+      if (out) { q.moveTo(c + out * r, y); q.lineTo(c - out * r, y - r); q.lineTo(c - out * r, y + r); } else { q.moveTo(c - r, y - r * .8); q.lineTo(c + r, y - r * .8); q.lineTo(c, y + r * .8); }
+      q.closePath(); q.stroke(); q.fill(); q.lineWidth = 1;
+      if (name) { q.font = `700 ${F(17)}px ${FONT_UI}`; q.textBaseline = 'alphabetic'; const tw = q.measureText(name).width + 12, right = c + r + 6 + tw < x1, bx = right ? c + r + 6 : c - r - 6 - tw; q.fillStyle = 'rgba(8,9,12,.85)'; q.fillRect(bx, y - F(24), tw, F(22)); q.fillStyle = col; q.textAlign = 'left'; q.fillText(name, bx + 6, y - F(7)); }
+    };
+    if (sub) mark(sx, '#e08cff', sub.vfo + ' ' + (sub.f / 1000).toFixed(2) + (sub.split ? ' TX' : ''));
+    mark(dx, '#ffd24a');
     q.strokeStyle = th.grid; q.strokeRect(x0 + .5, top + .5, w - 1, hSpec + hWf - 1);
     if (this.cursor) {
       const { x, y } = this.cursor; if (x >= x0 && x <= x1 && y >= top && y <= top + hSpec + hWf) {

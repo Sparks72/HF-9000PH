@@ -22,6 +22,7 @@ const TIPS = {
   nar: A => ({ title: 'NAR  –  NARROW FILTER  ·  ' + (A.settings.get('audio').bp ? 'ON' : 'OFF'), help: 'Switches the narrow receive filter in the PC. Its width is the WIDTH knob.' }),
   listen: A => ({ title: 'LISTEN  ·  ' + (A.audio.source !== 'none' ? 'ON' : 'OFF'), help: 'Starts the radio\'s sound through the PC loudspeakers. While it is running: opens the Sound page.' }),
   iqband: A => ({ title: 'I/Q BAND  ·  ' + (A.settings.get('audio').iq ? 'ON' : 'OFF'), help: 'Shows 48 kHz of the band instead of a few kHz, and the PC demodulates the station on the dial. Needs a radio that sends I/Q, such as the QMX.' }),
+  dual: A => ({ title: 'DUAL RX  ·  ' + (A.dual ? 'ON' : 'OFF'), help: 'Hears both VFOs at once: the main one left, the other one right. Uses the I/Q band. Right-click a signal on the scope to put the second VFO there. Volume and ears: SETTINGS, Audio (advanced).' }),
   expand: A => ({ title: 'EXPAND', help: 'Makes the band scope and waterfall wider. Press again for the normal size.' }),
   modes: A => ({ title: 'MODE', help: 'Shows every mode on large buttons.' }),
   rttywin: A => ({ title: 'RTTY TEXT', help: 'What the decoder prints. Click it for the RTTY window: transmit, macros, speed, shift and squelch.' }),
@@ -48,7 +49,7 @@ export class FrontPanel {
     const B = (where, id, label, cls = '') => { const b = el(`<button type="button" tabindex="-1" class="${cls}"></button>`); b.textContent = label; b.dataset.id = id; $(where).append(b); this.buttons[id] = { el: b, press: 0, label }; return b; };
     this.B = B;
     B('hd1', 'power', '⏻').id = 'power';
-    B('hd2', 'iqband', 'I/Q BAND'); B('hd2', 'expand', 'EXPAND');
+    B('hd2', 'iqband', 'I/Q BAND'); B('hd2', 'dual', 'DUAL RX'); B('hd2', 'expand', 'EXPAND');
     B('hd3', 'voice', 'VOICE'); B('hd3', 'tips', 'TIPS'); B('hd3', 'clicks', 'CLICKS'); B('hd3', 'cat', 'CONNECT', 'gold'); B('hd3', 'setup', 'SETTINGS'); B('hd3', 'fs', '⛶');
     B('meterRow', 'meter', 'METER'); B('meterRow', 'audio', 'AUDIO'); B('meterRow', 'mute', 'MUTE');
     for (const [id, l] of [['att', 'ATT'], ['pre', 'PRE'], ['agc', 'AGC'], ['nb', 'NB'], ['nr', 'NR'], ['anf', 'ANF'], ['moni', 'MON'], ['rit', 'RIT'], ['xit', 'XIT'], ['split', 'SPLIT'], ['vox', 'VOX'], ['bkin', 'BK-IN'], ['tuner', 'TUNER'], ['notch', 'NOTCH'], ['nar', 'NAR'], ['listen', 'LISTEN']]) B('switches', id, l);
@@ -113,6 +114,7 @@ export class FrontPanel {
       blur(); const h = hit(e); if (!h) { if (e.button === 0 && !e.target.closest('#lcd') && A.win.stack.length) A.win.closeTop(); return; }
       const { type, id } = h.ctl;
       if (type === 'meter') { if (e.button === 2) { const s = A.settings; s.set('meterStyle', s.get('meterStyle') === 'digital' ? 'analogue' : 'digital'); } else A.press('meter'); return; }
+      if (e.button === 2 && type === 'tft') { const f = A.tft.freqAt(h.p.x, h.p.y); if (f != null && A.spectrum.display) A.placeSub(f); return; }
       if (e.button !== 0) return;
       if (type === 'button') { if (id === 'cat' && e.target.closest('#state') && A.radio.connected) return; A.pressed = id; if (id === 'ptt') e.target.setPointerCapture(e.pointerId); A.press(id); this.afterPress(A, id); }
       else if (type === 'digit') {
@@ -248,9 +250,9 @@ export class FrontPanel {
         : id === 'iqband' ? { on: au.iq, enabled: !!r.profile.caps.iq } : id === 'expand' ? { on: this.wide, enabled: true }
         : id === 'gen' ? { on: !bandOf(r.freq), enabled: true } : id === 'ptt' ? { on: false, enabled: A.tx.armed } : A.buttonState(id);
       if (!pw && id !== 'power') S = { on: false, enabled: false };
-      const cls = (S.on ? 'on ' : '') + (S.enabled ? '' : 'off ') + (S.on && ['mute', 'lock', 'stop'].includes(id) ? 'hot ' : '') + (S.on && id === 'txen' ? 'arm ' : '') + (id === 'ptt' ? (ph === 'tx' || ph === 'tx-ext' ? 'tx ' : ph !== 'rx' ? 'pending ' : S.enabled ? 'ready ' : '') : '');
+      const cls = (S.on ? 'on ' : '') + (S.enabled ? '' : 'off ') + (S.on && ['mute', 'lock', 'stop', 'tuner'].includes(id) ? 'hot ' : '') + (S.on && id === 'txen' ? 'arm ' : '') + (id === 'ptt' ? (ph === 'tx' || ph === 'tx-ext' ? 'tx ' : ph !== 'rx' ? 'pending ' : S.enabled ? 'ready ' : '') : '');
       if (cls !== o.cls) { o.cls = cls; o.el.className = o.base === undefined ? (o.base = o.el.className) + ' ' + cls : o.base + ' ' + cls; }
-      const lab = id === 'agc' ? { F: 'FAST', M: 'MID', S: 'SLOW' }[A.ctlRoute('agcF') === 'radio' ? st.agc : A.local.agc] || 'AGC' : id === 'expand' ? (this.wide ? 'COMPACT' : 'EXPAND') : id === 'ptt' ? (ph === 'tx' || ph === 'tx-ext' ? 'TX' : ph !== 'rx' ? '…' : 'PTT') : o.label;
+      const lab = id === 'agc' ? { F: 'FAST', M: 'MID', S: 'SLOW' }[A.ctlRoute('agcF') === 'radio' ? st.agc : A.local.agc] || 'AGC' : id === 'tuner' && r.profile.caps.tuneKey ? (A.tx.tuning ? 'TUNE ' + A.tx.tuneLeft : 'TUNE') : id === 'expand' ? (this.wide ? 'COMPACT' : 'EXPAND') : id === 'ptt' ? (ph === 'tx' || ph === 'tx-ext' ? 'TX' : ph !== 'rx' ? '…' : 'PTT') : o.label;
       if (lab !== o.lab) { o.lab = lab; o.el.textContent = lab; }
     }
     // knob readouts
@@ -271,9 +273,10 @@ export class FrontPanel {
     this.put('mainmode', st.vfo + ' • ' + (rade ? 'RADE ' : '') + (rtty ? 'RTTY' : st.mode + (st.filter ? ' ' + st.filter : ''))); this.put('other', (b ? 'A ' : 'B ') + fmt(o));
     const band = bandOf(f); this.put('band', (band ? band.label : 'GEN') + (st.split ? '  SPLIT' : '') + (st.lock || A.local.lock ? '  LOCK' : ''));
     this.put('filter', au.bp ? 'NAR ' + Math.round(au.bpWidth) + ' Hz' : 'WIDE');
-    this.put('offset', [st.rit ? 'RIT ' + (st.ritOffset > 0 ? '+' : '') + st.ritOffset : '', st.xit ? 'XIT ' + (st.ritOffset > 0 ? '+' : '') + st.ritOffset : '', st.vd != null ? st.vd.toFixed(1) + ' V' : '', A.tx.armed ? 'TX ENABLED' : ''].filter(Boolean).join('   '));
+    const sub = A.subInfo();
+    this.put('offset', A.tx.tuning ? 'TUNE   SWR ' + (tx && st.swr != null ? st.swr.toFixed(2) : '–') + '   ' + (tx && st.po != null ? st.po.toFixed(1) + ' W' : '') : [st.rit ? 'RIT ' + (st.ritOffset > 0 ? '+' : '') + st.ritOffset : '', st.xit ? 'XIT ' + (st.ritOffset > 0 ? '+' : '') + st.ritOffset : '', st.vd != null ? st.vd.toFixed(1) + ' V' : '', A.tx.armed ? 'TX ENABLED' : ''].filter(Boolean).join('   '));
     this.put('step', 'STEP ' + stepTxt(s.get('step')));
-    const v = A.tft.view; this.put('source', [A.spectrum.sourceLabel, A.spectrum.display && v ? ((v.fHi - v.fLo) / 1000).toFixed(1) + ' kHz wide' : '', A.spectrum.frozen ? 'FROZEN' : '', rade ? A.rade.statusText : '', A.local.mute ? 'MUTED' : ''].filter(Boolean).join('   /   '));
+    const v = A.tft.view; this.put('source', [A.spectrum.sourceLabel, A.spectrum.display && v ? ((v.fHi - v.fLo) / 1000).toFixed(1) + ' kHz wide' : '', A.spectrum.frozen ? 'FROZEN' : '', sub && sub.dual ? (sub.ok ? 'DUAL RX: ' + sub.vfo : 'VFO ' + sub.vfo + ' OUTSIDE – RIGHT-CLICK A SIGNAL') : '', rade ? A.rade.statusText : '', A.local.mute ? 'MUTED' : ''].filter(Boolean).join('   /   '));
     this.rttyShow(A);
     this.modeList(A, rade ? 'RADE' : rtty ? 'RTTY' : st.mode);
   }

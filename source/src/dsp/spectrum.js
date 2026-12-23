@@ -37,7 +37,11 @@ export class SpectrumAnalyser {
     const dial = radio.freq, mode = radio.state.mode, z = Math.max(1, s.zoom || 1), pan = s.pan || 0;
     if (this.nativeOn && this.native) return { fLo: this.native.lo, fHi: this.native.hi };
     // I/Q: centred on the QMX's own centre (its local oscillator, 12 kHz below the dial), or on the dial if chosen in SETTINGS → Spectrum
-    if (this.source === 'iq') { const half = this.fs / 2 / z, c = (s.centreDial ? dial : this.iqCentre(dial)) + pan * half; return { fLo: c - half, fHi: c + half }; }
+    if (this.source === 'iq') { 
+      // 4.7: zooming goes in on the dial (it keeps its place on the screen), and it never leaves the picture. Before, the zoom went in on
+      // the middle of the I/Q band, 12 kHz away, and from about 2x on the tuned frequency was outside.
+      const half = this.fs / 2 / z, c0 = s.centreDial ? dial : dial + (this.iqCentre(dial) - dial) / z, c = Math.max(dial - .94 * half, Math.min(dial + .94 * half, c0 + pan * half)); return { fLo: c - half, fHi: c + half };
+    }
     const maxA = Math.min(this.fs / 2, 4000) / z * (z > 1 ? 1 : 1), a0 = Math.max(0, pan * maxA), a1 = a0 + maxA;
     const side = MODE_SIDE[mode] || 1, off = mode === 'CW' || mode === 'CW-R' ? this.settings.get('cw').pitch * side : 0;
     const f0 = dial + side * a0 - off, f1 = dial + side * a1 - off;
@@ -93,8 +97,8 @@ export class SpectrumAnalyser {
     } else for (const p of this.peaks) { const i = Math.round((p.f - v.fLo) / (v.fHi - v.fLo) * pixels - .5); if (i >= 0 && i < pixels) p.db = out[i]; }
   }
   /** Receiver passband on the RF axis (for shading). */
-  passband(radio) {
-    const st = radio.state, d = radio.freq, cw = this.settings.get('cw'), side = MODE_SIDE[st.mode] || 1;
+  passband(radio, d = radio.freq) {
+    const st = radio.state, cw = this.settings.get('cw'), side = MODE_SIDE[st.mode] || 1;
     if (st.mode === 'CW' || st.mode === 'CW-R') return [d - cw.bw / 2, d + cw.bw / 2];
     if (st.mode === 'AM' || st.mode === 'FM') return [d - 3000, d + 3000];
     const a = [150, 2950]; return side > 0 ? [d + a[0], d + a[1]] : [d - a[1], d - a[0]];
@@ -109,7 +113,8 @@ export class SpectrumAnalyser {
     return best >= 0 && bv > med + 6 ? v.fLo + span * (best + .5) / N : f;
   }
   /** Click on the spectrum: tune so the signal lands where the mode expects it. */
-  tuneTo(radio, f) {
+  tuneTo(radio, f) { radio.setFreq(this.dialFor(radio, f)); }
+  dialFor(radio, f) {
     const m = radio.state.mode;
     let dial;
     if (m === 'CW' || m === 'CW-R') dial = f;                                 // CW: the clicked carrier is heard at the pitch
@@ -118,7 +123,7 @@ export class SpectrumAnalyser {
     else if (m === 'USB') dial = f - 1000;                                     // SSB voice: the clicked signal is heard at about 1 kHz,
     else if (m === 'LSB') dial = f + 1000;                                     // the middle of a voice signal's sound
     else dial = f;                                                             // AM / FM: the clicked carrier is tuned
-    const step = 10; radio.setFreq(Math.round(dial / step) * step);
+    const step = 10; return Math.round(dial / step) * step;
   }
   /** IC-7300 scope waveform (27 00). Division 1 carries the centre/edge frequencies, later divisions the data (0–160). */
   nativeFrame(d) {

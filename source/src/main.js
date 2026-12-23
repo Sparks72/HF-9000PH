@@ -39,7 +39,7 @@ crumbs.steps = []; crumbs.clean = false; crumbs.start = new Date().toISOString()
 window.__hfBusy = 0;   // milliseconds spent in the HF-9000PH's own code (frames, buttons, windows, tabs)
 const LOG = (...a) => console.info('%c[HF-9000PH]', 'color:#e8a030;font-weight:bold', ...a);
 window.__hfStep = t => { LOG(t); crumbs.steps.push(new Date().toTimeString().slice(0, 8) + '  ' + t); if (crumbs.steps.length > 25) crumbs.steps.shift(); crumbs.alive = Date.now(); crumbSave(); };
-addEventListener('pagehide', () => { crumbs.clean = true; crumbSave(); });
+addEventListener('pagehide', () => { crumbs.clean = true; crumbSave(); const A = window.HF; if (A && A.tx && A.tx.tuning) A.tx.ptt(false); });   // closing the page: key up
 if (lastRun) noteErr('LAST SESSION ENDED WITHOUT CLOSING (stuck or crashed?) – its last steps: ' + lastRun.steps.slice(-10).join('  |  '));
 // Chrome's own account of every long pause: how much was this page's scripts, and how much its layout and drawing
 try { new PerformanceObserver(l => { for (const e of l.getEntries()) { let js = 0, top = null; for (const x of e.scripts) { js += x.duration; if (!top || x.duration > top.duration) top = x; }
@@ -146,7 +146,7 @@ class App {
   }
   /** Keep the PC receiver on the dial, in the right passband for the mode. */
   updateIq() {
-    if (this.audio.source !== 'iq') return;
+    if (this.audio.source !== 'iq') { if (this.audio.subWay && this.audio.subWay !== 'off') this.audio.setDual(null); return; }
     const st = this.radio.state, m = st.mode || 'USB', pitch = st.cwPitch ?? this.settings.get('cw').pitch ?? 700;
     let pb;
     if (/^CW/.test(m)) pb = { lo: pitch - 450, hi: pitch + 450, shift: -pitch };
@@ -155,7 +155,35 @@ class App {
     else if (m === 'AM' || m === 'FM') pb = { lo: -4500, hi: 4500, shift: 0, am: true };
     else if (m === 'USB-D' || m === 'DATA') pb = { lo: 100, hi: 3000, shift: 0 };
     else pb = { lo: 300, hi: 2700, shift: 0 };
-    this.audio.setIqParams(Object.assign({ offset: this.iqDialOffset(), am: false }, pb));
+    const main = Object.assign({ offset: this.iqDialOffset(), am: false }, pb); this.audio.setIqParams(main);
+    const a = this.settings.get('audio'), sub = this.subInfo(); this.audio.setDual(sub && sub.dual && sub.ok ? Object.assign({}, main, { offset: main.offset + sub.f - this.radio.freq }) : null, a.dualTo || 'split', a.dualVol ?? .9);
+  }
+  /** The other VFO while something uses it: DUAL RX (the second receiver plays it) or split (the radio transmits there). */
+  subInfo() {
+    const st = this.radio.state, dual = !!this.dual && this.audio.source === 'iq'; if (!dual && !st.split) return null;
+    const vfo = st.vfo === 'B' ? 'A' : 'B', f = vfo === 'B' ? st.freqB : st.freqA; if (!f) return null;
+    return { vfo, f, dual, split: !!st.split, ok: Math.abs(this.iqDialOffset() + f - this.radio.freq) < 20500 };
+  }
+  /** DUAL RX button: a second receiver in the PC on the other VFO. Both must lie within the 48 kHz that the radio sends in I/Q mode. */
+  async dualPress() {
+    const r = this.radio; if (this.dual) { this.dual = false; return this.toast('DUAL RX off', 'info', 1800); }
+    if (!r.profile.caps.iq) return this.toast('DUAL RX needs a radio that sends I/Q over USB, such as the QMX', 'info');
+    if (this.audio.source === 'none') return this.toast('Start the radio\'s sound first (LISTEN), then press DUAL RX again', 'warn');
+    this.dual = true; if (!this.settings.get('audio').iq) await this.setIqMode(true);
+    const s = this.subInfo(); this.toast(s && s.ok ? `DUAL RX: VFO ${s.vfo === 'B' ? 'A left, B' : 'B left, A'} right. Right-click a signal on the scope to put VFO ${s.vfo} there.` : `DUAL RX on – VFO ${s ? s.vfo : 'B'} is outside the 48 kHz: right-click a signal on the scope to put it there.`, 'info', 7000);
+  }
+  /** right mouse button on the scope: the other VFO goes there */
+  placeSub(f) {
+    const r = this.radio, vfo = r.state.vfo === 'B' ? 'A' : 'B'; if (!this.dual && !r.state.split) return this.toast('A right click places the second VFO – press DUAL RX or SPLIT first', 'info', 3500);
+    if (r.state.lock || this.local.lock) return this.showTip('lock', 'LOCKED – press LOCK to tune');
+    r.setFreq(this.spectrum.dialFor(r, this.spectrum.snapToSignal(r, f)), vfo); this.sfx.play('detent');
+  }
+  /** TUNE (QMX): a steady carrier for ten seconds, press again to stop */
+  async tunePress() {
+    if (this.rade.active) return this.toast('Leave RADE first: choose another mode, then press TUNE', 'info');
+    if (this.rtty.active) return this.toast('RTTY has its own TUNE button, in the RTTY window (press RTTY)', 'info');
+    if (this.ardop && this.ardop.link.state !== 'free') return this.toast('Winlink is connected – press STOP first', 'warn');
+    const on = !this.tx.tuning; if (await this.tx.tune(10) && on) this.toast('TUNE: carrier on for 10 seconds at most. TUNE, STOP or ESC ends it. The SWR is in the display.', 'info', 5000);
   }
   /** I/Q mode on or off: the radio's sound card switches (Q91 / Q90) and the input is reopened in stereo or mono. */
   async setIqMode(on) {
@@ -340,6 +368,8 @@ class App {
     if (id === 'mode:RADE') return this.radeMode();
     if (id === 'mode:RTTY') return this.rttyMode();
     if (id.startsWith('mode:')) { const m = id.slice(5); if (this.rade.active) this.rade.exit(); if (this.rtty.active) { this.rtty.exit(); this.win.close('rtty'); } if (!r.setMode(m)) this.toast(m + ' is not available on the ' + r.profile.name, 'info'); else { this.audio.applyFilters(); this.saveBandState(); } return; }
+    if (id === 'tuner' && r.profile.caps.tuneKey) return this.tunePress();
+    if (id === 'dual') return this.dualPress();
     switch (id) {
       case 'agcF': case 'agcM': case 'agcS': case 'att': case 'pre': case 'nb': case 'nr': case 'anf': case 'vox': case 'bkin': case 'keyer': case 'tuner': case 'moni': {
         const route = this.ctlRoute(id);
@@ -408,7 +438,7 @@ class App {
     if (this.rtty.active) { if (this.rtty.tx.on || this.rtty.tx.tune) this.rtty.requestRx(); else { if (this.panel.flat && !this.win.isOpen('rtty')) openRttyWindow(this); this.rtty.send(''); } return; }
     if (this.rade.active) { if (!this.rade.tx.on) this.rade.startOver(); else this.rade.endOver(); return; }
     const mode = this.settings.get('pttMode') || 'toggle', ph = this.tx.phase;
-    if (mode === 'toggle') { if (ph === 'rx') this.tx.ptt(true); else this.tx.ptt(false); }
+    if (mode === 'toggle') { if (ph === 'rx') { if (this.tx.ptt(true) && /^CW/.test(this.radio.state.mode) && this.radio.profile.caps.tuneKey) this.toast('CW: PTT only switches the QMX to transmit. The key, the CW window or TUNE makes the signal.', 'info', 4500); } else this.tx.ptt(false); }
     else this.tx.ptt(true);
   }
   /** the PTC was connected or released: the PACTOR lamp follows, and a toast says so */
@@ -465,6 +495,8 @@ class App {
     if (id.startsWith('band:')) { on = band && band.id === id.slice(5); enabled = r.bandOk(id.slice(5)); }
     else if (id === 'mode:RADE') { on = this.rade.active; enabled = r.modeOk('USB'); }
     else if (id === 'mode:RTTY') { on = this.rtty.active; enabled = r.modeOk('USB') || r.modeOk('USB-D') || r.modeOk('DATA'); }
+    else if (id === 'tuner' && r.profile.caps.tuneKey) { on = !!this.tx.tuning; enabled = on || this.tx.armed; col = 0xff6a3a; }
+    else if (id === 'dual') { on = !!this.dual; enabled = !!r.profile.caps.iq; }
     else if (id.startsWith('mode:')) { on = !this.rade.active && !this.rtty.active && st.mode === id.slice(5); enabled = r.modeOk(id.slice(5)); }
     else switch (id) {
       case 'agcF': case 'agcM': case 'agcS': { const rt = this.ctlRoute(id); on = rt === 'radio' ? st.agc === id.slice(3) : this.local.agc === id.slice(3); enabled = rt !== 'none'; col = 0x5bff8a; break; }

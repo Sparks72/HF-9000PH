@@ -37,6 +37,23 @@ export class AudioEngine extends EventTarget {
   setRadeMute(on) { if (this.radeMute === on) return; this.radeMute = on; if (this.started) this.applyFilters(); }
   /** Tell the I/Q receiver where the dial is in the I/Q band and which passband to use. */
   setIqParams(p) { const k = JSON.stringify(p); if (k === this.iqKey) return; this.iqKey = k; this.iqParams = p; if (this.iqrx) this.iqrx.port.postMessage(p); }
+  /** DUAL RX: a second PC receiver on the other VFO (null = off). where: 'split' = main left, second right; 'mix' = both in both ears; 'b' = only the second. */
+  setDual(p, where = 'split', vol = .9) {
+    if (!this.started) return; const key = p ? JSON.stringify(p) : '', way = p ? where : 'off';
+    if (p && !this.sub) {
+      const c = this.ctx; this.sub = new AudioWorkletNode(c, 'hf-iqrx', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 2, channelCountMode: 'explicit', processorOptions: Object.assign({}, p) });
+      this.subGain = c.createGain(); this.merge = c.createChannelMerger(2); this.sub.connect(this.subGain);
+    }
+    if (p && key !== this.subKey) this.sub.port.postMessage(p); this.subKey = key;
+    if (way !== (this.subWay || 'off')) {   // connect the two receivers to the ears
+      this.subWay = way; const off = (a, b) => { try { a.disconnect(b); } catch (e) { } };
+      off(this.outGain, this.limiter); off(this.outGain, this.merge); off(this.subGain, this.limiter); off(this.subGain, this.merge); off(this.merge, this.limiter); off(this.inGain, this.sub);
+      if (way !== 'off') this.inGain.connect(this.sub);
+      if (way === 'split') { this.outGain.connect(this.merge, 0, 0); this.subGain.connect(this.merge, 0, 1); this.merge.connect(this.limiter); }
+      else { if (way !== 'b') this.outGain.connect(this.limiter); if (way !== 'off') this.subGain.connect(this.limiter); }
+    }
+    if (p && vol !== this.subVol) { this.subVol = vol; this.applyFilters(); }
+  }
   /** I/Q input goes through the PC receiver; ordinary audio goes straight to the receive chain. */
   routeIq(iq) {
     if (!this.inGain) return;
@@ -92,7 +109,7 @@ export class AudioEngine extends EventTarget {
     else { this.bp.type = 'allpass'; }
     this.notch.type = a.notchOn ? 'notch' : 'allpass'; this.notch.frequency.value = a.notchHz;
     this.eq.forEach((e, i) => e.gain.setTargetAtTime(a.eq[i] || 0, t, .05));
-    this.outGain.gain.setTargetAtTime(this.afLocal ?? 1, t, .03);
+    this.outGain.gain.setTargetAtTime(this.afLocal ?? 1, t, .03); if (this.subGain) this.subGain.gain.setTargetAtTime((this.afLocal ?? 1) * (this.subVol ?? .9), t, .03);
     this.mute.gain.setTargetAtTime(this.muted || this.iqMute || this.radeMute || this.txMute ? 0 : 1, t, this.txMute ? .003 : .02);
   }
   setMuted(m) { this.muted = m; this.applyFilters(); }

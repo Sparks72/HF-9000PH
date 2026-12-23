@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="hf9000ph-version" content="4.6 beta" data-build="2026-12-23 20:27">
+<meta name="hf9000ph-version" content="4.7 beta" data-build="2026-12-23 21:49">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>G4ADF HF-9000PH · Universal HF Transceiver Console</title>
 <!--
@@ -189,7 +189,7 @@ new FontFace('Inter Display', 'url(data:font/otf;base64,T1RUTwAMAIAAAwBAQ0ZGII0J
 </script>
 </head>
 <body>
-<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 4.6 BETA &middot; BUILT 23.12.2026 20:27</div></div>
+<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 4.7 BETA &middot; BUILT 23.12.2026 21:49</div></div>
 <div id="stage"></div>
 <div id="tip"><div id="tipTitle"></div><div id="tipHelp"></div></div>
 <div id="windows"></div>
@@ -19891,6 +19891,7 @@ registerProcessor('rade-down8k', Down8k);
         if (this.has("MD")) out.push(this.get("MD"));
       }
       if (this.has("FB") && (st.split || st.vfo === "B" || cycle % 4 === 0)) out.push(this.get("FB"));
+      if (this.keyed) out.push(this.get("KD"));
       if (st.tx) {
         for (const c of this.kw.txMeters) if (this.has(c.slice(0, 2))) out.push(this.get(c));
       } else if (this.has("SM")) out.push(this.get("SM", this.kw.smArg ?? ""));
@@ -19918,7 +19919,7 @@ registerProcessor('rade-down8k', Down8k);
           st.ritOffset = isNaN(rit) ? 0 : rit;
           st.rit = v[21] === "1";
           st.xit = v[22] === "1";
-          st.tx = v[26] === "1";
+          st.tx = v[26] === "1" || !!st.keyDown;
           const m = this.modeFromCode(v[27]);
           if (m) st.mode = m;
           st.vfo = v[28] === "1" ? "B" : "A";
@@ -19935,6 +19936,14 @@ registerProcessor('rade-down8k', Down8k);
         case "TQ":
           st.tx = v === "1";
           return true;
+        case "KD":
+          if (!/^[01]$/.test(v)) return false;
+          st.hasKD = true;
+          st.keyDown = v === "1" && !this.released;
+          if (st.keyDown) st.tx = true;
+          if (v === "0" && this.released) this.keyed = false;
+          return true;
+        // QMX key state (newer firmware)
         case "FR":
           st.vfo = v === "1" ? "B" : "A";
           if (v === "2") st.split = true;
@@ -20135,7 +20144,7 @@ registerProcessor('rade-down8k', Down8k);
       return this.setTx(false);
     }
   };
-  var QMX_CMDS = ["FA", "FB", "FR", "FT", "IF", "MD", "TQ", "TX", "RX", "KY", "KS", "SM", "SW", "PC", "AG", "RG", "RT", "RU", "RD", "RC", "ID", "VN", "Q3", "QB", "QC", "SA", "TB", "LC"];
+  var QMX_CMDS = ["FA", "FB", "FR", "FT", "IF", "MD", "TQ", "TX", "RX", "KY", "KS", "SM", "SW", "PC", "AG", "RG", "RT", "RU", "RD", "RC", "ID", "VN", "Q3", "QB", "QC", "SA", "TB", "LC", "KD"];
   var QMX_KW = {
     cmds: new Set(QMX_CMDS),
     freqDigits: 11,
@@ -20190,6 +20199,25 @@ registerProcessor('rade-down8k', Down8k);
     armTimeout(seconds) {
       return [this.set("QB1;", "qb"), this.set("QC" + Math.max(5, Math.round(seconds)) + ";", "qc")];
     }
+    disarmTimeout() {
+      return [this.set("QB0;", "qb")];
+    }
+    /** Key down for a steady carrier in CW (KD1). TX; alone only switches the QMX to transmit, without a signal. */
+    askKey() {
+      return [this.get("KD")];
+    }
+    setKey(on) {
+      if (!on) return this.setTx(false);
+      this.keyed = true;
+      this.released = false;
+      return [cmd("KD1;", { key: "tx", gap: 40 })];
+    }
+    setTx(on) {
+      if (on || !this.keyed) return super.setTx(on);
+      this.released = true;
+      return [cmd("KD0;RX;", { key: "tx", gap: 40 })];
+    }
+    // key up first, then receive, in one go
     /** I/Q mode: Q91 = the USB sound card carries the whole 48 kHz band as I/Q, Q90 = normal demodulated audio (as in Radio Room). */
     setIq(on) {
       return [this.set(on ? "Q91;" : "Q90;", "iq")];
@@ -20197,6 +20225,9 @@ registerProcessor('rade-down8k', Down8k);
   };
   var QDXDriver = class extends QMXDriver {
     setIq() {
+      return [];
+    }
+    askKey() {
       return [];
     }
   };
@@ -20933,6 +20964,7 @@ registerProcessor('rade-down8k', Down8k);
         radioTimeout: true,
         iq: true,
         straight0: true,
+        tuneKey: true,
         controls: C("af", "rf", "cwSpeed", "vfoAB", "swap", "aeqb", "split", "rit", "tx", "cwText", "vox", "meterS", "meterPo", "meterSwr")
       }
     },
@@ -20953,6 +20985,7 @@ registerProcessor('rade-down8k', Down8k);
         radioTimeout: true,
         iq: true,
         straight0: true,
+        tuneKey: true,
         controls: C("af", "rf", "cwSpeed", "vfoAB", "swap", "aeqb", "split", "rit", "tx", "cwText", "vox", "meterS", "meterPo", "meterSwr")
       }
     },
@@ -21702,13 +21735,74 @@ registerProcessor('rade-down8k', Down8k);
     }
     disarm(why) {
       if (this.phase !== "rx") this.ptt(false);
+      else this.endTune();
       if (this.armed) this.radio.logLine("info", null, "Transmitter disabled (" + why + ")");
       this.armed = false;
       this.dispatchEvent(new CustomEvent("armed", { detail: false }));
     }
+    /** TUNE: a steady carrier in CW for at most `secs` seconds, for adjusting an antenna. Goes through every check that PTT goes through. */
+    async tune(secs = 10) {
+      const r = this.radio;
+      if (this.tuning) {
+        this.ptt(false);
+        return false;
+      }
+      if (this.phase !== "rx") return false;
+      const why = this.blockReason();
+      if (why) {
+        this.notify(why, "warn");
+        return false;
+      }
+      const T = this.tuning = { secs, back: /^CW/.test(r.state.mode) ? null : r.state.mode, start: performance.now(), keyed: false }, wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), gone = () => this.tuning !== T || !r.connected;
+      r.state.hasKD = false;
+      r.send(r.driver.askKey());
+      for (let i = 0; i < 24 && !r.state.hasKD && !gone(); i++) await wait(50);
+      if (gone()) return false;
+      if (!r.state.hasKD) {
+        this.tuning = null;
+        this.notify("This QMX firmware has no key-down command (KD). Update the firmware \u2013 or in CW turn KEY SPEED down to 0 and hold the key.", "warn");
+        return false;
+      }
+      if (T.back) {
+        r.setMode("CW");
+        await wait(350);
+        if (gone()) return false;
+      }
+      const now = this.blockReason();
+      if (now) {
+        this.notify(now, "warn");
+        this.endTune();
+        return false;
+      }
+      r.send(r.driver.armTimeout(12));
+      T.keyed = true;
+      this.phase = "pending";
+      this.pendingSince = performance.now();
+      r.txPending = true;
+      this.emitPhase();
+      r.send(r.driver.setKey(true));
+      r.logLine("info", null, "TUNE: carrier for up to " + secs + " s");
+      return true;
+    }
+    /** seconds left, for the button */
+    get tuneLeft() {
+      const T = this.tuning;
+      return !T ? 0 : this.phase === "tx" ? Math.max(0, Math.ceil(T.secs - (performance.now() - this.txSince) / 1e3)) : T.secs;
+    }
+    endTune() {
+      const T = this.tuning, r = this.radio;
+      if (!T) return;
+      this.tuning = null;
+      if (!r.connected) return;
+      if (T.keyed) r.send(this.cfg.useRadioTimeout && this.armed ? r.driver.armTimeout(this.cfg.timeout) : r.driver.disarmTimeout());
+      if (T.back) setTimeout(() => {
+        if (r.connected && !this.tuning && r.state.mode === "CW") r.setMode(T.back);
+      }, 350);
+    }
     ptt(on) {
       const r = this.radio;
       if (on) {
+        if (this.tuning) return false;
         const why = this.blockReason();
         if (why) {
           this.notify(why, "warn");
@@ -21727,19 +21821,23 @@ registerProcessor('rade-down8k', Down8k);
         r.queue.push(r.driver.setTx(false), { front: true });
       }
       this.phase = r.state.tx ? "pending-rx" : "rx";
+      r.state.keyDown = false;
       this.emitPhase();
+      this.endTune();
       return true;
     }
     /** Emergency return to receive: clear everything and send RX at once, twice. */
     emergency() {
       const r = this.radio;
       r.txPending = false;
+      r.state.keyDown = false;
       if (r.connected) {
         r.queue.clear();
         r.queue.push([...r.driver.stopCW(), ...r.driver.emergencyRx(), ...r.driver.emergencyRx()], { front: true });
       }
       this.phase = "rx";
       this.emitPhase();
+      this.endTune();
       this.notify("Emergency: receive command sent", "warn");
     }
     watch() {
@@ -21767,7 +21865,12 @@ registerProcessor('rade-down8k', Down8k);
         this.phase = "rx";
         this.emitPhase();
       }
+      if (this.tuning && this.tuning.keyed && this.phase === "rx") this.ptt(false);
       if (this.phase === "tx") {
+        if (this.tuning && now - this.txSince > this.tuning.secs * 1e3) {
+          this.ptt(false);
+          return;
+        }
         if (!st.tx && now - this.txSince > 1500) {
           this.phase = "rx";
           this.emitPhase();
@@ -21780,9 +21883,9 @@ registerProcessor('rade-down8k', Down8k);
           this.notify("CAT watchdog: no answer from the radio while transmitting \u2013 sending receive", "danger");
           this.emergency();
         }
-        if (st.swr != null && st.swr > this.cfg.swrLimit && (st.po == null || st.po > 0.5)) {
+        if (st.swr != null && st.swr > this.cfg.swrLimit && (st.po == null || st.po > 0.5) && !this.tuning) {
           this.notify("High SWR " + st.swr.toFixed(1) + ":1", "warn");
-          if (this.cfg.swrCut) this.ptt(false);
+          if (this.cfg.swrCut && !this.tuning) this.ptt(false);
         }
       }
     }
@@ -22262,13 +22365,30 @@ registerProcessor('rade-down8k', Down8k);
         q.fillRect(Math.min(a, b), top, Math.abs(b - a), hSpec);
       }
       const dial = this.ctx.radio.freq, dx = x0 + (dial - view.fLo) / span * w;
-      q.strokeStyle = "rgba(255,80,60,.8)";
-      q.setLineDash([6, 5]);
+      q.strokeStyle = "rgba(255,210,74,.9)";
+      q.lineWidth = 2;
       q.beginPath();
       q.moveTo(dx, top);
       q.lineTo(dx, top + hSpec);
       q.stroke();
-      q.setLineDash([]);
+      q.lineWidth = 1;
+      const sub = sp.app && sp.app.subInfo ? sp.app.subInfo() : null, sx = sub ? x0 + (sub.f - view.fLo) / span * w : null;
+      if (sub) {
+        if (sub.dual) {
+          const p = sp.passband(this.ctx.radio, sub.f);
+          q.fillStyle = "rgba(224,140,255,.16)";
+          q.fillRect(x0 + (p[0] - view.fLo) / span * w, top, (p[1] - p[0]) / span * w, hSpec);
+        }
+        q.strokeStyle = "rgba(224,140,255,.95)";
+        q.lineWidth = 2;
+        q.setLineDash([7, 5]);
+        q.beginPath();
+        q.moveTo(sx, top);
+        q.lineTo(sx, top + hSpec);
+        q.stroke();
+        q.setLineDash([]);
+        q.lineWidth = 1;
+      }
       const data = sp.display;
       if (data && data.length) {
         const n = data.length, yOf = (db) => top + (ref - db) / s.range * hSpec;
@@ -22402,6 +22522,38 @@ registerProcessor('rade-down8k', Down8k);
       q.globalAlpha = br.waterfall;
       q.drawImage(this.wf, x0, top + hSpec);
       q.globalAlpha = 1;
+      const mark = (x, col, name) => {
+        const r = F(11), y = top + hSpec, c = Math.max(x0 + r + 1, Math.min(x1 - r - 1, x)), out = x < x0 - 1 ? -1 : x > x1 + 1 ? 1 : 0;
+        q.fillStyle = col;
+        q.strokeStyle = "#000b";
+        q.lineWidth = 2;
+        q.beginPath();
+        if (out) {
+          q.moveTo(c + out * r, y);
+          q.lineTo(c - out * r, y - r);
+          q.lineTo(c - out * r, y + r);
+        } else {
+          q.moveTo(c - r, y - r * 0.8);
+          q.lineTo(c + r, y - r * 0.8);
+          q.lineTo(c, y + r * 0.8);
+        }
+        q.closePath();
+        q.stroke();
+        q.fill();
+        q.lineWidth = 1;
+        if (name) {
+          q.font = `700 ${F(17)}px ${FONT_UI}`;
+          q.textBaseline = "alphabetic";
+          const tw = q.measureText(name).width + 12, right = c + r + 6 + tw < x1, bx = right ? c + r + 6 : c - r - 6 - tw;
+          q.fillStyle = "rgba(8,9,12,.85)";
+          q.fillRect(bx, y - F(24), tw, F(22));
+          q.fillStyle = col;
+          q.textAlign = "left";
+          q.fillText(name, bx + 6, y - F(7));
+        }
+      };
+      if (sub) mark(sx, "#e08cff", sub.vfo + " " + (sub.f / 1e3).toFixed(2) + (sub.split ? " TX" : ""));
+      mark(dx, "#ffd24a");
       q.strokeStyle = th.grid;
       q.strokeRect(x0 + 0.5, top + 0.5, w - 1, hSpec + hWf - 1);
       if (this.cursor) {
@@ -22488,6 +22640,7 @@ registerProcessor('rade-down8k', Down8k);
     nar: (A) => ({ title: "NAR  \u2013  NARROW FILTER  \xB7  " + (A.settings.get("audio").bp ? "ON" : "OFF"), help: "Switches the narrow receive filter in the PC. Its width is the WIDTH knob." }),
     listen: (A) => ({ title: "LISTEN  \xB7  " + (A.audio.source !== "none" ? "ON" : "OFF"), help: "Starts the radio's sound through the PC loudspeakers. While it is running: opens the Sound page." }),
     iqband: (A) => ({ title: "I/Q BAND  \xB7  " + (A.settings.get("audio").iq ? "ON" : "OFF"), help: "Shows 48 kHz of the band instead of a few kHz, and the PC demodulates the station on the dial. Needs a radio that sends I/Q, such as the QMX." }),
+    dual: (A) => ({ title: "DUAL RX  \xB7  " + (A.dual ? "ON" : "OFF"), help: "Hears both VFOs at once: the main one left, the other one right. Uses the I/Q band. Right-click a signal on the scope to put the second VFO there. Volume and ears: SETTINGS, Audio (advanced)." }),
     expand: (A) => ({ title: "EXPAND", help: "Makes the band scope and waterfall wider. Press again for the normal size." }),
     modes: (A) => ({ title: "MODE", help: "Shows every mode on large buttons." }),
     rttywin: (A) => ({ title: "RTTY TEXT", help: "What the decoder prints. Click it for the RTTY window: transmit, macros, speed, shift and squelch." }),
@@ -22532,6 +22685,7 @@ registerProcessor('rade-down8k', Down8k);
       this.B = B;
       B("hd1", "power", "\u23FB").id = "power";
       B("hd2", "iqband", "I/Q BAND");
+      B("hd2", "dual", "DUAL RX");
       B("hd2", "expand", "EXPAND");
       B("hd3", "voice", "VOICE");
       B("hd3", "tips", "TIPS");
@@ -22675,6 +22829,11 @@ registerProcessor('rade-down8k', Down8k);
             const s = A.settings;
             s.set("meterStyle", s.get("meterStyle") === "digital" ? "analogue" : "digital");
           } else A.press("meter");
+          return;
+        }
+        if (e.button === 2 && type === "tft") {
+          const f = A.tft.freqAt(h.p.x, h.p.y);
+          if (f != null && A.spectrum.display) A.placeSub(f);
           return;
         }
         if (e.button !== 0) return;
@@ -22988,12 +23147,12 @@ registerProcessor('rade-down8k', Down8k);
       for (const [id, o2] of Object.entries(this.buttons)) {
         let S = id === "agc" ? { on: A.ctlRoute("agcF") === "radio" ? !!st.agc : A.local.agc !== "off", enabled: A.ctlRoute("agcF") !== "none" } : id === "nar" ? { on: au.bp, enabled: true } : id === "listen" ? { on: A.audio.source !== "none", enabled: true } : id === "iqband" ? { on: au.iq, enabled: !!r.profile.caps.iq } : id === "expand" ? { on: this.wide, enabled: true } : id === "gen" ? { on: !bandOf(r.freq), enabled: true } : id === "ptt" ? { on: false, enabled: A.tx.armed } : A.buttonState(id);
         if (!pw && id !== "power") S = { on: false, enabled: false };
-        const cls = (S.on ? "on " : "") + (S.enabled ? "" : "off ") + (S.on && ["mute", "lock", "stop"].includes(id) ? "hot " : "") + (S.on && id === "txen" ? "arm " : "") + (id === "ptt" ? ph === "tx" || ph === "tx-ext" ? "tx " : ph !== "rx" ? "pending " : S.enabled ? "ready " : "" : "");
+        const cls = (S.on ? "on " : "") + (S.enabled ? "" : "off ") + (S.on && ["mute", "lock", "stop", "tuner"].includes(id) ? "hot " : "") + (S.on && id === "txen" ? "arm " : "") + (id === "ptt" ? ph === "tx" || ph === "tx-ext" ? "tx " : ph !== "rx" ? "pending " : S.enabled ? "ready " : "" : "");
         if (cls !== o2.cls) {
           o2.cls = cls;
           o2.el.className = o2.base === void 0 ? (o2.base = o2.el.className) + " " + cls : o2.base + " " + cls;
         }
-        const lab = id === "agc" ? { F: "FAST", M: "MID", S: "SLOW" }[A.ctlRoute("agcF") === "radio" ? st.agc : A.local.agc] || "AGC" : id === "expand" ? this.wide ? "COMPACT" : "EXPAND" : id === "ptt" ? ph === "tx" || ph === "tx-ext" ? "TX" : ph !== "rx" ? "\u2026" : "PTT" : o2.label;
+        const lab = id === "agc" ? { F: "FAST", M: "MID", S: "SLOW" }[A.ctlRoute("agcF") === "radio" ? st.agc : A.local.agc] || "AGC" : id === "tuner" && r.profile.caps.tuneKey ? A.tx.tuning ? "TUNE " + A.tx.tuneLeft : "TUNE" : id === "expand" ? this.wide ? "COMPACT" : "EXPAND" : id === "ptt" ? ph === "tx" || ph === "tx-ext" ? "TX" : ph !== "rx" ? "\u2026" : "PTT" : o2.label;
         if (lab !== o2.lab) {
           o2.lab = lab;
           o2.el.textContent = lab;
@@ -23037,10 +23196,11 @@ registerProcessor('rade-down8k', Down8k);
       const band = bandOf(f);
       this.put("band", (band ? band.label : "GEN") + (st.split ? "  SPLIT" : "") + (st.lock || A.local.lock ? "  LOCK" : ""));
       this.put("filter", au.bp ? "NAR " + Math.round(au.bpWidth) + " Hz" : "WIDE");
-      this.put("offset", [st.rit ? "RIT " + (st.ritOffset > 0 ? "+" : "") + st.ritOffset : "", st.xit ? "XIT " + (st.ritOffset > 0 ? "+" : "") + st.ritOffset : "", st.vd != null ? st.vd.toFixed(1) + " V" : "", A.tx.armed ? "TX ENABLED" : ""].filter(Boolean).join("   "));
+      const sub = A.subInfo();
+      this.put("offset", A.tx.tuning ? "TUNE   SWR " + (tx2 && st.swr != null ? st.swr.toFixed(2) : "\u2013") + "   " + (tx2 && st.po != null ? st.po.toFixed(1) + " W" : "") : [st.rit ? "RIT " + (st.ritOffset > 0 ? "+" : "") + st.ritOffset : "", st.xit ? "XIT " + (st.ritOffset > 0 ? "+" : "") + st.ritOffset : "", st.vd != null ? st.vd.toFixed(1) + " V" : "", A.tx.armed ? "TX ENABLED" : ""].filter(Boolean).join("   "));
       this.put("step", "STEP " + stepTxt(s.get("step")));
       const v = A.tft.view;
-      this.put("source", [A.spectrum.sourceLabel, A.spectrum.display && v ? ((v.fHi - v.fLo) / 1e3).toFixed(1) + " kHz wide" : "", A.spectrum.frozen ? "FROZEN" : "", rade ? A.rade.statusText : "", A.local.mute ? "MUTED" : ""].filter(Boolean).join("   /   "));
+      this.put("source", [A.spectrum.sourceLabel, A.spectrum.display && v ? ((v.fHi - v.fLo) / 1e3).toFixed(1) + " kHz wide" : "", A.spectrum.frozen ? "FROZEN" : "", sub && sub.dual ? sub.ok ? "DUAL RX: " + sub.vfo : "VFO " + sub.vfo + " OUTSIDE \u2013 RIGHT-CLICK A SIGNAL" : "", rade ? A.rade.statusText : "", A.local.mute ? "MUTED" : ""].filter(Boolean).join("   /   "));
       this.rttyShow(A);
       this.modeList(A, rade ? "RADE" : rtty ? "RTTY" : st.mode);
     }
@@ -23860,6 +24020,48 @@ function pcm(m) {
       this.iqParams = p;
       if (this.iqrx) this.iqrx.port.postMessage(p);
     }
+    /** DUAL RX: a second PC receiver on the other VFO (null = off). where: 'split' = main left, second right; 'mix' = both in both ears; 'b' = only the second. */
+    setDual(p, where = "split", vol = 0.9) {
+      if (!this.started) return;
+      const key = p ? JSON.stringify(p) : "", way = p ? where : "off";
+      if (p && !this.sub) {
+        const c = this.ctx;
+        this.sub = new AudioWorkletNode(c, "hf-iqrx", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 2, channelCountMode: "explicit", processorOptions: Object.assign({}, p) });
+        this.subGain = c.createGain();
+        this.merge = c.createChannelMerger(2);
+        this.sub.connect(this.subGain);
+      }
+      if (p && key !== this.subKey) this.sub.port.postMessage(p);
+      this.subKey = key;
+      if (way !== (this.subWay || "off")) {
+        this.subWay = way;
+        const off = (a, b) => {
+          try {
+            a.disconnect(b);
+          } catch (e) {
+          }
+        };
+        off(this.outGain, this.limiter);
+        off(this.outGain, this.merge);
+        off(this.subGain, this.limiter);
+        off(this.subGain, this.merge);
+        off(this.merge, this.limiter);
+        off(this.inGain, this.sub);
+        if (way !== "off") this.inGain.connect(this.sub);
+        if (way === "split") {
+          this.outGain.connect(this.merge, 0, 0);
+          this.subGain.connect(this.merge, 0, 1);
+          this.merge.connect(this.limiter);
+        } else {
+          if (way !== "b") this.outGain.connect(this.limiter);
+          if (way !== "off") this.subGain.connect(this.limiter);
+        }
+      }
+      if (p && vol !== this.subVol) {
+        this.subVol = vol;
+        this.applyFilters();
+      }
+    }
     /** I/Q input goes through the PC receiver; ordinary audio goes straight to the receive chain. */
     routeIq(iq) {
       if (!this.inGain) return;
@@ -23972,6 +24174,7 @@ function pcm(m) {
       this.notch.frequency.value = a.notchHz;
       this.eq.forEach((e, i) => e.gain.setTargetAtTime(a.eq[i] || 0, t, 0.05));
       this.outGain.gain.setTargetAtTime(this.afLocal ?? 1, t, 0.03);
+      if (this.subGain) this.subGain.gain.setTargetAtTime((this.afLocal ?? 1) * (this.subVol ?? 0.9), t, 0.03);
       this.mute.gain.setTargetAtTime(this.muted || this.iqMute || this.radeMute || this.txMute ? 0 : 1, t, this.txMute ? 3e-3 : 0.02);
     }
     setMuted(m) {
@@ -24317,7 +24520,7 @@ function pcm(m) {
       const dial = radio.freq, mode = radio.state.mode, z = Math.max(1, s.zoom || 1), pan = s.pan || 0;
       if (this.nativeOn && this.native) return { fLo: this.native.lo, fHi: this.native.hi };
       if (this.source === "iq") {
-        const half = this.fs / 2 / z, c = (s.centreDial ? dial : this.iqCentre(dial)) + pan * half;
+        const half = this.fs / 2 / z, c0 = s.centreDial ? dial : dial + (this.iqCentre(dial) - dial) / z, c = Math.max(dial - 0.94 * half, Math.min(dial + 0.94 * half, c0 + pan * half));
         return { fLo: c - half, fHi: c + half };
       }
       const maxA = Math.min(this.fs / 2, 4e3) / z * (z > 1 ? 1 : 1), a0 = Math.max(0, pan * maxA), a1 = a0 + maxA;
@@ -24406,8 +24609,8 @@ function pcm(m) {
       }
     }
     /** Receiver passband on the RF axis (for shading). */
-    passband(radio) {
-      const st = radio.state, d = radio.freq, cw = this.settings.get("cw"), side = MODE_SIDE[st.mode] || 1;
+    passband(radio, d = radio.freq) {
+      const st = radio.state, cw = this.settings.get("cw"), side = MODE_SIDE[st.mode] || 1;
       if (st.mode === "CW" || st.mode === "CW-R") return [d - cw.bw / 2, d + cw.bw / 2];
       if (st.mode === "AM" || st.mode === "FM") return [d - 3e3, d + 3e3];
       const a = [150, 2950];
@@ -24429,6 +24632,9 @@ function pcm(m) {
     }
     /** Click on the spectrum: tune so the signal lands where the mode expects it. */
     tuneTo(radio, f) {
+      radio.setFreq(this.dialFor(radio, f));
+    }
+    dialFor(radio, f) {
       const m = radio.state.mode;
       let dial;
       if (m === "CW" || m === "CW-R") dial = f;
@@ -24438,7 +24644,7 @@ function pcm(m) {
       else if (m === "LSB") dial = f + 1e3;
       else dial = f;
       const step = 10;
-      radio.setFreq(Math.round(dial / step) * step);
+      return Math.round(dial / step) * step;
     }
     /** IC-7300 scope waveform (27 00). Division 1 carries the centre/edge frequencies, later divisions the data (0–160). */
     nativeFrame(d) {
@@ -25567,8 +25773,8 @@ function pcm(m) {
   };
 
   // src/flat/version.js
-  var VERSION = "4.6 beta";
-  var WL_VERSION = "4.6";
+  var VERSION = "4.7 beta";
+  var WL_VERSION = "4.7";
 
   // src/ptc/station.js
   var PACTOR_CH = 31;
@@ -28679,6 +28885,7 @@ registerProcessor('rtty-fsk', RttyFsk);
         <h3>Receive audio</h3><div class="grid2"><label class="fld"><span>Transceiver USB audio input</span><select id="a_in"><option value="__none">None</option></select></label><label class="fld"><span>Loudspeakers or headphones</span><select id="a_out"><option value="">System default</option></select></label></div>
         <div class="row"><button class="big go" id="a_use">Use these devices</button></div>
         <h3>I/Q mode \u2013 wide waterfall</h3><div class="row">${chk("a_iq", "I/Q mode (QMX / QMX+): the radio sends 48 kHz of the band; the waterfall shows all of it and the computer plays the station on the dial. Click a signal to tune to it.", s.get("audio").iq)}${fld("a_iqo", "I/Q fine correction (Hz, normally 0)", s.get("audio").iqOffset || 0, "number")}</div>
+        <h3>DUAL RX \u2013 the second receiver (I/Q mode)</h3><div class="row">${sel("a_dto", [["split", "Main VFO left ear, second VFO right ear"], ["mix", "Both VFOs in both ears"], ["b", "Only the second VFO"]], s.get("audio").dualTo || "split")}</div><div class="grid2">${rng("a_dvol", "Volume of the second receiver", 0, 150, 5, Math.round((s.get("audio").dualVol ?? 0.9) * 100), " %")}</div>
         <p class="note">Browser echo cancellation, noise suppression and automatic gain control are switched off for radio audio. Received audio is never sent to the radio's USB output.</p>
         <h3>Transmit audio (SSB / data over USB)</h3><div class="grid2"><label class="fld"><span>Microphone</span><select id="a_mic"><option value="">None</option></select></label><label class="fld"><span>Transceiver USB audio output</span><select id="a_txo"><option value="">None</option></select></label></div>
         <div class="row">${chk("a_txr", "Route the microphone to the radio only while transmission is confirmed", s.get("audio").txRoute)}</div>
@@ -28894,6 +29101,8 @@ registerProcessor('rtty-fsk', RttyFsk);
           ap("notchOn", c("a_n"));
           A.local.notch = c("a_n");
         });
+        this.on("a_dto", "change", () => s.patch("audio", { dualTo: v("a_dto") }));
+        live("a_dvol", (x) => s.patch("audio", { dualVol: x / 100 }), " %");
         this.on("a_txr", "change", () => s.patch("audio", { txRoute: c("a_txr") }));
         for (let i = 0; i < 5; i++) this.on("a_eq" + i, "input", () => {
           const eq = s.get("audio").eq.slice();
@@ -29879,6 +30088,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       case "keyer":
         return tog("KEYER", "Switches the radio's automatic CW keyer for a paddle.", isOn("keyer"));
       case "tuner":
+        if (A.radio.profile.caps.tuneKey) return { title: "TUNE  \u2013  CARRIER FOR 10 SECONDS", help: "A steady CW carrier for adjusting the antenna. The display shows the SWR. Press again, STOP or ESC to end it. Needs TX ENABLE." };
         return tog("TUNER", "Switches the radio's antenna tuner in or out.", isOn("tuner"));
       case "moni":
         return tog("MONI  \u2013  MONITOR", "Lets you hear yourself while transmitting. Level: MONI slider.", isOn("moni"));
@@ -30856,6 +31066,8 @@ registerProcessor('rtty-fsk', RttyFsk);
   addEventListener("pagehide", () => {
     crumbs.clean = true;
     crumbSave();
+    const A = window.HF;
+    if (A && A.tx && A.tx.tuning) A.tx.ptt(false);
   });
   if (lastRun) noteErr("LAST SESSION ENDED WITHOUT CLOSING (stuck or crashed?) \u2013 its last steps: " + lastRun.steps.slice(-10).join("  |  "));
   try {
@@ -31044,7 +31256,10 @@ registerProcessor('rtty-fsk', RttyFsk);
     }
     /** Keep the PC receiver on the dial, in the right passband for the mode. */
     updateIq() {
-      if (this.audio.source !== "iq") return;
+      if (this.audio.source !== "iq") {
+        if (this.audio.subWay && this.audio.subWay !== "off") this.audio.setDual(null);
+        return;
+      }
       const st = this.radio.state, m = st.mode || "USB", pitch = st.cwPitch ?? this.settings.get("cw").pitch ?? 700;
       let pb;
       if (/^CW/.test(m)) pb = { lo: pitch - 450, hi: pitch + 450, shift: -pitch };
@@ -31053,7 +31268,48 @@ registerProcessor('rtty-fsk', RttyFsk);
       else if (m === "AM" || m === "FM") pb = { lo: -4500, hi: 4500, shift: 0, am: true };
       else if (m === "USB-D" || m === "DATA") pb = { lo: 100, hi: 3e3, shift: 0 };
       else pb = { lo: 300, hi: 2700, shift: 0 };
-      this.audio.setIqParams(Object.assign({ offset: this.iqDialOffset(), am: false }, pb));
+      const main = Object.assign({ offset: this.iqDialOffset(), am: false }, pb);
+      this.audio.setIqParams(main);
+      const a = this.settings.get("audio"), sub = this.subInfo();
+      this.audio.setDual(sub && sub.dual && sub.ok ? Object.assign({}, main, { offset: main.offset + sub.f - this.radio.freq }) : null, a.dualTo || "split", a.dualVol ?? 0.9);
+    }
+    /** The other VFO while something uses it: DUAL RX (the second receiver plays it) or split (the radio transmits there). */
+    subInfo() {
+      const st = this.radio.state, dual = !!this.dual && this.audio.source === "iq";
+      if (!dual && !st.split) return null;
+      const vfo = st.vfo === "B" ? "A" : "B", f = vfo === "B" ? st.freqB : st.freqA;
+      if (!f) return null;
+      return { vfo, f, dual, split: !!st.split, ok: Math.abs(this.iqDialOffset() + f - this.radio.freq) < 20500 };
+    }
+    /** DUAL RX button: a second receiver in the PC on the other VFO. Both must lie within the 48 kHz that the radio sends in I/Q mode. */
+    async dualPress() {
+      const r = this.radio;
+      if (this.dual) {
+        this.dual = false;
+        return this.toast("DUAL RX off", "info", 1800);
+      }
+      if (!r.profile.caps.iq) return this.toast("DUAL RX needs a radio that sends I/Q over USB, such as the QMX", "info");
+      if (this.audio.source === "none") return this.toast("Start the radio's sound first (LISTEN), then press DUAL RX again", "warn");
+      this.dual = true;
+      if (!this.settings.get("audio").iq) await this.setIqMode(true);
+      const s = this.subInfo();
+      this.toast(s && s.ok ? `DUAL RX: VFO ${s.vfo === "B" ? "A left, B" : "B left, A"} right. Right-click a signal on the scope to put VFO ${s.vfo} there.` : `DUAL RX on \u2013 VFO ${s ? s.vfo : "B"} is outside the 48 kHz: right-click a signal on the scope to put it there.`, "info", 7e3);
+    }
+    /** right mouse button on the scope: the other VFO goes there */
+    placeSub(f) {
+      const r = this.radio, vfo = r.state.vfo === "B" ? "A" : "B";
+      if (!this.dual && !r.state.split) return this.toast("A right click places the second VFO \u2013 press DUAL RX or SPLIT first", "info", 3500);
+      if (r.state.lock || this.local.lock) return this.showTip("lock", "LOCKED \u2013 press LOCK to tune");
+      r.setFreq(this.spectrum.dialFor(r, this.spectrum.snapToSignal(r, f)), vfo);
+      this.sfx.play("detent");
+    }
+    /** TUNE (QMX): a steady carrier for ten seconds, press again to stop */
+    async tunePress() {
+      if (this.rade.active) return this.toast("Leave RADE first: choose another mode, then press TUNE", "info");
+      if (this.rtty.active) return this.toast("RTTY has its own TUNE button, in the RTTY window (press RTTY)", "info");
+      if (this.ardop && this.ardop.link.state !== "free") return this.toast("Winlink is connected \u2013 press STOP first", "warn");
+      const on = !this.tx.tuning;
+      if (await this.tx.tune(10) && on) this.toast("TUNE: carrier on for 10 seconds at most. TUNE, STOP or ESC ends it. The SWR is in the display.", "info", 5e3);
     }
     /** I/Q mode on or off: the radio's sound card switches (Q91 / Q90) and the input is reopened in stereo or mono. */
     async setIqMode(on) {
@@ -31374,6 +31630,8 @@ registerProcessor('rtty-fsk', RttyFsk);
         }
         return;
       }
+      if (id === "tuner" && r.profile.caps.tuneKey) return this.tunePress();
+      if (id === "dual") return this.dualPress();
       switch (id) {
         case "agcF":
         case "agcM":
@@ -31537,8 +31795,9 @@ registerProcessor('rtty-fsk', RttyFsk);
       }
       const mode = this.settings.get("pttMode") || "toggle", ph = this.tx.phase;
       if (mode === "toggle") {
-        if (ph === "rx") this.tx.ptt(true);
-        else this.tx.ptt(false);
+        if (ph === "rx") {
+          if (this.tx.ptt(true) && /^CW/.test(this.radio.state.mode) && this.radio.profile.caps.tuneKey) this.toast("CW: PTT only switches the QMX to transmit. The key, the CW window or TUNE makes the signal.", "info", 4500);
+        } else this.tx.ptt(false);
       } else this.tx.ptt(true);
     }
     /** the PTC was connected or released: the PACTOR lamp follows, and a toast says so */
@@ -31654,6 +31913,13 @@ registerProcessor('rtty-fsk', RttyFsk);
       } else if (id === "mode:RTTY") {
         on = this.rtty.active;
         enabled = r.modeOk("USB") || r.modeOk("USB-D") || r.modeOk("DATA");
+      } else if (id === "tuner" && r.profile.caps.tuneKey) {
+        on = !!this.tx.tuning;
+        enabled = on || this.tx.armed;
+        col = 16738874;
+      } else if (id === "dual") {
+        on = !!this.dual;
+        enabled = !!r.profile.caps.iq;
       } else if (id.startsWith("mode:")) {
         on = !this.rade.active && !this.rtty.active && st.mode === id.slice(5);
         enabled = r.modeOk(id.slice(5));

@@ -114,6 +114,7 @@ export class Windows {
         <h3>Receive audio</h3><div class="grid2"><label class="fld"><span>Transceiver USB audio input</span><select id="a_in"><option value="__none">None</option></select></label><label class="fld"><span>Loudspeakers or headphones</span><select id="a_out"><option value="">System default</option></select></label></div>
         <div class="row"><button class="big go" id="a_use">Use these devices</button></div>
         <h3>I/Q mode – wide waterfall</h3><div class="row">${chk('a_iq', 'I/Q mode (QMX / QMX+): the radio sends 48 kHz of the band; the waterfall shows all of it and the computer plays the station on the dial. Click a signal to tune to it.', s.get('audio').iq)}${fld('a_iqo', 'I/Q fine correction (Hz, normally 0)', s.get('audio').iqOffset || 0, 'number')}</div>
+        <h3>DUAL RX – the second receiver (I/Q mode)</h3><div class="row">${sel('a_dto', [['split', 'Main VFO left ear, second VFO right ear'], ['mix', 'Both VFOs in both ears'], ['b', 'Only the second VFO']], s.get('audio').dualTo || 'split')}</div><div class="grid2">${rng('a_dvol', 'Volume of the second receiver', 0, 150, 5, Math.round((s.get('audio').dualVol ?? .9) * 100), ' %')}</div>
         <p class="note">Browser echo cancellation, noise suppression and automatic gain control are switched off for radio audio. Received audio is never sent to the radio's USB output.</p>
         <h3>Transmit audio (SSB / data over USB)</h3><div class="grid2"><label class="fld"><span>Microphone</span><select id="a_mic"><option value="">None</option></select></label><label class="fld"><span>Transceiver USB audio output</span><select id="a_txo"><option value="">None</option></select></label></div>
         <div class="row">${chk('a_txr', 'Route the microphone to the radio only while transmission is confirmed', s.get('audio').txRoute)}</div>
@@ -238,6 +239,7 @@ export class Windows {
       const ap = (k, val) => { s.patch('audio', { [k]: val }); A.audio.applyFilters(); };
       live('a_gain', x => ap('gain', x), '×'); live('a_hp', x => ap('hp', x), ' Hz'); live('a_lp', x => ap('lp', x), ' Hz'); live('a_bpc', x => ap('bpCenter', x), ' Hz'); live('a_bpw', x => ap('bpWidth', x), ' Hz'); live('a_nh', x => ap('notchHz', x), ' Hz');
       this.on('a_bp', 'change', () => ap('bp', c('a_bp'))); this.on('a_cwf', 'change', () => ap('cwFilter', c('a_cwf'))); this.on('a_n', 'change', () => { ap('notchOn', c('a_n')); A.local.notch = c('a_n'); });
+      this.on('a_dto', 'change', () => s.patch('audio', { dualTo: v('a_dto') })); live('a_dvol', x => s.patch('audio', { dualVol: x / 100 }), ' %');
       this.on('a_txr', 'change', () => s.patch('audio', { txRoute: c('a_txr') }));
       for (let i = 0; i < 5; i++) this.on('a_eq' + i, 'input', () => { const eq = s.get('audio').eq.slice(); eq[i] = +v('a_eq' + i); ap('eq', eq); });
       this.on('a_rec', 'click', () => { A.audio.record(!A.audio.recording); this.tab('audio'); });

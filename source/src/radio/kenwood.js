@@ -26,6 +26,7 @@ export class KenwoodDriver extends RadioDriver {
     const out = [];
     if (this.has('IF')) out.push(this.get('IF')); else { out.push(this.get('FA')); if (this.has('MD')) out.push(this.get('MD')); }
     if (this.has('FB') && (st.split || st.vfo === 'B' || cycle % 4 === 0)) out.push(this.get('FB'));
+    if (this.keyed) out.push(this.get('KD'));
     if (st.tx) { for (const c of this.kw.txMeters) if (this.has(c.slice(0, 2))) out.push(this.get(c)); }
     else if (this.has('SM')) out.push(this.get('SM', this.kw.smArg ?? ''));
     if (cycle % 6 === 3) for (const c of this.kw.slowPoll) if (this.has(c.slice(0, 2))) out.push(this.get(c));
@@ -45,13 +46,14 @@ export class KenwoodDriver extends RadioDriver {
             !/^[01]{2}$/.test(v.slice(21, 23)) || !/^[01]$/.test(v[26]) || !/^[01]$/.test(v[28]) || !this.modeFromCode(v[27])) return false;
         const hz = parseInt(v.slice(0, 11), 10), rit = parseInt(v.slice(16, 21), 10);
         st.ritOffset = isNaN(rit) ? 0 : rit; st.rit = v[21] === '1'; st.xit = v[22] === '1';
-        st.tx = v[26] === '1'; const m = this.modeFromCode(v[27]); if (m) st.mode = m;
+        st.tx = v[26] === '1' || !!st.keyDown; const m = this.modeFromCode(v[27]); if (m) st.mode = m;
         st.vfo = v[28] === '1' ? 'B' : 'A'; st.split = v[30] === '1';
         if (st.vfo === 'B') st.freqB = hz; else st.freqA = hz;
         return true;
       }
       case 'MD': { const m = this.modeFromCode(v[0]); if (m) st.mode = m; return true; }
       case 'TQ': st.tx = v === '1'; return true;
+      case 'KD': if (!/^[01]$/.test(v)) return false; st.hasKD = true; st.keyDown = v === '1' && !this.released; if (st.keyDown) st.tx = true; if (v === '0' && this.released) this.keyed = false; return true;   // QMX key state (newer firmware)
       case 'FR': st.vfo = v === '1' ? 'B' : 'A'; if (v === '2') st.split = true; return true;
       case 'SP': if (this.kw.splitViaSP && /^[01]$/.test(v)) { st.split = v === '1'; return true; } return false;
       case 'FT': if (this.kw.ftIsSplit) st.split = v !== '0' && v !== (st.vfo === 'B' ? '1' : '0'); return true;
@@ -142,7 +144,7 @@ export class KenwoodDriver extends RadioDriver {
 }
 
 /* ---------------- dialect tables ---------------- */
-const QMX_CMDS = ['FA', 'FB', 'FR', 'FT', 'IF', 'MD', 'TQ', 'TX', 'RX', 'KY', 'KS', 'SM', 'SW', 'PC', 'AG', 'RG', 'RT', 'RU', 'RD', 'RC', 'ID', 'VN', 'Q3', 'QB', 'QC', 'SA', 'TB', 'LC'];
+const QMX_CMDS = ['FA', 'FB', 'FR', 'FT', 'IF', 'MD', 'TQ', 'TX', 'RX', 'KY', 'KS', 'SM', 'SW', 'PC', 'AG', 'RG', 'RT', 'RU', 'RD', 'RC', 'ID', 'VN', 'Q3', 'QB', 'QC', 'SA', 'TB', 'LC', 'KD'];
 export const QMX_KW = {
   cmds: new Set(QMX_CMDS), freqDigits: 11,
   modes: { LSB: '1', USB: '2', CW: '3', AM: '5', 'USB-D': '6', DATA: '6', 'CW-R': '7', 'LSB-D': '9' },
@@ -170,8 +172,13 @@ export class QMXDriver extends KenwoodDriver {
   connectCommands() { return [...super.connectCommands()]; }
   /** Arm the radio's own CAT transmit timeout (QB/QC, documented) so a lost USB link cannot leave it transmitting. */
   armTimeout(seconds) { return [this.set('QB1;', 'qb'), this.set('QC' + Math.max(5, Math.round(seconds)) + ';', 'qc')]; }
+  disarmTimeout() { return [this.set('QB0;', 'qb')]; }
+  /** Key down for a steady carrier in CW (KD1). TX; alone only switches the QMX to transmit, without a signal. */
+  askKey() { return [this.get('KD')]; }
+  setKey(on) { if (!on) return this.setTx(false); this.keyed = true; this.released = false; return [cmd('KD1;', { key: 'tx', gap: 40 })]; }
+  setTx(on) { if (on || !this.keyed) return super.setTx(on); this.released = true; return [cmd('KD0;RX;', { key: 'tx', gap: 40 })]; }   // key up first, then receive, in one go
   /** I/Q mode: Q91 = the USB sound card carries the whole 48 kHz band as I/Q, Q90 = normal demodulated audio (as in Radio Room). */
   setIq(on) { return [this.set(on ? 'Q91;' : 'Q90;', 'iq')]; }
 }
-export class QDXDriver extends QMXDriver { setIq() { return []; } }
+export class QDXDriver extends QMXDriver { setIq() { return []; } askKey() { return []; } }
 export class GenericKenwoodDriver extends KenwoodDriver { }
