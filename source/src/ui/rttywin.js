@@ -27,7 +27,13 @@ function css() {
 .rtty .rtmeter { width: 150px; height: 12px; background: #123; border-radius: 6px; overflow: hidden; display: inline-block; vertical-align: middle; }
 .rtty .rtmeter div { height: 100%; background: #3cff8a; width: 0; transition: width .2s; }
 .rtty .rtheard { font: 700 18px system-ui; color: #ffd27a; cursor: pointer; text-decoration: underline; }
-.rtty .note { font-size: 14px; }`;
+.rtty .note { font-size: 14px; }
+/* nothing that changes while receiving or transmitting may change the size of a row */
+.rtty .rtbar.fix { flex-wrap: nowrap; } .rtty .rtbar.fix > * { flex: none; white-space: nowrap; }
+.rtty .rtpill { box-sizing: border-box; width: 112px; padding: 6px 4px; white-space: nowrap; }
+.rtty .rtbar > .rtsig { flex: 1 1 90px; min-width: 90px; display: flex; align-items: center; gap: 8px; } .rtty .rtsig .rtmeter { flex: 1 1 auto; width: auto; min-width: 30px; } .rtty .rtsig b { flex: none; width: 50px; font: 600 15px system-ui; text-align: right; font-variant-numeric: tabular-nums; }
+.rtty .rtbar > .rtgrow { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .rtty #rt_tx { width: 190px; padding: 10px 4px; }
+@media (max-width: 960px) { .rtty .rtbar.fix { flex-wrap: wrap; } }`;
   document.head.appendChild(s);
 }
 
@@ -36,23 +42,23 @@ export function openRttyWindow(A) {
   const R = A.rtty, c = R.cfg, W = A.win;
   const sel = (id, opts, v) => `<select id="${id}">${opts.map(([k, l]) => `<option value="${k}"${String(k) === String(v) ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
   const w = W.frame('rtty', 'RTTY  ·  decoders and transmitter from RTTY Station for QMX', `<div class="rtty">
-    <div class="rtbar"><span class="rtpill" id="rt_state">RX</span>
+    <div class="rtbar fix"><span class="rtpill" id="rt_state">RX</span>
       ${sel('rt_baud', BAUDS.map(b => [b, b + ' Bd']), c.baud)} ${sel('rt_shift', SHIFTS.map(s => [s, s + ' Hz']), c.shift)}
       <label class="ck"><input type="checkbox" id="rt_rev"${c.rev ? ' checked' : ''}> Rev</label>
       <label class="ck"><input type="checkbox" id="rt_afc"${c.afc !== false ? ' checked' : ''}> AFC</label>
       <label class="ck" title="Only print text when the tones stand this far above the noise">Squelch <input type="range" id="rt_sq" min="0" max="90" step="5" value="${c.squelch}" style="width:110px"></label>
-      <span title="Signal above the noise beside it"><span class="rtmeter"><div id="rt_lvl"></div></span> <b id="rt_snr" style="font:600 15px system-ui">–</b></span>
+      <span class="rtsig" title="Signal above the noise beside it"><span class="rtmeter"><div id="rt_lvl"></div></span> <b id="rt_snr">–</b></span>
       <button class="big2" id="rt_clear" title="Clear the receive text">Clear</button></div>
     <div class="rtrx" id="rt_rx"></div>
-    <div class="rtbar" style="margin-top:8px">Call <input type="text" id="rt_call" size="10" value="${esc(R.call || '')}" style="text-transform:uppercase">
+    <div class="rtbar fix" style="margin-top:8px">Call <input type="text" id="rt_call" size="10" value="${esc(R.call || '')}" style="text-transform:uppercase">
       Name <input type="text" id="rt_name" size="8" value="${esc(R.name || '')}"> RST <input type="text" id="rt_rst" size="4" value="${esc(R.rst || '599')}">
-      <span class="rtheard" id="rt_heard" title="Click to use this call"></span></div>
+      <span class="rtheard rtgrow" id="rt_heard" title="Click to use this call"></span></div>
     <div class="rtmac">${c.macros.slice(0, 8).map((m, i) => `<button data-m="${i}" title="${esc(m.text)}">${esc(m.label)}</button>`).join('')}</div>
     <textarea id="rt_txt" placeholder="Type here – while transmitting, the text is sent as you type. Enter = transmit."></textarea>
-    <div class="rtbar" style="margin-top:8px"><button class="txb" id="rt_tx">● TRANSMIT</button><button class="big2" id="rt_tune" title="Steady mark tone for 10 seconds (tuner / power check)">TUNE</button>
+    <div class="rtbar fix" style="margin-top:8px"><button class="txb" id="rt_tx">● TRANSMIT</button><button class="big2" id="rt_tune" title="Steady mark tone for 10 seconds (tuner / power check)">TUNE</button>
       <button class="big2" id="rt_ctr" title="Put the decoder back at 1500 Hz">Centre</button>
       <label class="ck"><input type="checkbox" id="rt_arx"${c.autoRx ? ' checked' : ''}> Back to receive when the text is sent</label>
-      <span id="rt_q" style="font:600 15px system-ui;color:#ffcf7a"></span></div>
+      <span class="rtgrow" id="rt_q" style="font:600 15px system-ui;color:#ffcf7a"></span></div>
     <p class="note">Click a signal on the band scope: it lands at 1500 Hz, where the decoders listen. Transmit needs TX ENABLE; the PTT button and ESC work too. The radio is in ${esc(A.radio.state.mode || 'USB-D')}.</p>
   </div>`, 'rttywin');
   const $ = id => w.querySelector('#' + id), rx = $('rt_rx');

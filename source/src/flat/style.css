@@ -74,3 +74,9 @@ body { background: radial-gradient(ellipse at 50% 12%, #363e45, #12161b 65%, #06
 .bigmodes > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; } #windows .bigmodes button { padding: 22px 0; font: 800 24px Arial; } #windows .bigmodes button.on { background: var(--ice); color: #04141a; }
 #tip { border-color: #5b7482; color: var(--ice); }
 #loading, #loading b { color: #e3e7e9; } #loading span, #loading .ver { color: #edb777; }
+#rig.rttyOn:not(.scopeWide) #other { font-size: 17px; white-space: nowrap; }
+/* RTTY in the display: tuning cross and scrolling text */
+#rig #rtune, #rig #rtext { display: none; } #rig.rttyOn #rtune { display: flex; align-items: center; gap: 9px; cursor: pointer; } #rig #rcross { width: 86px; height: 86px; border-radius: 6px; background: #020908; box-shadow: 0 0 0 1px #2f5a52; display: block; }
+#rig #rtune > div { width: 66px; font: bold 14px/22px Consolas, monospace; white-space: nowrap; } #rig #rtune b { display: block; color: #9fb4bf; } #rig #rtune b.ok { color: #7dffb4; } #rig #rtune b.off { color: #ffbd66; } #rig #rtune span { color: #b9ccd6; }
+#rig.rttyOn #rtext { display: flex; flex-direction: column; justify-content: flex-end; height: 66px; overflow: hidden; cursor: pointer; padding: 0 6px; background: #020908; border-top: 1px solid #2f5a52; } #rig #rtext > div { font: bold 18px/22px Consolas, monospace; color: #9fffc0; white-space: pre-wrap; overflow-wrap: anywhere; } #rig #rtext > div.dim { color: #7f97a3; font-size: 16px; }
+#rig.rttyOn #scope { height: 146px; } #rig.scopeWide.rttyOn #frow { height: 87px; } #rig.scopeWide.rttyOn #scope { height: 155px; }

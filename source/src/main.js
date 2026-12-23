@@ -381,9 +381,19 @@ class App {
   }
   /** RADE mode: FreeDV's digital voice, decoded and encoded in this computer. */
   /** RTTY mode button: the PC's RTTY station (receive and AFSK transmit in USB-D / DATA), in its own window */
-  async rttyMode() {
-    if (!this.rtty.active) { await this.rtty.enter(); if (this.audio.source === 'none') this.autoAudio(); this.toast('RTTY: listening at 1500 Hz – click a signal on the band scope. Choose another mode to leave RTTY.', 'info', 5000); }
+  async rttyMode(open) {
+    const first = !this.rtty.active;
+    if (!this.rtty.active) { await this.rtty.enter(); if (this.audio.source === 'none') this.autoAudio(); if (!this.panel.flat || open === true) this.toast('RTTY: listening at 1500 Hz – click a signal on the band scope. Choose another mode to leave RTTY.', 'info', 5000); }
+    // the flat panel shows the tuning cross and the decoded text in its display: the first press only listens, the next one opens the window
+    if (first && this.panel.flat && open !== true) return this.toast('RTTY: listening. Click a signal on the band scope; the text appears in the display. For the RTTY window (transmit, macros) press RTTY again or click the text.', 'info', 7000);
     openRttyWindow(this);
+  }
+  /** a click on the tuning cross: the dial goes to where the two tones belong, and the decoder back to its normal frequency */
+  rttyCentre(e) {
+    const R = this.rtty, r = this.radio, d = R.offTune; R.recentre(); if (R.tx.on || R.tx.tune) return;
+    if (r.state.lock || this.local.lock) return this.toast('LOCKED – press LOCK to tune', 'warn', 2500);
+    if (d == null) return this.toast('No RTTY signal found within 150 Hz. Click a signal on the band scope first.', 'info', 3500);
+    this.sfx.play('button'); if (Math.abs(d) < 3) return; r.tune((/^(LSB|DATA-L|LSB-D)/.test(r.state.mode) ? -1 : 1) * d); if (R.cross) R.cross.moved();
   }
   async radeMode() {
     if (this.rtty.active) { await this.rtty.exit(); this.win.close('rtty'); }
@@ -395,7 +405,7 @@ class App {
     }
   }
   pttPress() {
-    if (this.rtty.active) { if (this.rtty.tx.on || this.rtty.tx.tune) this.rtty.requestRx(); else this.rtty.send(''); return; }
+    if (this.rtty.active) { if (this.rtty.tx.on || this.rtty.tx.tune) this.rtty.requestRx(); else { if (this.panel.flat && !this.win.isOpen('rtty')) openRttyWindow(this); this.rtty.send(''); } return; }
     if (this.rade.active) { if (!this.rade.tx.on) this.rade.startOver(); else this.rade.endOver(); return; }
     const mode = this.settings.get('pttMode') || 'toggle', ph = this.tx.phase;
     if (mode === 'toggle') { if (ph === 'rx') this.tx.ptt(true); else this.tx.ptt(false); }

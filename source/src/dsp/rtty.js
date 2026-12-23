@@ -93,6 +93,33 @@ const DEF = { baud: 45.45, shift: 170, rev: false, afc: true, squelch: 45, confi
 const KEY_MIN = 1.6;          // both tones must key on and off (a carrier sitting on one tone never prints)
 const TX_LIMIT = 5 * 60e3;    // transmit safety limit
 
+/** The tuning cross of the old terminal units: the sound through a narrow filter on the mark tone moves the spot sideways, through one on
+    the space tone up and down. Tuned right it draws a cross; off tune the ellipses shrink and lean. It listens at the nominal tones, not where
+    the automatic frequency control has gone, so it shows how the dial really stands. */
+export class TuningCross {
+  constructor(fs, fm, fsp) { this.key = [fs, fm, fsp].join(); this.fs = fs; this.fm = fm; this.fsp = fsp; this.ring = new Float32Array(2048); this.rw = 0; this.off = null; this.miss = 0; this.pm = new Float64Array(61); this.ps = new Float64Array(61); this.xy = new Float32Array(4096); this.w = 0; this.pk = 1e-6; this.dec = Math.exp(-1 / (fs * 1.2)); this.f = [fm, fsp, fm, fsp].map(f => { const w = 2 * Math.PI * f / fs, a = Math.sin(w) / (2 * f / 95), n = 1 + a; return { b: a / n, a1: -2 * Math.cos(w) / n, a2: (1 - a) / n, x1: 0, x2: 0, y1: 0, y2: 0 }; }); }
+  /** the dial was put on the signal: forget what was measured before */
+  moved() { this.off = null; this.pm.fill(0); this.ps.fill(0); this.miss = 9; }
+  process(b) {
+    const [m, s, m2, s2] = this.f, step = (q, x) => { const y = q.b * (x - q.x2) - q.a1 * q.y1 - q.a2 * q.y2; q.x2 = q.x1; q.x1 = x; q.y2 = q.y1; q.y1 = y; return y; };
+    for (let i = 0; i < b.length; i++) { const x = step(m2, step(m, b[i])), y = step(s2, step(s, b[i])); this.pk = Math.max(this.pk * this.dec, Math.abs(x), Math.abs(y), 1e-6); const w = this.w; this.xy[w] = x / this.pk; this.xy[w + 1] = y / this.pk; this.w = (w + 2) & 4095; this.ring[this.rw & 2047] = b[i]; if (!(++this.rw & 1023) && this.rw >= 2048) this.measure(); }
+  }
+  /** Where the two tones really are: the power around both, 150 Hz to each side in 5 Hz steps, seven times a second. Only an offset at which
+      both tones stand out counts, so a carrier or noise alone gives no answer. The decoder's own AFC cannot say this: 40 Hz off it still reports 0. */
+  measure() {
+    const N = 2048, W = this.win || (this.win = Float32Array.from({ length: N }, (_, i) => .5 - .5 * Math.cos(2 * Math.PI * i / N))), x = new Float32Array(N), n = 61, mid = 30, mean = new Float64Array(n);
+    for (let i = 0; i < N; i++) x[i] = this.ring[(this.rw + i) & 2047] * W[i];
+    const pw = f => { const c = 2 * Math.cos(2 * Math.PI * f / this.fs); let a = 0, b = 0; for (let i = 0; i < N; i++) { const t = x[i] + c * a - b; b = a; a = t; } return a * a + b * b - c * a * b; };
+    for (let k = 0; k < n; k++) { const o = (k - mid) * 5; this.pm[k] += .15 * (pw(this.fm + o) - this.pm[k]); this.ps[k] += .15 * (pw(this.fsp + o) - this.ps[k]); }
+    const sm = (p, k) => { let v = 0, g = 0; for (let j = -3; j <= 3; j++) if (p[k + j] !== undefined) { const q = 4 - Math.abs(j); v += q * p[k + j]; g += q; } return v / g; };
+    let best = 0; for (let k = 0; k < n; k++) { mean[k] = Math.sqrt(sm(this.pm, k) * sm(this.ps, k)); if (mean[k] > mean[best]) best = k; }
+    const med = Float64Array.from(mean).sort()[n >> 1], bal = Math.max(this.pm[best], this.ps[best]) / Math.max(1e-30, Math.min(this.pm[best], this.ps[best]));
+    if (mean[best] < 4 * med || bal > 60 || best < 1 || best > n - 2) { if (++this.miss > 8) this.off = null; return; }
+    let a = 0, g = 0; for (let k = Math.max(0, best - 5); k <= Math.min(n - 1, best + 5); k++) { a += mean[k] * (k - mid) * 5; g += mean[k]; }
+    this.miss = 0; this.off = Math.round(a / g);
+  }
+}
+
 export class RttyModem extends EventTarget {
   constructor(app) {
     super(); this.app = app; this.active = false; this.ch = null; this.tap = null;
@@ -120,7 +147,7 @@ export class RttyModem extends EventTarget {
     this.active = false;
     if (this.tap) { this.tap.port.postMessage({ on: false }); try { this.app.audio.pre.disconnect(this.tap); } catch (e) { } this.tap.port.onmessage = null; try { this.tap.disconnect(); } catch (e) { } this.tap = null; }
     if (this.outCtx) { try { await this.outCtx.close(); } catch (e) { } this.outCtx = this.outNode = this.outGain = null; this.outId = null; }
-    this.ch = null; this.change();
+    this.ch = this.cross = null; this.change();
   }
   change() { this.dispatchEvent(new CustomEvent('change')); }
 
@@ -146,8 +173,16 @@ export class RttyModem extends EventTarget {
     if (!this.ch) return;
     if (fs && Math.abs(fs - this.ch.fs) > 1) { const c = this.ch; this.ch = null; this.ch = new Channel(fs, { center: c.center, shift: c.shift, baud: c.baud, rev: c.rev, afc: c.afc, usos: c.usos, engines: ['normal', 'flutter', 'plain'], onChar: (...a) => this.onChar(...a) }); }
     this.ch.process(b);
+    this.crossStep(b, this.ch.fs);
     const e = this.ch.engines[0]; if (e) { const n = this.ch.noiseRef || 1e-9; this.snr = 20 * Math.log10(Math.max(e.m, e.s) / n + 1e-9); this.level = Math.max(e.m, e.s); }
   }
+  crossStep(b, fs) {
+    const c = this.cfg, sg = c.rev ? -1 : 1, fm = this.centre + sg * c.shift / 2, fsp = this.centre - sg * c.shift / 2;
+    if (!this.cross || this.cross.key !== [fs, fm, fsp].join()) this.cross = new TuningCross(fs, fm, fsp);
+    this.cross.process(b);
+  }
+  /** Hz the signal lies above the nominal frequency (dial must go up), or null while no RTTY signal is there */
+  get offTune() { return this.cross ? this.cross.off : null; }
   /** one character from one decoder: the best decoder (with some hysteresis) is printed, through the squelch */
   onChar(ch, ei, c, q, qmin, cont, snr, key) {
     if (this.tx.on || this.tx.tune || this.app.tx.phase !== 'rx') return;

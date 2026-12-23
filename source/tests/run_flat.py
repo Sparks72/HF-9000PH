@@ -98,7 +98,20 @@ async def main():
         await ev("HF.tx.arm()"); await btn('ptt',1300); ok(await ev("SIM.sim.tx") and await pg.inner_text('#state')=='TX','PTT transmits when enabled, display shows TX',await pg.inner_text('#state'))
         await btn('stop',1000); ok(not await ev("SIM.sim.tx"),'STOP / RX returns to receive')
         # RTTY, power, digits, meter
-        await btn('mode:RTTY',1200); ok(await ev("HF.rtty.active") and await ev("HF.win.isOpen('rtty')"),'RTTY opens its window'); await ev("HF.win.close('rtty')"); await btn('mode:USB',900); ok(not await ev("HF.rtty.active"),'another mode leaves RTTY')
+        await btn('mode:RTTY',1200); await ev("HF.win.stack.slice().forEach(()=>HF.win.closeTop())"); vis="[...document.querySelectorAll('#rtune,#rtext')].map(e=>e.offsetHeight>0).join()"
+        ok(await ev("HF.rtty.active") and not await ev("HF.win.isOpen('rtty')") and await ev(vis)=='true,true','RTTY shows tuning cross and text in the display'); ok(await ev("HF.tft.H")==303,'scope makes room for the RTTY text')
+        # a signal 40 Hz off tune: said so, and one click on the cross puts the radio on it
+        await ev("HF.rtty.tap&&(HF.rtty.tap.port.onmessage=null)"); f0=await ev("HF.radio.freq")
+        await ev("(()=>{let ph=0,n=0,m=1,s=7;for(let k=0;k<120;k++){const b=new Float32Array(256);for(let i=0;i<256;i++){if(n--<=0){n=176;s=(s*1103515245+12345)&0x7fffffff;m=s>>16&1}ph+=6.2831853*((m?1585:1415)+40)/8000;b[i]=.3*Math.sin(ph)}HF.rtty.onAudio(b,8000)}})()"); await w(400)
+        ok(abs((await ev("HF.rtty.offTune") or 0)-40)<=3 and '▲' in await ev("document.getElementById('rt_tuned').textContent"),'tuning cross says how far off the signal is')
+        await pg.click('#rtune'); await w(300); ok(abs(await ev("HF.radio.freq")-f0-40)<=3,'a click on the cross puts the dial on the station'); await ev(f"HF.radio.setFreq({f0})")
+        await pg.click('#rtext'); await w(300); ok(await ev("HF.win.isOpen('rtty')"),'a click on the text opens the RTTY window'); await ev("HF.win.close('rtty')"); await btn('mode:RTTY',400); ok(await ev("HF.win.isOpen('rtty')"),'RTTY pressed again opens the window')
+        sz=[]
+        for snr,lvl,tx,q,h in ((0,0,'','',''),(0,1,'','',''),(48,1,'','',''),(9,1,'on','A'*1200,'OZ1XYZ/P'),(9,1,'ending','','G0ABC'),(9,1,'tune','','')):
+            await ev(f"(()=>{{const R=HF.rtty;R.snr={snr};R.level={lvl};R.tx.on={'true' if tx in('on','ending') else 'false'};R.tx.ending={'true' if tx=='ending' else 'false'};R.tx.tune={'true' if tx=='tune' else 'false'};R._q=R._q||R.queue;R.queue='{q}';R.heard='{h}';R.change()}})()"); sz.append(await ev("(()=>{const w=document.querySelector('.rttywin');return [w.offsetWidth,w.offsetHeight,...[...w.querySelectorAll('.rtbar')].map(e=>e.offsetHeight),...[...w.querySelectorAll('.rtbar')].map(e=>e.scrollWidth<=e.clientWidth)].join()})()")); await pg.screenshot(path=f'/tmp/vt/w{len(sz)}.png')
+        await ev("(()=>{const R=HF.rtty;R.tx.on=R.tx.ending=R.tx.tune=false;R.queue=R._q;R.heard='';R.change()})()"); print(sz[0]); ok(len(set(sz))==1 and 'false' not in sz[0],'RTTY window keeps its size whatever it shows')
+        await ev("HF.win.close('rtty')")
+        await btn('mode:USB',900); ok(not await ev("HF.rtty.active"),'another mode leaves RTTY'); ok(await ev(vis)=='false,false' and await ev("HF.tft.H")==440,'the display is as before after RTTY')
         for st in ('dot','seg','font'): await ev(f"HF.settings.set('digitStyle','{st}')"); await w(120)
         ok((await pg.inner_text('#freq')).replace('\n','')[-4:]=='.000','digit styles switch without errors')
         await ev("HF.settings.set('lowDigits','hide')"); await w(); ok('hide' in await pg.get_attribute('#freq [data-pow="1"]','class'),'last two digits can be hidden'); await ev("HF.settings.set('lowDigits','normal')")

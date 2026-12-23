@@ -24,6 +24,8 @@ const TIPS = {
   iqband: A => ({ title: 'I/Q BAND  ·  ' + (A.settings.get('audio').iq ? 'ON' : 'OFF'), help: 'Shows 48 kHz of the band instead of a few kHz, and the PC demodulates the station on the dial. Needs a radio that sends I/Q, such as the QMX.' }),
   expand: A => ({ title: 'EXPAND', help: 'Makes the band scope and waterfall wider. Press again for the normal size.' }),
   modes: A => ({ title: 'MODE', help: 'Shows every mode on large buttons.' }),
+  rttywin: A => ({ title: 'RTTY TEXT', help: 'What the decoder prints. Click it for the RTTY window: transmit, macros, speed, shift and squelch.' }),
+  rttycross: A => ({ title: 'RTTY TUNING CROSS', help: 'Turn the dial until the two ellipses are long, thin and at right angles. The arrow shows which way to turn and how far. Or just click here: the radio goes exactly onto the station.' }),
   gen: A => ({ title: 'GEN', help: 'Type any frequency, also outside the amateur bands.' }),
   diag: A => ({ title: 'CAT', help: 'What the program and the radio say to each other, and the problem report.' }),
   fs: A => ({ title: 'FULL SCREEN', help: 'Full screen on or off. The F11 key does the same.' }),
@@ -37,9 +39,9 @@ export class FrontPanel {
 <header><span id="hd1"></span><strong class="brand">HF-9000<em>PH</em></strong><small>UNIVERSAL HF TRANSCEIVER CONSOLE</small><div class="grille"></div><div class="rrow" id="hd2"></div><div class="rrow" id="hd3"></div></header>
 <aside><canvas width="1216" height="628" id="meter"></canvas><div class="rrow" id="meterRow"></div><div class="rgrid" id="switches"></div><div class="rrow" id="txRow"></div></aside>
 <article><div id="lcd"><div id="bar" class="rrow"><span id="state"></span><span id="model"></span><span id="utc"></span></div>
-<div class="rrow"><div id="freq"></div><div class="rcol" style="gap:8px"><b class="accent" id="mainmode"></b><span id="other"></span></div></div>
+<div class="rrow" id="frow"><div id="freq"></div><div id="rtune"><canvas id="rcross" width="176" height="176"></canvas><div><b id="rt_tuned"></b><span id="rt_db"></span></div></div><div class="rcol" style="gap:8px"><b class="accent" id="mainmode"></b><span id="other"></span></div></div>
 <div class="rrow" id="status"><span id="band"></span><span id="filter"></span><span id="offset"></span><span id="step"></span></div><div id="source"></div>
-<canvas id="scope" width="1454" height="440"></canvas><div id="modes"></div></div><div class="rrow" id="soft"></div></article>
+<canvas id="scope" width="1454" height="440"></canvas><div id="rtext"><div></div></div><div id="modes"></div></div><div class="rrow" id="soft"></div></article>
 <aside><div class="rgrid" id="bands"></div><div class="rrow"><div id="vfo"></div><div class="rcol" style="height:259px;width:108px" id="vkeys"></div></div><div class="rrow" id="tkeys"></div></aside>
 <footer id="controls"></footer><div id="credit">DJ0CU</div></section></div>`;
     this.rig = stage.querySelector('#rig'); this.stage = stage; const $ = id => this.rig.querySelector('#' + id); this.$ = $;
@@ -101,6 +103,8 @@ export class FrontPanel {
       if (t === sc) { const p = scopePt(e); return { ctl: { type: 'tft' }, p, uv: { x: p.x / A.tft.W, y: 1 - p.y / A.tft.H } }; }
       if (t === this.meterCanvas) return { ctl: { type: 'meter', id: 'meter' } };
       if (t.closest('#other')) return { ctl: { type: 'button', id: 'vfoAB' } };
+      if (t.closest('#rtext')) return { ctl: { type: 'button', id: 'rttywin' } };
+      if (t.closest('#rtune')) return { ctl: { type: 'button', id: 'rttycross' } };
       if (t.closest('#state')) return { ctl: { type: 'button', id: 'cat' } };
       if (t.closest('#step')) return { ctl: { type: 'button', id: 'step' } };
       return null;
@@ -192,13 +196,38 @@ export class FrontPanel {
       case 'iqband': if (!A.radio.profile.caps.iq) return A.toast('The ' + A.radio.profile.name + ' does not send I/Q over USB', 'info'); return A.setIqMode(!s.get('audio').iq);
       case 'expand': return this.expand(A, !this.wide);
       case 'modes': return this.modeWindow(A);
+      case 'rttywin': return A.rttyMode(true);
+      case 'rttycross': return A.rttyCentre();
       case 'gen': return A.win.open('keypad');
       case 'diag': return A.win.open('settings', 'diag');
       case 'setup': return A.win.open('settings');
       case 'fs': return A.fullscreen();
     }
   }
-  expand(A, on) { this.wide = on; this.rig.classList.toggle('scopeWide', on); A.tft.resize(on ? 2320 : 1454, on ? 520 : 440); A.spectrum.dirty = true; A.spectrum.newLines = 0; }
+  expand(A, on) { this.wide = on; this.rig.classList.toggle('scopeWide', on); this.fitScope(A); }
+  /** the drawing size of the scope follows its size on the panel: EXPAND, and the RTTY text below it */
+  fitScope(A) { const r = this.rtOn, w = this.wide; A.tft.resize(w ? 2320 : 1454, w ? (r ? 314 : 520) : r ? 303 : 440); A.spectrum.dirty = true; A.spectrum.newLines = 0; }
+  /* RTTY in the display: tuning cross beside the frequency, decoded text scrolling below the waterfall */
+  rttyShow(A) {
+    const R = A.rtty, on = R.active && A.powered; if (on !== !!this.rtOn) { this.rtOn = on; this.rig.classList.toggle('rttyOn', on); this.fitScope(A); this._rt = null; this.xr = 0; if (on && !this._rtl) { this._rtl = 1; R.addEventListener('text', () => { this._rt = null; }); } }
+    if (!on) return; const now = performance.now(), box = this.$('rtext').firstChild;
+    if (this._rt == null && now - (this._rtT || 0) > 120) {   // new letters, eight times a second at most
+      this._rtT = now; let t = R.text.slice(-6).map(x => x.s).join('').slice(-900).replace(/\r/g, '').replace(/[ \t]*\n\s*/g, '\n').replace(/^\n/, '').slice(-420); this._rt = t;
+      box.className = t ? '' : 'dim'; box.textContent = t || 'RTTY ' + R.cfg.baud + ' Bd / ' + R.cfg.shift + ' Hz – listening. Click a signal on the scope.\nClick here for the RTTY window (transmit, macros, settings).';
+    }
+    const tx = R.tx.on || R.tx.tune, d = R.offTune; if (now - (this._rdT || 0) > 250) { this._rdT = now;
+      this.put('rt_tuned', tx ? 'TX' : d == null ? 'TUNE' : Math.abs(d) <= 10 ? 'TUNED' : (d > 0 ? '▲ ' : '▼ ') + Math.abs(d) + ' Hz'); this.put('rt_db', tx ? '' : R.level > 1e-5 ? Math.max(0, Math.round(R.snr)) + ' dB' : 'no sound');
+      const c = d == null ? '' : Math.abs(d) <= 10 ? 'ok' : 'off'; if (c !== this._rc) { this._rc = c; this.$('rt_tuned').className = c; } }
+    // the cross: every sample since the last picture, over a slowly fading screen
+    const X = R.cross, g = this._xg || (this._xg = this.$('rcross').getContext('2d')), W = 176, M = W / 2;
+    g.globalCompositeOperation = 'source-over'; g.fillStyle = 'rgba(2,9,8,.16)'; g.fillRect(0, 0, W, W); g.strokeStyle = 'rgba(120,190,170,.28)'; g.lineWidth = 1; g.beginPath(); g.moveTo(M, 6); g.lineTo(M, W - 6); g.moveTo(6, M); g.lineTo(W - 6, M); g.stroke();
+    if (!X || tx) { this.xr = X ? X.w : 0; return; }
+    let i = this.xr; const n = ((X.w - i) & 4095) >> 1; if (n > 1200) i = (X.w - 2400) & 4095; if (n < 2) return;
+    g.globalCompositeOperation = 'lighter'; g.strokeStyle = 'rgba(70,255,150,.2)'; g.lineWidth = 1.6; g.lineJoin = 'round';   // short strokes that add up: bright where the beam dwells, dim where it only passes
+    const px = k => M + X.xy[k] * 78, py = k => M - X.xy[k + 1] * 78, end = (X.w - 2) & 4095;
+    while (i !== end) { g.beginPath(); g.moveTo(px(i), py(i)); for (let c = 0; c < 11 && i !== end; c++) { i = (i + 2) & 4095; g.lineTo(px(i), py(i)); } g.stroke(); }
+    this.xr = end;
+  }
   modeWindow(A) {
     const w = A.win.frame('modes', 'MODE', `<div class="bigmodes">${MODES_BIG.map((row, i) => `<h3>${i ? 'Data and digital voice' : 'Voice and Morse'}</h3><div>${row.map(m => { const s = A.buttonState('mode:' + m); return `<button data-m="${m}" class="${s.on ? 'on' : ''}" ${s.enabled ? '' : 'disabled'}>${m}</button>`; }).join('')}</div>`).join('')}</div>`);
     w.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { A.win.close('modes'); A.press('mode:' + b.dataset.m); });
@@ -239,12 +268,13 @@ export class FrontPanel {
     this.put('state', state); const sc = tx ? 'tx' : ph !== 'rx' ? 'pending' : r.connected && r.status === 'CONNECTED' ? 'rx' : r.connected ? 'pending' : 'offl'; if (sc !== this._sc) { this._sc = sc; this.$('state').className = sc; }
     this.put('model', r.profile.name + (st.identity ? '  ' + st.identity : '')); const d = new Date();
     this.put('utc', (s.get('operator').call || '') + '   ' + d.toISOString().slice(11, 19) + ' Z  /  ' + d.toTimeString().slice(0, 5) + ' LT');
-    this.put('mainmode', st.vfo + ' • ' + (rade ? 'RADE ' : rtty ? 'RTTY ' : '') + st.mode + (st.filter ? ' ' + st.filter : '')); this.put('other', (b ? 'A ' : 'B ') + fmt(o));
+    this.put('mainmode', st.vfo + ' • ' + (rade ? 'RADE ' : '') + (rtty ? 'RTTY' : st.mode + (st.filter ? ' ' + st.filter : ''))); this.put('other', (b ? 'A ' : 'B ') + fmt(o));
     const band = bandOf(f); this.put('band', (band ? band.label : 'GEN') + (st.split ? '  SPLIT' : '') + (st.lock || A.local.lock ? '  LOCK' : ''));
     this.put('filter', au.bp ? 'NAR ' + Math.round(au.bpWidth) + ' Hz' : 'WIDE');
     this.put('offset', [st.rit ? 'RIT ' + (st.ritOffset > 0 ? '+' : '') + st.ritOffset : '', st.xit ? 'XIT ' + (st.ritOffset > 0 ? '+' : '') + st.ritOffset : '', st.vd != null ? st.vd.toFixed(1) + ' V' : '', A.tx.armed ? 'TX ENABLED' : ''].filter(Boolean).join('   '));
     this.put('step', 'STEP ' + stepTxt(s.get('step')));
     const v = A.tft.view; this.put('source', [A.spectrum.sourceLabel, A.spectrum.display && v ? ((v.fHi - v.fLo) / 1000).toFixed(1) + ' kHz wide' : '', A.spectrum.frozen ? 'FROZEN' : '', rade ? A.rade.statusText : '', A.local.mute ? 'MUTED' : ''].filter(Boolean).join('   /   '));
+    this.rttyShow(A);
     this.modeList(A, rade ? 'RADE' : rtty ? 'RTTY' : st.mode);
   }
   look(s) {

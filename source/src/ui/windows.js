@@ -274,7 +274,7 @@ export class Windows {
       this.on('rt_go', 'click', async () => {
         const b = this.$('rt_go'); b.disabled = true;
         if (A.rtty.active) { await A.rtty.exit(); this.close('rtty'); A.toast('RTTY off – the radio stays in ' + A.radio.state.mode + '.', 'info', 3000); }
-        else { A.sfx.play('button'); await A.rttyMode(); }
+        else { A.sfx.play('button'); await A.rttyMode(true); }
         if (this.curTab === 'rtty' && this.isOpen('settings')) this.tab('rtty');
       });
       this.on('rt_win', 'click', () => openRttyWindow(A));

@@ -400,6 +400,7 @@ async () => {
   SIM.use('kw'); A.radio.selectProfile('qmxp'); await A.radio.connect(); await sleep(1500);
   const sim = SIM.sim, kw0 = sim.kw.bind(sim), sent = []; sim.kw = c => { sent.push(c); kw0(c); };
   A.press('mode:RTTY'); await sleep(900);
+  if (A.panel.flat) { ok(R.active && !A.win.isOpen('rtty'), 'flat panel: RTTY listens in the display first'); A.press('mode:RTTY'); await sleep(300); }
   ok(R.active && A.win.isOpen('rtty'), 'RTTY mode button starts RTTY and opens its window');
   ok(A.radio.state.mode === 'USB-D' || A.radio.state.mode === 'DATA', 'radio set to a data mode', A.radio.state.mode);
   A.settings.set('operator', { call: 'DJ0CU', name: 'Paul', qth: 'Fehmarn', locator: 'JO54', itu: 1 }); A.settings.set('callOk', 'DJ0CU');

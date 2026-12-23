@@ -23,6 +23,12 @@
 - **EXPAND** gives the scope and waterfall the full width of the panel.
 - **Winlink e-mail over the radio's own USB cable (ARDOP)** – no extra modem. Choose a
   gateway, press **Check mail**. *New, and not yet tried on the air: testers wanted!*
+- **RTTY tuning cross and scrolling text in the main display** *(new in 4.6)*: press **RTTY**
+  and the two crossed ellipses of the old terminal units appear beside the frequency, with an
+  arrow that says which way to turn and how far. Click the cross and the radio goes onto the
+  station (up to about 150 Hz off); the decoded text runs below the waterfall. Press **RTTY**
+  again, or click the text, for the window with transmitter and macros. *Tested with simulated
+  signals – reports from the air are welcome!*
 - **Quick tune on the QMX / QMX+** *(new in 4.4)*: in CW turn **KEY SPEED** down to 0 and the
   key works as a straight key – hold it down for a carrier to tune with. Turn the speed up
   again and the keyer is back. The radio's own key makes this carrier, so **TX ENABLE**
@@ -121,7 +127,8 @@ If the radio did something unexpected, say what you pressed just before.
 - **WINLINK over PACTOR**: an SCS PTC on its own USB port in host mode – Pactor terminal
   (connect, robust connect, long path) and a Winlink mail client with inbox, outbox,
   attachments and a gateway list that tunes the radio (experimental).
-- **RTTY** (the RTTY mode button): a complete RTTY station in its own window – the
+- **RTTY** (the RTTY mode button): a complete RTTY station – tuning cross and text in the
+  main display, transmitter and macros in its own window (press RTTY again) – with the
   decoders, squelch and AFSK transmitter of [RTTY Station for QMX](https://github.com/Sparks72/RTTY-Station-for-QMX),
   listening to the HF-9000PH's receiver. Click a signal on the band scope, it is decoded;
   macros, call / name / RST, Rev, AFC, 45–300 baud, 170–850 Hz shift. Transmit goes through
@@ -160,7 +167,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The loading screen shows the version and when it
-was built (for example *VERSION 4.4 BETA*), and so does
+was built (for example *VERSION 4.6 BETA*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## Source

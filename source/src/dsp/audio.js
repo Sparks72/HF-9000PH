@@ -82,7 +82,8 @@ export class AudioEngine extends EventTarget {
   }
   /** Receive filters and equaliser from the settings (all local processing in the computer). */
   applyFilters() {
-    if (!this.ctx) return; const a = this.settings.get('audio'), cw = this.settings.get('cw'), t = this.ctx.currentTime;
+    if (!this.started) return;   // the first click both starts the sound engine and does its own work: nothing to set until the filters exist
+    const a = this.settings.get('audio'), cw = this.settings.get('cw'), t = this.ctx.currentTime;
     this.inGain.gain.setTargetAtTime(a.gain, t, .02);
     const sh = this.ifShift || 0;   // local IF shift moves the whole audio passband
     this.hp.frequency.setTargetAtTime(Math.max(20, a.hp + sh), t, .02); this.lp.frequency.setTargetAtTime(Math.max(300, a.lp + sh), t, .02);
