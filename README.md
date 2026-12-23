@@ -6,7 +6,7 @@
 
 *The new panel on the designer's PC, connected to a QRP Labs QMX+ on 40 m.*
 
-### ▶ [Open the new HF-9000PH](https://sparks72.github.io/HF-9000PH/)
+### ▶ [Open the new HF-9000PH](https://sparks72.github.io/HF-9000PH/)  ·  🎬 [Watch the 1-minute video](https://sparks72.github.io/HF-9000PH/video.html)
 
 **Public beta – please test it and tell me what you find.**
 
@@ -31,7 +31,7 @@
 **Used version 3 before?** Version 4 takes over your settings the first time it starts and
 then keeps its own. The earlier 3D panel (3.29) is still here:
 [classic 3D panel](https://sparks72.github.io/HF-9000PH/classic.html) ·
-[50-second video of it](https://sparks72.github.io/HF-9000PH/video.html).
+[50-second video of it](https://sparks72.github.io/HF-9000PH/video-classic.html).
 
 ## What it is
 

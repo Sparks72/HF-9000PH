@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HF-9000PH – video</title>
+<title>HF-9000PH version 4 – video</title>
 <style>
   html, body { margin: 0; height: 100%; background: #0b0c0f; color: #e6e1d4; font-family: Roboto, Arial, sans-serif; }
   main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; box-sizing: border-box; }
@@ -23,31 +23,30 @@
 </head>
 <body>
 <main>
-  <h1><span>DJ0CU</span>HF-9000PH</h1>
+  <h1><span>DJ0CU</span>HF-9000PH Version 4</h1>
   <div class="box">
-    <video id="v" poster="screenshot.jpg" controls playsinline preload="auto">
-      <source src="HF9000PH_promo_web.mp4" type="video/mp4">
-      <source src="HF9000PH_promo.mp4" type="video/mp4">
+    <video id="v" poster="video_poster.jpg" controls playsinline preload="auto">
+      <source src="HF9000PH_V4_promo.mp4" type="video/mp4">
     </video>
     <button id="play" type="button">▶ Play the video</button>
   </div>
   <p id="msg">Loading the video…</p>
   <nav>
-    <a href="./">▶ Open the HF-9000PH</a>
+    <a href="./">▶ Open the new HF-9000PH</a>
     <a class="plain" href="https://github.com/Sparks72/HF-9000PH">Read me on GitHub</a>
   </nav>
 </main>
 <script>
   // a big play button, a message while it loads, and a download link if the browser cannot play it
   const v = document.getElementById('v'), b = document.getElementById('play'), m = document.getElementById('msg');
-  const dl = 'If it does not start, <a href="HF9000PH_promo.mp4" download>download the video (35 MB)</a> and play it on your PC.';
+  const dl = 'If it does not start, <a href="HF9000PH_V4_promo.mp4" download>download the video (25 MB)</a> and play it on your PC.';
   b.onclick = () => { b.style.display = 'none'; v.play().catch(() => { m.innerHTML = 'Your browser did not start the video. ' + dl; b.style.display = ''; }); };
   v.addEventListener('play', () => { b.style.display = 'none'; });
-  v.addEventListener('canplay', () => { m.innerHTML = 'Ready – press play. Full HD, 50 seconds, with music.'; });
+  v.addEventListener('canplay', () => { m.innerHTML = 'Ready – press play. Full HD, 1 minute, with sound.'; });
   v.addEventListener('waiting', () => { m.textContent = 'Loading…'; });
   v.addEventListener('playing', () => { m.textContent = ''; });
   const fail = () => { m.innerHTML = 'The video could not be loaded. ' + dl; };
-  v.addEventListener('error', fail); v.querySelectorAll('source')[1].addEventListener('error', fail);
+  v.addEventListener('error', fail); v.querySelector('source').addEventListener('error', fail);
   setTimeout(() => { if (v.readyState < 2 && v.paused) m.innerHTML = 'Still loading… ' + dl; }, 12000);
 </script>
 </body>

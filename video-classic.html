@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HF-9000PH – video of the classic 3D panel (version 3)</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b0c0f; color: #e6e1d4; font-family: Roboto, Arial, sans-serif; }
+  main { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; box-sizing: border-box; }
+  h1 { margin: 0; font: italic 900 42px Arial, sans-serif; color: #fff; letter-spacing: 1px; }
+  h1 span { font: 700 18px Arial, sans-serif; color: #d6a84a; letter-spacing: 4px; font-style: normal; margin-right: 12px; vertical-align: middle; }
+  video { width: min(1280px, 100%); aspect-ratio: 16 / 9; background: #000; border-radius: 8px; box-shadow: 0 12px 40px rgba(0,0,0,.6); }
+  .box { position: relative; width: min(1280px, 100%); }
+  .box video { width: 100%; }
+  #play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 700 30px Arial, sans-serif; color: #0b0c0f; background: #d6a84a; border: 0; border-radius: 12px; padding: 22px 44px; cursor: pointer; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
+  #play:hover { background: #f0c565; }
+  #msg { margin: 0; font-size: 17px; color: #b9b4a8; min-height: 1.3em; }
+  #msg a { all: unset; color: #d6a84a; text-decoration: underline; cursor: pointer; }
+  nav { display: flex; gap: 16px; flex-wrap: wrap; justify-content: center; }
+  a { color: #0b0c0f; background: #d6a84a; text-decoration: none; font-weight: 700; font-size: 20px; padding: 12px 24px; border-radius: 8px; }
+  a.plain { background: none; color: #d6a84a; border: 2px solid #d6a84a; }
+</style>
+</head>
+<body>
+<main>
+  <h1><span>DJ0CU</span>HF-9000PH – classic 3D panel</h1>
+  <div class="box">
+    <video id="v" poster="classic_screenshot.jpg" controls playsinline preload="auto">
+      <source src="HF9000PH_promo_web.mp4" type="video/mp4">
+      <source src="HF9000PH_promo.mp4" type="video/mp4">
+    </video>
+    <button id="play" type="button">▶ Play the video</button>
+  </div>
+  <p id="msg">Loading the video…</p>
+  <nav>
+    <a href="video.html">▶ Video of the new version 4</a>
+    <a class="plain" href="classic.html">Open the classic 3D panel</a>
+    <a class="plain" href="https://github.com/Sparks72/HF-9000PH">Read me on GitHub</a>
+  </nav>
+</main>
+<script>
+  // a big play button, a message while it loads, and a download link if the browser cannot play it
+  const v = document.getElementById('v'), b = document.getElementById('play'), m = document.getElementById('msg');
+  const dl = 'If it does not start, <a href="HF9000PH_promo.mp4" download>download the video (35 MB)</a> and play it on your PC.';
+  b.onclick = () => { b.style.display = 'none'; v.play().catch(() => { m.innerHTML = 'Your browser did not start the video. ' + dl; b.style.display = ''; }); };
+  v.addEventListener('play', () => { b.style.display = 'none'; });
+  v.addEventListener('canplay', () => { m.innerHTML = 'Ready – press play. Full HD, 50 seconds, with music.'; });
+  v.addEventListener('waiting', () => { m.textContent = 'Loading…'; });
+  v.addEventListener('playing', () => { m.textContent = ''; });
+  const fail = () => { m.innerHTML = 'The video could not be loaded. ' + dl; };
+  v.addEventListener('error', fail); v.querySelectorAll('source')[1].addEventListener('error', fail);
+  setTimeout(() => { if (v.readyState < 2 && v.paused) m.innerHTML = 'Still loading… ' + dl; }, 12000);
+</script>
+</body>
+</html>
