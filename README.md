@@ -23,6 +23,14 @@
 - **EXPAND** gives the scope and waterfall the full width of the panel.
 - **Winlink e-mail over the radio's own USB cable (ARDOP)** – no extra modem. Choose a
   gateway, press **Check mail**. *New, and not yet tried on the air: testers wanted!*
+- **Pactor with an SCS modem: calls now really go out in Pactor** *(fixed in 4.9)*. SCS modems
+  keep Pactor on host-mode channel 4 unless told otherwise; earlier versions called on another
+  channel, so the modem sent packet radio. The program now sets the channel itself, and shows
+  "Connected" only when the modem's own link status confirms it.
+- **Elecraft K3 / K3S** *(new in 4.9)*, with DATA A for the data modes.
+- **Radio control through the SCS modem** *(new in 4.9)*: the radio is wired to the modem's
+  control socket and needs no cable of its own to the PC. SETTINGS → Winlink · PTC → Radio control.
+- **The version** always stands beside the name on the front panel *(new in 4.8)*.
 - **DUAL RX** *(new in 4.7)*: hear both VFOs at once on the QMX / QMX+ – the main one in the
   left ear, the other in the right. Right-click a signal on the scope to put the second VFO
   there. Both must lie within the 48 kHz the radio sends in I/Q mode. Ears and volume:
@@ -99,7 +107,8 @@ frequency digit to tune in that step; **ENT** opens a number pad.
 | Receive audio to the PC loudspeakers, scope, waterfall | tested on the air |
 | IC-7300, FT-710, generic Icom / Yaesu / Kenwood | **written from the manuals, never tried on a real radio** |
 | **RADE V1** digital voice (FreeDV's RADE) | **experimental** – decodes in tests; not yet tried on the air |
-| **Pactor 1–4 and Winlink** through an SCS PTC (host mode) | **experimental** – tested against a simulated PTC and gateway only |
+| **Pactor 1–4 and Winlink** through an SCS PTC (host mode) | **experimental** – host mode reached on a user's real SCS modem; Pactor calls corrected in 4.9 after his report and since tested against a simulated PTC and gateway only – **reports welcome** |
+| **Elecraft K3 / K3S**, and radio control through the SCS modem | **new in 4.9** – from the manuals, tested with a simulated K3 and modem only |
 | **RTTY** (decoders and AFSK transmit from RTTY Station for QMX) | **new in 3.22** – tested with simulated signals and a simulated QMX; not yet on the air |
 | **Voice control** ("Radio, forty metres") | **new in 3.18** – commands tested; the speech recognition itself not yet tried at a real station |
 
@@ -177,8 +186,8 @@ If the folder holds several HF-9000PH files, the server always serves the newest
 version – it reads the version and build time from inside each file, so a renamed
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
-**Which version am I running?** The loading screen shows the version and when it
-was built (for example *VERSION 4.7 BETA*), and so does
+**Which version am I running?** The front panel shows the version beside the name; the loading screen shows it
+together with when it was built (for example *VERSION 4.9 BETA*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## Source

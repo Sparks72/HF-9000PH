@@ -80,3 +80,5 @@ body { background: radial-gradient(ellipse at 50% 12%, #363e45, #12161b 65%, #06
 #rig #rtune > div { width: 66px; font: bold 14px/22px Consolas, monospace; white-space: nowrap; } #rig #rtune b { display: block; color: #9fb4bf; } #rig #rtune b.ok { color: #7dffb4; } #rig #rtune b.off { color: #ffbd66; } #rig #rtune span { color: #b9ccd6; }
 #rig.rttyOn #rtext { display: flex; flex-direction: column; justify-content: flex-end; height: 66px; overflow: hidden; cursor: pointer; padding: 0 6px; background: #020908; border-top: 1px solid #2f5a52; } #rig #rtext > div { font: bold 18px/22px Consolas, monospace; color: #9fffc0; white-space: pre-wrap; overflow-wrap: anywhere; } #rig #rtext > div.dim { color: #7f97a3; font-size: 16px; }
 #rig.rttyOn #scope { height: 146px; } #rig.scopeWide.rttyOn #frow { height: 87px; } #rig.scopeWide.rttyOn #scope { height: 155px; }
+/* the version, always in view beside the name */
+#rig #ver { display: block; margin-top: 5px; font: bold 15px Arial; letter-spacing: 1px; color: #edb777; }

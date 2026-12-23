@@ -150,8 +150,11 @@ export class Windows {
         <p class="note">Leave the password empty only for your very first connection: Winlink then creates your account and sends your password to your inbox. It is kept only in this browser. Your callsign and locator come from <b>Radio &amp; operator</b>.</p>
         <h3>ARDOP – with the connected radio over USB</h3><div class="grid2">${rng('ar_drive', 'Transmit drive', 10, 100, 5, ac.drive, ' %')}</div>
         <p class="note">Set the drive so that the radio shows little or no ALC. The bandwidth follows the chosen gateway. ARDOP uses upper sideband; speech processor and compression off.</p>
-        <h3>SCS PTC (Pactor)</h3><p class="note">The SCS PTC on its own USB / COM port, in WA8DED host mode. Pactor runs on host-mode channel 31; the link state comes from the PTC's own replies. Connect it in the Winlink window, tab <b>Pactor terminal</b>.</p>
+        <h3>SCS PTC (Pactor)</h3><p class="note">The SCS PTC on its own USB / COM port, in WA8DED host mode. The program gives Pactor host-mode channel 31 (PTCH 31) and puts your own setting back when the PTC is released; the link state comes from the PTC's own replies. Connect it in the Winlink window, tab <b>Pactor terminal</b>.</p>
         <div class="row"><label>PTC port speed <select id="pc_baud">${['9600', '19200', '38400', '57600', '115200'].map(b => `<option ${b === String(c.baud) ? 'selected' : ''}>${b}</option>`).join('')}</select></label></div>
+        <div class="row"><label>Radio control <select id="pc_trx"><option value="">The radio has its own cable to the PC</option><option value="ptc" ${c.trx === 'ptc' ? 'selected' : ''}>Through the modem's control socket</option></select></label></div>
+        <div class="row"><label>Speed to the radio <select id="pc_trxb"><option value="">as stored in the modem</option>${['1200', '4800', '9600', '19200', '38400', '57600', '115200'].map(b => `<option ${b === String(c.trxBaud) ? 'selected' : ''}>${b}</option>`).join('')}</select></label><label>Level <select id="pc_trxl"><option value="V">RS-232 (V24)</option><option value="T" ${c.trxLevel === 'T' ? 'selected' : ''}>TTL</option></select></label></div>
+        <p class="note">Through the modem: choose your radio under CONNECT first, then connect only the PTC – the radio follows by itself. Speed and level are sent to the modem only if you choose a speed here. <i>New and not yet tried with a real modem.</i></p>
         <div class="row two"><label class="col">PTCStart – PTC commands sent after host mode is entered, one per line<textarea id="pc_start" rows="5" spellcheck="false" class="mono">${esc(c.start)}</textarea></label>
           <label class="col">PTCClose – PTC commands sent before leaving host mode<textarea id="pc_close" rows="5" spellcheck="false" class="mono">${esc(c.close)}</textarea></label></div>
         <label class="col">Winlink Pactor gateways – one per line: callsign, <b>dial</b> frequency (MHz or kHz), a note (${gw} understood)<textarea id="pc_gw" rows="6" spellcheck="false" class="mono" placeholder="DL0XYZ 14.1080 Hamburg">${esc(c.gateways)}</textarea></label>
@@ -269,8 +272,8 @@ export class Windows {
     if (t === 'ptc') {
       this.on('pc_openwl', 'click', () => this.open('pactor', 'mail'));
       live('ar_drive', x => { s.set('ardop', Object.assign({ bw: 2000 }, s.get('ardop') || {}, { drive: x })); const st = this.pactor.ar; if (st && st.running) st.t.cmd('DRIVELEVEL ' + x); }, ' %');
-      const put = () => s.set('ptc', Object.assign({}, s.get('ptc') || {}, { baud: this.$('pc_baud').value, password: this.$('pc_pw').value, start: this.$('pc_start').value, close: this.$('pc_close').value, gateways: this.$('pc_gw').value }));
-      for (const id of ['pc_baud', 'pc_pw', 'pc_start', 'pc_close', 'pc_gw']) this.on(id, 'change', put);
+      const put = () => s.set('ptc', Object.assign({}, s.get('ptc') || {}, { baud: this.$('pc_baud').value, password: this.$('pc_pw').value, start: this.$('pc_start').value, close: this.$('pc_close').value, gateways: this.$('pc_gw').value, trx: this.$('pc_trx').value, trxBaud: this.$('pc_trxb').value, trxLevel: this.$('pc_trxl').value }));
+      for (const id of ['pc_baud', 'pc_pw', 'pc_start', 'pc_close', 'pc_gw', 'pc_trx', 'pc_trxb', 'pc_trxl']) this.on(id, 'change', put);
     }
     if (t === 'rtty') {
       this.on('rt_go', 'click', async () => {

@@ -47,13 +47,21 @@ export class PactorUI {
     st.addEventListener('mail', () => { if (this.tab === 'mail') this.showList(); this.refreshBar(); });
     try {
       const ok = await st.open();
-      if (!ok) { this.st = null; }
+      if (!ok) { this.st = null; } else await this.radioViaPtc();
     } catch (e) { this.addLine('PTC: ' + e.message, 'err'); this.app.toast('PTC: ' + e.message, 'danger', 7000); this.st = null; }
     this.app.pactorChanged(); this.refreshBar();
   }
+  /** the radio is wired to the modem's control socket: its CAT runs through the PTC */
+  async radioViaPtc() {
+    const r = this.app.radio; if ((this.app.settings.get('ptc') || {}).trx !== 'ptc') return;
+    if (r.connected) return this.addLine('The radio is already connected with its own cable – the way through the modem is not used', 'sys');
+    try { await r.connect(this.st.radioPort()); const ok = r.status === 'CONNECTED'; this.addLine(ok ? r.profile.name + ' connected through the modem' : 'No answer from the ' + r.profile.name + ' through the modem. Check in Winlink settings the speed and level of the modem\'s control socket, and the radio chosen under CONNECT.', ok ? 'ok' : 'err'); }
+    catch (e) { this.addLine('Radio through the modem: ' + e.message, 'err'); }
+  }
   /** Release PTC: PTCClose, terminal mode, port closed, the station dropped – nothing of Pactor left running */
   async releasePtc() {
-    const st = this.st; if (!st) return;
+    const st = this.st; if (!st) return; const r = this.app.radio;
+    if (r.serial.port && r.serial.port.viaPtc) { if (r.connected) await r.disconnect(); r.serial.port = null; }
     await st.close(); this.st = null;
     this.addLine('PTC released', 'sys');
     this.app.pactorChanged(); this.refreshBar();

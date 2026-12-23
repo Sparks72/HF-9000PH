@@ -7,6 +7,7 @@
 import * as T from 'three';
 import { bandOf } from '../radio/common.js';
 import { lcdDigit } from '../ui/tft.js';
+import { VERSION } from './version.js';
 
 const TINT = { amber: '#ffb54d', icy: '#69e7ff', emerald: '#55f9a0', white: '#d9faff', analogue: '#ffe6b7', night: '#ff664d' };
 const KNOBS = [['af', 'AF'], ['rf', 'RF GAIN'], ['sql', 'SQL'], ['pwr', 'RF PWR'], ['mic', 'MIC'], ['cwSpeed', 'KEY SPEED'], ['cwPitch', 'PITCH'], ['ritKnob', 'RIT / XIT'],
@@ -37,7 +38,7 @@ export class FrontPanel {
   constructor(stage) {
     this.flat = true; this.quality = 0; this.dirty = false; this.buttons = {}; this.knobs = {}; this.leds = {}; this.pick = []; this.tftTex = {}; this.meterTex = {};
     stage.innerHTML = `<div id="wrap"><section id="rig">
-<header><span id="hd1"></span><strong class="brand">HF-9000<em>PH</em></strong><small>UNIVERSAL HF TRANSCEIVER CONSOLE</small><div class="grille"></div><div class="rrow" id="hd2"></div><div class="rrow" id="hd3"></div></header>
+<header><span id="hd1"></span><strong class="brand">HF-9000<em>PH</em></strong><small id="tagline">UNIVERSAL HF TRANSCEIVER CONSOLE<b id="ver">VERSION ${VERSION.toUpperCase()}</b></small><div class="grille"></div><div class="rrow" id="hd2"></div><div class="rrow" id="hd3"></div></header>
 <aside><canvas width="1216" height="628" id="meter"></canvas><div class="rrow" id="meterRow"></div><div class="rgrid" id="switches"></div><div class="rrow" id="txRow"></div></aside>
 <article><div id="lcd"><div id="bar" class="rrow"><span id="state"></span><span id="model"></span><span id="utc"></span></div>
 <div class="rrow" id="frow"><div id="freq"></div><div id="rtune"><canvas id="rcross" width="176" height="176"></canvas><div><b id="rt_tuned"></b><span id="rt_db"></span></div></div><div class="rcol" style="gap:8px"><b class="accent" id="mainmode"></b><span id="other"></span></div></div>

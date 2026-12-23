@@ -137,7 +137,7 @@ export class KenwoodDriver extends RadioDriver {
     const t = text.toUpperCase().replace(/[^A-Z0-9 .,?/=+\-]/g, '');
     const out = [];
     if (this.kw.kyFixed24) for (let i = 0; i < t.length; i += 24) out.push(this.set('KY ' + t.slice(i, i + 24).padEnd(24, ' ') + ';', 'ky' + i));
-    else for (let i = 0; i < t.length; i += 70) out.push(this.set('KY ' + t.slice(i, i + 70) + ';', 'ky' + i));
+    else { const n = this.kw.kyMax || 70; for (let i = 0; i < t.length; i += n) out.push(this.set('KY ' + t.slice(i, i + n) + ';', 'ky' + i)); }
     return out;
   }
   stopCW() { return this.setTx(false); }
@@ -181,4 +181,20 @@ export class QMXDriver extends KenwoodDriver {
   setIq(on) { return [this.set(on ? 'Q91;' : 'Q90;', 'iq')]; }
 }
 export class QDXDriver extends QMXDriver { setIq() { return []; } askKey() { return []; } }
+/* Elecraft K3 / K3S – Programmer's Reference F8. S-meter in the basic form: 6 = S9, then 3 steps for 20 dB. */
+export const K3_KW = {
+  cmds: new Set(['FA', 'FB', 'FR', 'FT', 'IF', 'MD', 'TX', 'RX', 'AG', 'RG', 'PC', 'KS', 'KY', 'SM', 'RT', 'XT', 'NB', 'PA', 'RA', 'LK', 'ID']), freqDigits: 11,
+  modes: { LSB: '1', USB: '2', CW: '3', FM: '4', AM: '5', 'USB-D': '6', DATA: '6', 'CW-R': '7', 'LSB-D': '9' },
+  agMax: 255, rgMax: 250, rgDigits: 3, pcIsReading: false, pwrMin: 0, pwrMax: 100, ksDigits: 3, ksMin: 8, ftIsSplit: true,
+  smToDb: n => n <= 6 ? -54 + n / 6 * 54 : (n - 6) / 3 * 20, txMeters: [], slowPoll: ['AG', 'RG', 'PC', 'KS'], kyMax: 24, ritFmt: n => pad(n, 4),
+};
+export class ElecraftK3Driver extends KenwoodDriver {
+  /** data modes: MD6 / MD9 and the sub-mode DATA A (DT0), the one for sound cards and modems */
+  setMode(mode) { const o = super.setMode(mode); if (o.length && /-D$|^DATA$/.test(mode)) o.push(this.set('DT0;', 'dt')); return o; }
+  setControl(id, v, st) { if (id === 'af') return [this.set('AG' + pad(clamp(v, 0, 1) * 255, 3) + ';', 'ctl:af')]; return super.setControl(id, v, st); }
+  parse(f, st) { if (/^AG\d{3};$/.test(f.text)) { st.af = +f.text.slice(2, 5) / 255; return true; } return super.parse(f, st); }
+  /** the K3 always receives on VFO A; FT1 = split, FR0 ends it */
+  vfoOp(op, st) { if (op === 'A' || op === 'B') return []; if (op === 'split') return [this.set(st.split ? 'FR0;' : 'FT1;', 'split')]; return super.vfoOp(op, st); }
+  setRit(on, offset) { const o = [this.set('RT' + (on ? '1' : '0') + ';', 'rt')]; if (on) o.push(this.set('RO' + (offset < 0 ? '-' : '+') + pad(Math.min(9999, Math.abs(offset)), 4) + ';', 'rc')); return o; }
+}
 export class GenericKenwoodDriver extends KenwoodDriver { }

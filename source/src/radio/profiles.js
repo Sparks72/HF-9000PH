@@ -4,7 +4,7 @@
    The front panel dims every control a profile does not list in caps.controls.
    ========================================================================== */
 import { RadioDriver, cmd } from './driver.js';
-import { QMXDriver, QDXDriver, GenericKenwoodDriver, QMX_KW, QDX_KW, KENWOOD_KW } from './kenwood.js';
+import { QMXDriver, QDXDriver, GenericKenwoodDriver, QMX_KW, QDX_KW, KENWOOD_KW, ElecraftK3Driver, K3_KW } from './kenwood.js';
 import { FT710Driver, YaesuAsciiDriver, LegacyYaesuDriver, FT710_Y } from './yaesu.js';
 import { IC7300Driver, GenericIcomDriver, IC7300_CAL } from './icom.js';
 import { pad } from './common.js';
@@ -80,6 +80,12 @@ export const PROFILES = {
     notes: 'Documented 5-byte binary CAT. Frequency resolution is 10 Hz. Only frequency, mode, PTT and the S-meter are available.',
     caps: { modes: ['LSB', 'USB', 'CW', 'CW-R', 'AM', 'FM', 'USB-D'], bands: ALL_BANDS.slice(), maxPower: 5, qrp: true, tx: true, controls: C('tx', 'meterS') },
   },
+  k3: {
+    name: 'Elecraft K3 / K3S', maker: 'Elecraft', Driver: ElecraftK3Driver, kw: K3_KW, serial: serial(38400, { stopBits: 2 }),
+    notes: 'Set the K3 to 38400 baud (CONFIG: RS232). USB-D, LSB-D and DATA use the K3\'s DATA A sub-mode, for sound cards and modems.',
+    caps: { modes: ['LSB', 'USB', 'CW', 'CW-R', 'AM', 'FM', 'USB-D', 'LSB-D', 'DATA'], bands: ALL_BANDS.slice(), maxPower: 100, tx: true, cwText: true,
+      controls: C('af', 'rf', 'pwr', 'cwSpeed', 'att', 'pre', 'nb', 'lock', 'aeqb', 'swap', 'split', 'rit', 'xit', 'tx', 'cwText', 'meterS') },
+  },
   kenwood: {
     name: 'Generic Kenwood CAT', maker: 'Kenwood', Driver: GenericKenwoodDriver, kw: KENWOOD_KW, serial: serial(9600),
     notes: 'Kenwood TS-480 command set, also used by many other radios. Commands a radio rejects are answered with "?;" and shown in the terminal.',
@@ -92,4 +98,4 @@ export const PROFILES = {
     caps: { modes: ['LSB', 'USB', 'CW', 'AM'], bands: ALL_BANDS.slice(), maxPower: 100, tx: true, controls: C('tx', 'vfoAB') },
   },
 };
-export const PROFILE_ORDER = ['qmx', 'qmxp', 'qdx', 'ic7300', 'ft710', 'icom', 'yaesu', 'yaesuLegacy', 'kenwood', 'custom'];
+export const PROFILE_ORDER = ['qmx', 'qmxp', 'qdx', 'ic7300', 'ft710', 'icom', 'yaesu', 'yaesuLegacy', 'k3', 'kenwood', 'custom'];

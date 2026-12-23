@@ -380,7 +380,7 @@ class App {
       case 'notch': if (this.ctlRoute(id) === 'radio') return r.setControl('notch', !st.notch); this.local.notch = !this.local.notch; s.patch('audio', { notchOn: this.local.notch }); this.audio.applyFilters(); return this.toast('Manual notch ' + (this.local.notch ? 'on' : 'off') + ' (local audio filter)', 'info');
       case 'mute': this.local.mute = !this.local.mute; this.audio.setMuted(this.local.mute); return;
       case 'lock': if (this.ctlRoute(id) === 'radio') return r.setControl('lock', !st.lock); this.local.lock = !this.local.lock; return;
-      case 'vfoAB': return r.vfoOp(st.vfo === 'A' ? 'B' : 'A');
+      case 'vfoAB': if (!r.supports(id)) return this.flashUnsupported(id); return r.vfoOp(st.vfo === 'A' ? 'B' : 'A');
       case 'aeqb': case 'swap': case 'split': if (!r.supports(id)) return this.flashUnsupported(id); this.sfx.play('relay', .4); return r.vfoOp(id);
       case 'rit': case 'xit': if (!r.supports(id)) return this.flashUnsupported(id); return r.setRit(id, !st[id]);
       case 'step': return this.win.stepDialog();

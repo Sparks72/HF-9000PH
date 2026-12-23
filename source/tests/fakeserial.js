@@ -17,7 +17,7 @@
       this.log.push(Array.from(bytes));
       if (this.kind === 'civ') return this.civHandle(bytes);
       const s = new TextDecoder().decode(bytes); this.acc = (this.acc || '') + s;
-      let k; while ((k = this.acc.indexOf(';')) >= 0) { const c = this.acc.slice(0, k + 1); this.acc = this.acc.slice(k + 1); this.kind === 'kw' ? this.kw(c) : this.yaesu(c); }
+      let k; while ((k = this.acc.indexOf(';')) >= 0) { const c = this.acc.slice(0, k + 1); this.acc = this.acc.slice(k + 1); this.kind === 'kw' ? this.kw(c) : this.kind === 'k3' ? this.k3(c) : this.yaesu(c); }
     }
     kw(c) {
       const M = { LSB: '1', USB: '2', CW: '3', AM: '5', 'USB-D': '6', 'CW-R': '7', 'LSB-D': '9' }, MI = Object.fromEntries(Object.entries(M).map(([a, b]) => [b, a]));
@@ -41,6 +41,18 @@
       else if (/^RT[01];$/.test(c)) this.rit = c[2] === '1';
       else if (/^(QB|QC|AG0|RG|KS|RT|RC|RU|RD|FR|FT|KY)/.test(c)) { }
       else this.reply('?;');
+    }
+    k3(c) {
+      const M = { LSB: '1', USB: '2', CW: '3', FM: '4', AM: '5', 'USB-D': '6', 'CW-R': '7', 'LSB-D': '9' }, MI = Object.fromEntries(Object.entries(M).map(([a, b]) => [b, a]));
+      if (c === 'FA;') this.reply('FA' + pad(this.freq, 11) + ';'); else if (c === 'FB;') this.reply('FB' + pad(this.freqB, 11) + ';');
+      else if (/^FA\d{11};$/.test(c)) this.freq = +c.slice(2, -1); else if (/^FB\d{11};$/.test(c)) this.freqB = +c.slice(2, -1);
+      else if (c === 'IF;') this.reply('IF' + pad(this.freq, 11) + '     ' + (this.ro || '+0000') + (this.rit ? '1' : '0') + '0' + ' ' + '00' + (this.tx ? '1' : '0') + M[this.mode] + '0' + '0' + (this.split ? '1' : '0') + '0' + '0' + '1' + ' ;');
+      else if (/^MD\d;$/.test(c)) { this.mode = MI[c[2]] || this.mode; if (c[2] === '6' || c[2] === '9') this.dt = this.dtLast ?? 1; } else if (/^DT\d;$/.test(c)) { if (/-D$/.test(this.mode)) this.dt = this.dtLast = +c[2]; }
+      else if (c === 'FT1;') this.split = true; else if (/^FR\d;$/.test(c)) this.split = false;
+      else if (c === 'TX;') this.tx = true; else if (c === 'RX;') this.tx = false; else if (c === 'SM;') this.reply('SM0006;'); else if (c === 'ID;') this.reply('ID017;');
+      else if (c === 'AG;') this.reply('AG128;'); else if (c === 'RG;') this.reply('RG250;'); else if (c === 'PC;') this.reply('PC050;'); else if (c === 'KS;') this.reply('KS020;');
+      else if (/^RT[01];$/.test(c)) this.rit = c[2] === '1'; else if (/^RO[+-]\d{4};$/.test(c)) this.ro = c.slice(2, 7);
+      else if (/^(AG|RG|PC|KS|NB|PA|RA|LK|XT|KY)/.test(c)) { this.setLog = (this.setLog || '') + c; } else { this.bad = (this.bad || '') + c; this.reply('?;'); }
     }
     yaesu(c) {
       const M = { LSB: '1', USB: '2', CW: '3', FM: '4', AM: '5', RTTY: '6', 'CW-R': '7', 'LSB-D': '8', 'USB-D': 'C' }, MI = Object.fromEntries(Object.entries(M).map(([a, b]) => [b, a]));
@@ -99,7 +111,7 @@
     };
     return port;
   };
-  window.SIM = { kind: 'kw', port: null, use(kind) { this.kind = kind; this.port = null; } };
+  window.SIM = { newSim: k => new Sim(k), kind: 'kw', port: null, use(kind) { this.kind = kind; this.port = null; } };
   const listeners = {};
   const fake = {
     async requestPort() { window.__req = (window.__req || 0) + 1; const p = makePort(window.SIM.kind); window.SIM.port = p; window.SIM.sim = p.sim; return p; },

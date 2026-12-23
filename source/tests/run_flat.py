@@ -97,6 +97,7 @@ async def main():
         await btn('ptt',600); ok(not await ev("SIM.sim.tx"),'PTT does nothing until TX ENABLE'); await btn('txen'); ok(await pg.is_visible('#oc_ok') and await pg.input_value('#oc_call')=='G0TST','first TX ENABLE asks whose callsign this is'); await pg.click('#oc_ok'); await w(); ok(await pg.is_visible('#arm_ok') and await ev("HF.settings.callConfirmed"),'then the usual confirmation'); await top(); await btn('txen'); ok(await pg.is_visible('#arm_ok') and not await pg.is_visible('#oc_ok'),'asked only once'); ok(await ev("HF.win.stack.length")==1 and not await ev("HF.tx.armed"),'TX ENABLE asks first'); await top()
         await ev("HF.tx.arm()"); await btn('ptt',1300); ok(await ev("SIM.sim.tx") and await pg.inner_text('#state')=='TX','PTT transmits when enabled, display shows TX',await pg.inner_text('#state'))
         await btn('stop',1000); ok(not await ev("SIM.sim.tx"),'STOP / RX returns to receive')
+        v=await ev("[document.getElementById('ver').textContent,HF.version||'']"); ok(v[0].startswith('VERSION 4.'),'the version stands on the front panel',v)
         # RTTY, power, digits, meter
         await btn('mode:RTTY',1200); await ev("HF.win.stack.slice().forEach(()=>HF.win.closeTop())"); vis="[...document.querySelectorAll('#rtune,#rtext')].map(e=>e.offsetHeight>0).join()"
         ok(await ev("HF.rtty.active") and not await ev("HF.win.isOpen('rtty')") and await ev(vis)=='true,true','RTTY shows tuning cross and text in the display'); ok(await ev("HF.tft.H")==303,'scope makes room for the RTTY text')
