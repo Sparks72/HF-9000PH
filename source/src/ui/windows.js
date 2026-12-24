@@ -154,7 +154,8 @@ export class Windows {
         <div class="row"><label>PTC port speed <select id="pc_baud">${['9600', '19200', '38400', '57600', '115200'].map(b => `<option ${b === String(c.baud) ? 'selected' : ''}>${b}</option>`).join('')}</select></label></div>
         <div class="row"><label>Radio control <select id="pc_trx"><option value="">The radio has its own cable to the PC</option><option value="ptc" ${c.trx === 'ptc' ? 'selected' : ''}>Through the modem's control socket</option></select></label></div>
         <div class="row"><label>Speed to the radio <select id="pc_trxb"><option value="">as stored in the modem</option>${['1200', '4800', '9600', '19200', '38400', '57600', '115200'].map(b => `<option ${b === String(c.trxBaud) ? 'selected' : ''}>${b}</option>`).join('')}</select></label><label>Level <select id="pc_trxl"><option value="V">RS-232 (V24)</option><option value="T" ${c.trxLevel === 'T' ? 'selected' : ''}>TTL</option></select></label></div>
-        <p class="note">Through the modem: choose your radio under CONNECT first, then connect only the PTC – the radio follows by itself. Speed and level are sent to the modem only if you choose a speed here. <i>New and not yet tried with a real modem.</i></p>
+        <p class="note">Through the modem: choose the radio under CONNECT and press <b>CONNECT THROUGH THE MODEM</b> there, or choose it here and connect the PTC – the radio follows by itself. Speed and level are sent to the modem only if you choose a speed here. <i>New and not yet tried with a real modem.</i></p>
+        <div class="row"><label><input type="checkbox" id="pc_trace" ${c.trace ? 'checked' : ''}> Show in the log what the program and the modem say to each other</label></div>
         <div class="row two"><label class="col">PTCStart – PTC commands sent after host mode is entered, one per line<textarea id="pc_start" rows="5" spellcheck="false" class="mono">${esc(c.start)}</textarea></label>
           <label class="col">PTCClose – PTC commands sent before leaving host mode<textarea id="pc_close" rows="5" spellcheck="false" class="mono">${esc(c.close)}</textarea></label></div>
         <label class="col">Winlink Pactor gateways – one per line: callsign, <b>dial</b> frequency (MHz or kHz), a note (${gw} understood)<textarea id="pc_gw" rows="6" spellcheck="false" class="mono" placeholder="DL0XYZ 14.1080 Hamburg">${esc(c.gateways)}</textarea></label>
@@ -272,8 +273,8 @@ export class Windows {
     if (t === 'ptc') {
       this.on('pc_openwl', 'click', () => this.open('pactor', 'mail'));
       live('ar_drive', x => { s.set('ardop', Object.assign({ bw: 2000 }, s.get('ardop') || {}, { drive: x })); const st = this.pactor.ar; if (st && st.running) st.t.cmd('DRIVELEVEL ' + x); }, ' %');
-      const put = () => s.set('ptc', Object.assign({}, s.get('ptc') || {}, { baud: this.$('pc_baud').value, password: this.$('pc_pw').value, start: this.$('pc_start').value, close: this.$('pc_close').value, gateways: this.$('pc_gw').value, trx: this.$('pc_trx').value, trxBaud: this.$('pc_trxb').value, trxLevel: this.$('pc_trxl').value }));
-      for (const id of ['pc_baud', 'pc_pw', 'pc_start', 'pc_close', 'pc_gw', 'pc_trx', 'pc_trxb', 'pc_trxl']) this.on(id, 'change', put);
+      const put = () => s.set('ptc', Object.assign({}, s.get('ptc') || {}, { baud: this.$('pc_baud').value, password: this.$('pc_pw').value, start: this.$('pc_start').value, close: this.$('pc_close').value, gateways: this.$('pc_gw').value, trx: this.$('pc_trx').value, trxBaud: this.$('pc_trxb').value, trxLevel: this.$('pc_trxl').value, trace: this.$('pc_trace').checked }));
+      for (const id of ['pc_baud', 'pc_pw', 'pc_start', 'pc_close', 'pc_gw', 'pc_trx', 'pc_trxb', 'pc_trxl', 'pc_trace']) this.on(id, 'change', put);
     }
     if (t === 'rtty') {
       this.on('rt_go', 'click', async () => {
@@ -478,11 +479,17 @@ export class Windows {
   renderConnect(host, mode) {
     const A = this.app, r = A.radio, soundOnly = mode === 'sound', radioOnly = mode === 'connect';
     let pick = !r.connected;   // the list of radios is shown only when choosing one
-    const radioPart = () => soundOnly ? '' : pick ? `<h3 class="step">① Your radio – press it, then CONNECT</h3>
+    const radioPart = () => { const pt = A.settings.get('ptc') || {}; return soundOnly ? '' : pick ? `<h3 class="step">① Your radio – press it, then CONNECT</h3>
       <div class="radios">${PROFILE_ORDER.map(id => `<button class="big radio ${id === r.profileId ? 'sel' : ''}" data-p="${id}">${esc(PROFILES[id].name)}</button>`).join('')}</div>
       <div class="row"><button class="big go huge" id="cd_conn">CONNECT</button><span class="stat" id="cd_stat">${esc(r.status)}</span></div>
+      <details class="viamodem" ${pt.trx === 'ptc' ? 'open' : ''}><summary>My radio is wired to an SCS modem (PTC)</summary>
+        <p class="note">For a radio on the modem's control socket. Works for normal operation and for Winlink: no plug to change. In Chrome's list choose the <b>modem's</b> port.</p>
+        <div class="row"><label>Modem port <select id="cm_baud">${['9600', '19200', '38400', '57600', '115200'].map(b => `<option ${b === String(pt.baud || '57600') ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
+          <label>Radio <select id="cm_trxb"><option value="">as stored in the modem</option>${['1200', '4800', '9600', '19200', '38400', '57600', '115200'].map(b => `<option ${b === String(pt.trxBaud) ? 'selected' : ''}>${b}</option>`).join('')}</select></label>
+          <label>Level <select id="cm_trxl"><option value="V">RS-232 (V24)</option><option value="T" ${pt.trxLevel === 'T' ? 'selected' : ''}>TTL</option></select></label></div>
+        <div class="row"><button class="big go" id="cm_go">CONNECT THROUGH THE MODEM</button></div></details>
       <p class="note">The first time, Chrome shows a list of COM ports: pick the radio's. Connecting never transmits.</p>`
-      : `<h3 class="step">① Your radio</h3><div class="row"><span class="stat big1">${esc(r.profile.name)} – ${esc(r.status)}</span><button class="big" id="cd_change">Change radio</button><button class="big" id="cd_rel">Release port</button></div>`;
+      : `<h3 class="step">① Your radio</h3><div class="row"><span class="stat big1">${esc(r.profile.name)} – ${esc(r.status)}</span><button class="big" id="cd_change">Change radio</button><button class="big" id="cd_rel">Release port</button></div>`; };
     const body = () => radioOnly ? `${radioPart()}
       <p class="note">After connecting, the radio's sound card and your PC loudspeakers are chosen automatically. To check or change them, open the <b>Sound</b> tab.</p>
       <div class="row"><button class="big go" id="cd_tosound">Sound →</button><button class="big" id="cd_more">Baud rate, DTR/RTS and other CAT settings…</button></div>` : `
@@ -541,6 +548,7 @@ export class Windows {
       this.on('cd_tone', 'click', async () => { await A.audio.start(); await A.safeOutput(); A.audio.testTone(); });
       w.querySelectorAll('button.radio[data-p]').forEach(b => b.onclick = async () => { if (r.connected) await r.disconnect(); r.selectProfile(b.dataset.p); redraw(); });
       this.on('cd_conn', 'click', async () => { const ok = await A.connectRadio(true); pick = !ok && !r.connected; redraw(); });
+      this.on('cm_go', 'click', async () => { A.settings.set('ptc', Object.assign({}, A.settings.get('ptc') || {}, { baud: this.$('cm_baud').value, trxBaud: this.$('cm_trxb').value, trxLevel: this.$('cm_trxl').value })); const ok = await A.connectViaModem(); pick = !ok && !r.connected; if (this.isOpen('settings') && this.$('cm_go') || ok) redraw(); });
       this.on('cd_rel', 'click', async () => { await r.disconnect(); pick = true; redraw(); });
       this.on('cd_change', 'click', () => { pick = true; redraw(); });
       this.on('cd_more', 'click', () => this.showTab('cat'));

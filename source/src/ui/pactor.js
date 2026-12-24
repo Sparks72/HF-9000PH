@@ -38,16 +38,16 @@ export class PactorUI {
   isOpen() { return this.win.isOpen('pactor'); }
 
   /* ---------- PTC on / off ---------- */
-  async connectPtc() {
-    if (this.active) return;
+  async connectPtc(port) {
+    if (this.active) return this.radioViaPtc();
     const st = this.st = new PtcStation(this.app);
     st.addEventListener('text', e => this.addLine(e.detail.text, e.detail.cls));
     st.addEventListener('link', () => this.refreshBar());
     st.addEventListener('state', () => this.refreshBar());
     st.addEventListener('mail', () => { if (this.tab === 'mail') this.showList(); this.refreshBar(); });
     try {
-      const ok = await st.open();
-      if (!ok) { this.st = null; } else await this.radioViaPtc();
+      const ok = await st.open(port);
+      if (!ok) { this.st = null; } else { const i = st.ser.port.getInfo(); this.app.settings.set('ptcPort', { vid: i.usbVendorId, pid: i.usbProductId }); await this.radioViaPtc(); }
     } catch (e) { this.addLine('PTC: ' + e.message, 'err'); this.app.toast('PTC: ' + e.message, 'danger', 7000); this.st = null; }
     this.app.pactorChanged(); this.refreshBar();
   }
@@ -55,14 +55,14 @@ export class PactorUI {
   async radioViaPtc() {
     const r = this.app.radio; if ((this.app.settings.get('ptc') || {}).trx !== 'ptc') return;
     if (r.connected) return this.addLine('The radio is already connected with its own cable – the way through the modem is not used', 'sys');
-    try { await r.connect(this.st.radioPort()); const ok = r.status === 'CONNECTED'; this.addLine(ok ? r.profile.name + ' connected through the modem' : 'No answer from the ' + r.profile.name + ' through the modem. Check in Winlink settings the speed and level of the modem\'s control socket, and the radio chosen under CONNECT.', ok ? 'ok' : 'err'); }
+    try { await r.connect(this.st.radioPort()); const ok = r.status === 'CONNECTED'; this.addLine(ok ? r.profile.name + ' connected through the modem' : 'No answer from the ' + r.profile.name + ' through the modem. Check the radio, the speed and the level under CONNECT.', ok ? 'ok' : 'err'); }
     catch (e) { this.addLine('Radio through the modem: ' + e.message, 'err'); }
   }
   /** Release PTC: PTCClose, terminal mode, port closed, the station dropped – nothing of Pactor left running */
   async releasePtc() {
-    const st = this.st; if (!st) return; const r = this.app.radio;
+    const st = this.st; if (!st || this.releasing) return; const r = this.app.radio; this.releasing = true;
     if (r.serial.port && r.serial.port.viaPtc) { if (r.connected) await r.disconnect(); r.serial.port = null; }
-    await st.close(); this.st = null;
+    await st.close(); this.st = null; this.releasing = false;
     this.addLine('PTC released', 'sys');
     this.app.pactorChanged(); this.refreshBar();
   }

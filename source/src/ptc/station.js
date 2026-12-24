@@ -16,7 +16,8 @@ import { WL_VERSION } from '../version.js';
 
 export const PACTOR_CH = 31;
 const TRX_CH = 253;                    // virtual host-mode channel: a transparent line to the radio on the modem's control socket
-const PROMPT = /(cmd|pac|trx|aud|fax|psk|sys|fsk|amtor|rtty|cw):\s*$/i;
+// TERM 3 to 5 decorate the prompt: Ctrl-D before it, status bytes (30, S) and a status character after it
+const plain = s => s.replace(/\x1e[\s\S]/g, '').replace(/[\x00-\x08\x0e-\x1f]/g, ''), PROMPT = { test: s => /(cmd|pac|trx|aud|fax|psk|sys|fsk|amtor|rtty|cw):[^\r\n]{0,8}$/i.test(plain(s)) };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const bin2str = a => { let s = ''; for (let i = 0; i < a.length; i += 8192) s += String.fromCharCode.apply(null, a.subarray(i, i + 8192)); return s; };
 export const str2bin = s => Uint8Array.from(s, c => c.charCodeAt(0) & 255);
@@ -89,19 +90,23 @@ export class PtcStation extends EventTarget {
     };
     const p = this.H.busy.then(run, run); this.H.busy = p.catch(() => { }); return p;
   }
-  cmd(ch, t) { return this.host(ch, 1, t); }
+  async cmd(ch, t) {
+    const a = await this.host(ch, 1, t);
+    if (this.cfg.trace && t !== 'G' && t !== 'L') this.say('→ modem [' + ch + '] ' + t + '     ← ' + (a.data ? a.data.replace(/\s+/g, ' ').trim() : a.code === 2 ? 'refused' : 'OK'));
+    return a;
+  }
 
   /** Connect PTC: choose the port, open it, host mode, PTCStart, start polling. */
-  async open() {
+  async open(port) {
     if (this.ser.open) return true;
     if (!('serial' in navigator)) throw new Error('this browser cannot reach serial ports – use Chrome or Edge');
     const S = this.ser, cfg = this.cfg;
-    try { S.port = await navigator.serial.requestPort(); await S.port.open({ baudRate: +cfg.baud || 57600, bufferSize: 16384 }); }
+    try { S.port = port || await navigator.serial.requestPort(); await S.port.open({ baudRate: +cfg.baud || 57600, bufferSize: 16384 }); }
     catch (e) { S.port = null; if (e.name === 'NotFoundError') return false; throw new Error('could not open the PTC port: ' + e.message); }
     S.open = true; S.writer = S.port.writable.getWriter(); S.buf = [];
     this.readLoop();
     this.setStatus('Looking for the PTC…', 'amber');
-    this.oldCh = undefined;
+    this.oldCh = this.oldTerm = undefined; this.setUp = false;
     if (!(await this.enterHost(true))) { this.setStatus('No answer from the PTC – check the speed and the cable', 'red'); await this.close(true); return false; }
     await this.afterHost();
     return true;
@@ -110,23 +115,27 @@ export class PtcStation extends EventTarget {
   async term(t, ms = 900) {
     const S = this.ser; S.buf = []; await this.portWrite(str2bin(t + '\r')); const end = Date.now() + ms; let s = '';
     while (Date.now() < end) { await this.waitData(end - Date.now()); s = bin2str(Uint8Array.from(S.buf)); if (PROMPT.test(s) && s.length > t.length) break; }
-    S.buf = []; return s;
+    s = plain(s); S.buf = []; if (this.cfg.trace) this.say('→ modem (terminal) ' + t + '     ← ' + (s.replace(/\s+/g, ' ').trim() || 'no answer')); return s;
   }
   /** Terminal mode, before host mode: what cannot be set in host mode. The PTC gives Pactor host-mode channel 4 unless told otherwise;
       a call on any other channel goes out as packet radio (found by a user with an SCS DR modem: "INVALID CALLSIGN: %…"). */
   async termSetup() {
-    const op = this.app.settings.get('operator') || {}, t = this.cfg;
+    const op = this.app.settings.get('operator') || {};
+    if (this.oldTerm === undefined) { const m = /TERM\w*\W+(\d)\b/i.exec(await this.term('TERM')); this.oldTerm = m ? +m[1] : null; }
+    await this.term('TERM 0');                                 // the simplest terminal mode; put back on release
     await this.term('Quit');                                   // out of a sub-menu (pac:, trx: …); in the main menu it is refused, which is fine
     if (op.call) await this.term('MYcall ' + op.call.toUpperCase());
     if (this.oldCh === undefined) { const m = /PTChn?\W+(\d{1,2})\b/i.exec(await this.term('PTCH')); this.oldCh = m ? +m[1] : null; }
-    const a = await this.term('PTCH ' + PACTOR_CH); this.chOk = !/ERROR|INVALID|UNKNOWN/i.test(a);
-    if (!this.chOk) this.say('The modem did not accept “PTCH ' + PACTOR_CH + '” (Pactor channel): ' + a.replace(/\s+/g, ' ').trim(), 'err');
-    if (t.trx === 'ptc' && t.trxBaud) {
-      const r = this.app.radio, kind = r.profile.civ ? 'I' : r.profile.y || r.profileId === 'yaesuLegacy' ? 'Y' : 'K', c = 'TRX TY ' + kind + ' ' + t.trxBaud + ' ' + (kind === 'I' ? '$' + ((r.cfg.civ && r.cfg.civ.addr) || r.profile.civ.addr) : 'A') + ' ' + (t.trxLevel === 'T' ? 'T' : 'V');
-      const b = await this.term(c); if (/ERROR|INVALID|UNKNOWN/i.test(b)) this.say('PTC: ' + c + ' – ' + b.replace(/\s+/g, ' ').trim(), 'err');
-    }
+    await this.term('PTCH ' + PACTOR_CH);                      // checked, and set again, in host mode: pactorChannel()
+    const c = this.trxCommand(); if (c) { const b = await this.term(c); if (/ERROR|INVALID|UNKNOWN/i.test(b)) this.say('PTC: ' + c + ' – ' + b.replace(/\s+/g, ' ').trim(), 'err'); }
   }
-  /** fresh: a new start (the PTC is taken through terminal mode, so that it can be set up); otherwise only back into step, keeping a link */
+  /** type, speed and level of the modem's control socket, if the operator chose a speed; otherwise as stored in the modem */
+  trxCommand() {
+    const t = this.cfg, r = this.app.radio; if (t.trx !== 'ptc' || !t.trxBaud) return null;
+    const kind = r.profile.civ ? 'I' : r.profile.y || r.profileId === 'yaesuLegacy' ? 'Y' : 'K';
+    return 'TRX TY ' + kind + ' ' + t.trxBaud + ' ' + (kind === 'I' ? '$' + ((r.cfg.civ && r.cfg.civ.addr) || r.profile.civ.addr) : 'A') + ' ' + (t.trxLevel === 'T' ? 'T' : 'V');
+  }
+  /** fresh: a new start (the PTC is taken through terminal mode, to be set up there); otherwise only back into step, keeping a link */
   async enterHost(fresh) {
     const S = this.ser; S.host = false; S.buf = [];
     const prompt = async () => { S.buf = []; await this.portWrite(str2bin('\r')); return PROMPT.test(await this.readFor(500)); };
@@ -144,16 +153,27 @@ export class PtcStation extends EventTarget {
       else if (!synced) { await this.portWrite(str2bin('\x1b\r')); await this.readFor(300); term = await prompt(); }
       if (!synced && !term) { await this.portWrite(str2bin('\x1bJHOST1\r')); await this.readFor(400); }
     }
-    if (term) { await this.termSetup(); await this.portWrite(str2bin('\x1bJHOST1\r')); await this.readFor(400); }
-    else if (fresh) this.say('The modem could not be set up in terminal mode. If calls go out as packet radio: switch the modem off and on, then connect again.', 'warn');
+    if (term) { await this.termSetup(); this.setUp = true; await this.portWrite(str2bin('\x1bJHOST1\r')); await this.readFor(400); }
     S.buf = []; S.host = true;
     try { const a = await this.cmd(0, 'I'); if (a.code === 1 || a.code === 0) return true; } catch (e) { }
     S.host = false; return false;
+  }
+  /** The Pactor channel once more in host mode, where # passes a command to the modem's normal command level. A user's SCS modem took it
+      only this way (#PTC 31). Then the modem is asked what it has. */
+  async pactorChannel() {
+    const read = async () => { const a = await this.cmd(0, '#PTC').catch(() => null), m = a && /PTC\w*\W+(\d{1,2})\b/i.exec(a.data); return m ? +m[1] : null; };
+    if (this.oldCh == null) this.oldCh = await read();
+    const a = await this.cmd(0, '#PTC ' + PACTOR_CH).catch(() => null), n = await read();
+    if (n === PACTOR_CH) this.say('Pactor channel ' + PACTOR_CH + ' set, confirmed by the modem');
+    else if (n != null || (a && a.code === 2)) this.say('The modem did not take Pactor channel ' + PACTOR_CH + (n != null ? ', it has ' + n : '') + (a && a.data ? ' (' + a.data.replace(/\s+/g, ' ').trim() + ')' : ''), 'err');
+    else this.say('Pactor channel ' + PACTOR_CH + ' sent to the modem (#PTC ' + PACTOR_CH + ')');
   }
   async afterHost() {
     const op = this.app.settings.get('operator') || {}, cfg = this.cfg;
     this.mycall = (op.call || '').toUpperCase();
     if (this.mycall) await this.cmd(0, 'I ' + this.mycall).catch(() => { });
+    await this.pactorChannel();
+    if (!this.setUp) for (const c of [this.mycall && 'MYcall ' + this.mycall, this.trxCommand()]) if (c) await this.cmd(0, '#' + c).catch(() => { });   // terminal mode was not reached: the same through #
     for (const l of (cfg.start || '').split(/\r?\n/)) if (l.trim()) { const a = await this.cmd(0, l.trim()).catch(() => null); if (a && a.code === 2) this.say('PTC: ' + l.trim() + ' – ' + a.data, 'err'); }
     // a Pactor link already up before we started?
     const a = await this.cmd(PACTOR_CH, 'C').catch(() => null), m = a && /CONNECTED to (\S+)/i.exec(a.data);
@@ -168,8 +188,11 @@ export class PtcStation extends EventTarget {
     const S = this.ser;
     if (S.host && !quiet) {
       for (const l of (this.cfg.close || '').split(/\r?\n/)) if (l.trim()) await this.cmd(0, l.trim()).catch(() => { });
+      if (this.oldCh && this.oldCh !== PACTOR_CH) await this.cmd(0, '#PTC ' + this.oldCh).catch(() => { });
       await this.cmd(0, 'JHOST0').catch(() => { });
-      if (this.oldCh && this.oldCh !== PACTOR_CH) { S.host = false; await this.readFor(300); await this.term('PTCH ' + this.oldCh); }   // other programs find the modem as it was
+      S.host = false; await this.readFor(300);
+      if (this.oldCh && this.oldCh !== PACTOR_CH) await this.term('PTCH ' + this.oldCh);
+      if (this.oldTerm) await this.term('TERM ' + this.oldTerm);   // other programs find the modem as it was
     }
     if (this.pac.wl) this.pac.wl.close();
     S.host = false; S.open = false;
@@ -346,7 +369,12 @@ export function runWinlink(st, c, job, write) {
     st.say('Winlink finished: ' + r.sent + ' sent, ' + r.received + ' received', 'ok');
     st.lastRun = r; if (job && job.done) job.done(r);
   }).catch(e => {
-    st.say('Winlink stopped: ' + e.message, 'err'); if (job && job.done) job.done(null, e);
+    st.say('Winlink stopped: ' + e.message, 'err');
+    if (/unknown client/i.test(e.message)) {   // the central mail server lets only registered programs in
+      const t = 'Your radio, modem and password are fine. Winlink\'s central server accepts only programs it has registered, and the HF-9000PH is not registered yet. Your mail stays in the outbox.';
+      st.say(t, 'warn'); st.app.toast(t, 'warn', 12000);
+    }
+    if (job && job.done) job.done(null, e);
   }).finally(() => {
     c.wl = null; st.progress = null; st.emit('state'); st.emit('mail');
     if (c.state === 'conn') setTimeout(() => { if (c.state === 'conn' && !c.wl) st.disconnect(); }, 1500);

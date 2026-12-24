@@ -22,14 +22,23 @@
   RADE from the PC. One click changes mode; **MODE** opens them as large buttons.
 - **EXPAND** gives the scope and waterfall the full width of the panel.
 - **Winlink e-mail over the radio's own USB cable (ARDOP)** – no extra modem. Choose a
-  gateway, press **Check mail**. *New, and not yet tried on the air: testers wanted!*
+  gateway, press **Check mail**. *New, and not yet tried on the air.*
+
+  > **Please note: Winlink mail does not get through yet.** Winlink's central server accepts only
+  > programs it has registered, and the HF-9000PH is not registered yet. Winlink is currently
+  > holding new requests. Until then the connection to the gateway works, but the server
+  > ends it with *"Unknown client types are not allowed on production servers"*. Nothing is wrong
+  > with your radio, modem or password, and your mail stays in the outbox. This applies to Pactor
+  > and ARDOP alike.
 - **Pactor with an SCS modem: calls now really go out in Pactor** *(fixed in 4.9)*. SCS modems
   keep Pactor on host-mode channel 4 unless told otherwise; earlier versions called on another
   channel, so the modem sent packet radio. The program now sets the channel itself, and shows
-  "Connected" only when the modem's own link status confirms it.
+  "Connected" only when the modem's own link status confirms it. *Since 4.10* it does so in every
+  TERM mode of the modem, and Winlink settings can show what program and modem say to each other.
 - **Elecraft K3 / K3S** *(new in 4.9)*, with DATA A for the data modes.
 - **Radio control through the SCS modem** *(new in 4.9)*: the radio is wired to the modem's
-  control socket and needs no cable of its own to the PC. SETTINGS → Winlink · PTC → Radio control.
+  control socket and needs no cable of its own to the PC. *Since 4.10* for normal operation too,
+  without Winlink: **CONNECT** → *My radio is wired to an SCS modem (PTC)*.
 - **The version** always stands beside the name on the front panel *(new in 4.8)*.
 - **DUAL RX** *(new in 4.7)*: hear both VFOs at once on the QMX / QMX+ – the main one in the
   left ear, the other in the right. Right-click a signal on the scope to put the second VFO
@@ -99,7 +108,7 @@ frequency digit to tune in that step; **ENT** opens a number pad.
 | Part | Status |
 |---|---|
 | **The new version 4 front panel** | running with a QMX+ at the designer's station; every control tested with simulated radios – **new, please report anything odd** |
-| **Winlink over ARDOP** (the radio's USB sound, no extra modem) | **new in 4.3, experimental** – complete mail exchanges with a simulated gateway; keying tested with a simulated QMX+, IC-7300 and FT-710; **not yet on the air** |
+| **Winlink over ARDOP** (the radio's USB sound, no extra modem) | **new in 4.3, experimental** – complete mail exchanges with a simulated gateway; keying tested with a simulated QMX+, IC-7300 and FT-710; **not yet on the air**; mail waits for Winlink's registration, see above |
 | QMX / QMX+: CAT both ways, bands, modes, filters, RIT | tested on the air (QMX+) |
 | QMX split (SP1 / SP0) | changed after a user report – not yet tried on the air |
 | QMX / QMX+ I/Q mode: band scope, waterfall, receiver in the PC | tested on the air (QMX+) |
@@ -107,8 +116,9 @@ frequency digit to tune in that step; **ENT** opens a number pad.
 | Receive audio to the PC loudspeakers, scope, waterfall | tested on the air |
 | IC-7300, FT-710, generic Icom / Yaesu / Kenwood | **written from the manuals, never tried on a real radio** |
 | **RADE V1** digital voice (FreeDV's RADE) | **experimental** – decodes in tests; not yet tried on the air |
-| **Pactor 1–4 and Winlink** through an SCS PTC (host mode) | **experimental** – host mode reached on a user's real SCS modem; Pactor calls corrected in 4.9 after his report and since tested against a simulated PTC and gateway only – **reports welcome** |
-| **Elecraft K3 / K3S**, and radio control through the SCS modem | **new in 4.9** – from the manuals, tested with a simulated K3 and modem only |
+| **Pactor 1–4 and Winlink** through an SCS PTC (host mode) | **experimental** – a user connected to a real Winlink gateway in Pactor (4.9, with the channel set by hand; automatic since 4.10); mail waits for Winlink's registration, see above – **reports welcome** |
+| **Elecraft K3 / K3S** | **works on a user's K3** (frequency and DATA A over RS-232); the rest from the manual, tested with a simulated K3 |
+| Radio control through the SCS modem | **new** – tested with a simulated modem only – **reports welcome** |
 | **RTTY** (decoders and AFSK transmit from RTTY Station for QMX) | **new in 3.22** – tested with simulated signals and a simulated QMX; not yet on the air |
 | **Voice control** ("Radio, forty metres") | **new in 3.18** – commands tested; the speech recognition itself not yet tried at a real station |
 
@@ -187,7 +197,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The front panel shows the version beside the name; the loading screen shows it
-together with when it was built (for example *VERSION 4.9 BETA*), and so does
+together with when it was built (for example *VERSION 4.10 BETA*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## Source

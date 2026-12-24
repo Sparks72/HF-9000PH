@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="hf9000ph-version" content="4.9 beta" data-build="2026-12-23 22:25">
+<meta name="hf9000ph-version" content="4.10 beta" data-build="2026-12-24 07:12">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>G4ADF HF-9000PH · Universal HF Transceiver Console</title>
 <!--
@@ -191,7 +191,7 @@ new FontFace('Inter Display', 'url(data:font/otf;base64,T1RUTwAMAIAAAwBAQ0ZGII0J
 </script>
 </head>
 <body>
-<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 4.9 BETA &middot; BUILT 23.12.2026 22:25</div></div>
+<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 4.10 BETA &middot; BUILT 24.12.2026 07:12</div></div>
 <div id="stage"></div>
 <div id="tip"><div id="tipTitle"></div><div id="tipHelp"></div></div>
 <div id="windows"></div>
@@ -22680,8 +22680,8 @@ registerProcessor('rade-down8k', Down8k);
   }
 
   // src/flat/version.js
-  var VERSION = "4.9 beta";
-  var WL_VERSION = "4.9";
+  var VERSION = "4.10 beta";
+  var WL_VERSION = "4.10";
 
   // src/flat/panel.js
   var TINT = { amber: "#ffb54d", icy: "#69e7ff", emerald: "#55f9a0", white: "#d9faff", analogue: "#ffe6b7", night: "#ff664d" };
@@ -25849,7 +25849,8 @@ function pcm(m) {
   // src/ptc/station.js
   var PACTOR_CH = 31;
   var TRX_CH = 253;
-  var PROMPT = /(cmd|pac|trx|aud|fax|psk|sys|fsk|amtor|rtty|cw):\s*$/i;
+  var plain = (s) => s.replace(/\x1e[\s\S]/g, "").replace(/[\x00-\x08\x0e-\x1f]/g, "");
+  var PROMPT = { test: (s) => /(cmd|pac|trx|aud|fax|psk|sys|fsk|amtor|rtty|cw):[^\r\n]{0,8}$/i.test(plain(s)) };
   var sleep2 = (ms) => new Promise((r) => setTimeout(r, ms));
   var bin2str = (a) => {
     let s = "";
@@ -25990,16 +25991,18 @@ function pcm(m) {
       });
       return p;
     }
-    cmd(ch, t) {
-      return this.host(ch, 1, t);
+    async cmd(ch, t) {
+      const a = await this.host(ch, 1, t);
+      if (this.cfg.trace && t !== "G" && t !== "L") this.say("\u2192 modem [" + ch + "] " + t + "     \u2190 " + (a.data ? a.data.replace(/\s+/g, " ").trim() : a.code === 2 ? "refused" : "OK"));
+      return a;
     }
     /** Connect PTC: choose the port, open it, host mode, PTCStart, start polling. */
-    async open() {
+    async open(port) {
       if (this.ser.open) return true;
       if (!("serial" in navigator)) throw new Error("this browser cannot reach serial ports \u2013 use Chrome or Edge");
       const S = this.ser, cfg = this.cfg;
       try {
-        S.port = await navigator.serial.requestPort();
+        S.port = port || await navigator.serial.requestPort();
         await S.port.open({ baudRate: +cfg.baud || 57600, bufferSize: 16384 });
       } catch (e) {
         S.port = null;
@@ -26011,7 +26014,8 @@ function pcm(m) {
       S.buf = [];
       this.readLoop();
       this.setStatus("Looking for the PTC\u2026", "amber");
-      this.oldCh = void 0;
+      this.oldCh = this.oldTerm = void 0;
+      this.setUp = false;
       if (!await this.enterHost(true)) {
         this.setStatus("No answer from the PTC \u2013 check the speed and the cable", "red");
         await this.close(true);
@@ -26032,29 +26036,41 @@ function pcm(m) {
         s = bin2str(Uint8Array.from(S.buf));
         if (PROMPT.test(s) && s.length > t.length) break;
       }
+      s = plain(s);
       S.buf = [];
+      if (this.cfg.trace) this.say("\u2192 modem (terminal) " + t + "     \u2190 " + (s.replace(/\s+/g, " ").trim() || "no answer"));
       return s;
     }
     /** Terminal mode, before host mode: what cannot be set in host mode. The PTC gives Pactor host-mode channel 4 unless told otherwise;
         a call on any other channel goes out as packet radio (found by a user with an SCS DR modem: "INVALID CALLSIGN: %…"). */
     async termSetup() {
-      const op = this.app.settings.get("operator") || {}, t = this.cfg;
+      const op = this.app.settings.get("operator") || {};
+      if (this.oldTerm === void 0) {
+        const m = /TERM\w*\W+(\d)\b/i.exec(await this.term("TERM"));
+        this.oldTerm = m ? +m[1] : null;
+      }
+      await this.term("TERM 0");
       await this.term("Quit");
       if (op.call) await this.term("MYcall " + op.call.toUpperCase());
       if (this.oldCh === void 0) {
         const m = /PTChn?\W+(\d{1,2})\b/i.exec(await this.term("PTCH"));
         this.oldCh = m ? +m[1] : null;
       }
-      const a = await this.term("PTCH " + PACTOR_CH);
-      this.chOk = !/ERROR|INVALID|UNKNOWN/i.test(a);
-      if (!this.chOk) this.say("The modem did not accept \u201CPTCH " + PACTOR_CH + "\u201D (Pactor channel): " + a.replace(/\s+/g, " ").trim(), "err");
-      if (t.trx === "ptc" && t.trxBaud) {
-        const r = this.app.radio, kind = r.profile.civ ? "I" : r.profile.y || r.profileId === "yaesuLegacy" ? "Y" : "K", c = "TRX TY " + kind + " " + t.trxBaud + " " + (kind === "I" ? "$" + (r.cfg.civ && r.cfg.civ.addr || r.profile.civ.addr) : "A") + " " + (t.trxLevel === "T" ? "T" : "V");
+      await this.term("PTCH " + PACTOR_CH);
+      const c = this.trxCommand();
+      if (c) {
         const b = await this.term(c);
         if (/ERROR|INVALID|UNKNOWN/i.test(b)) this.say("PTC: " + c + " \u2013 " + b.replace(/\s+/g, " ").trim(), "err");
       }
     }
-    /** fresh: a new start (the PTC is taken through terminal mode, so that it can be set up); otherwise only back into step, keeping a link */
+    /** type, speed and level of the modem's control socket, if the operator chose a speed; otherwise as stored in the modem */
+    trxCommand() {
+      const t = this.cfg, r = this.app.radio;
+      if (t.trx !== "ptc" || !t.trxBaud) return null;
+      const kind = r.profile.civ ? "I" : r.profile.y || r.profileId === "yaesuLegacy" ? "Y" : "K";
+      return "TRX TY " + kind + " " + t.trxBaud + " " + (kind === "I" ? "$" + (r.cfg.civ && r.cfg.civ.addr || r.profile.civ.addr) : "A") + " " + (t.trxLevel === "T" ? "T" : "V");
+    }
+    /** fresh: a new start (the PTC is taken through terminal mode, to be set up there); otherwise only back into step, keeping a link */
     async enterHost(fresh) {
       const S = this.ser;
       S.host = false;
@@ -26098,9 +26114,10 @@ function pcm(m) {
       }
       if (term) {
         await this.termSetup();
+        this.setUp = true;
         await this.portWrite(str2bin("\x1BJHOST1\r"));
         await this.readFor(400);
-      } else if (fresh) this.say("The modem could not be set up in terminal mode. If calls go out as packet radio: switch the modem off and on, then connect again.", "warn");
+      }
       S.buf = [];
       S.host = true;
       try {
@@ -26111,11 +26128,29 @@ function pcm(m) {
       S.host = false;
       return false;
     }
+    /** The Pactor channel once more in host mode, where # passes a command to the modem's normal command level. A user's SCS modem took it
+        only this way (#PTC 31). Then the modem is asked what it has. */
+    async pactorChannel() {
+      const read = async () => {
+        const a2 = await this.cmd(0, "#PTC").catch(() => null), m = a2 && /PTC\w*\W+(\d{1,2})\b/i.exec(a2.data);
+        return m ? +m[1] : null;
+      };
+      if (this.oldCh == null) this.oldCh = await read();
+      const a = await this.cmd(0, "#PTC " + PACTOR_CH).catch(() => null), n = await read();
+      if (n === PACTOR_CH) this.say("Pactor channel " + PACTOR_CH + " set, confirmed by the modem");
+      else if (n != null || a && a.code === 2) this.say("The modem did not take Pactor channel " + PACTOR_CH + (n != null ? ", it has " + n : "") + (a && a.data ? " (" + a.data.replace(/\s+/g, " ").trim() + ")" : ""), "err");
+      else this.say("Pactor channel " + PACTOR_CH + " sent to the modem (#PTC " + PACTOR_CH + ")");
+    }
     async afterHost() {
       const op = this.app.settings.get("operator") || {}, cfg = this.cfg;
       this.mycall = (op.call || "").toUpperCase();
       if (this.mycall) await this.cmd(0, "I " + this.mycall).catch(() => {
       });
+      await this.pactorChannel();
+      if (!this.setUp) {
+        for (const c of [this.mycall && "MYcall " + this.mycall, this.trxCommand()]) if (c) await this.cmd(0, "#" + c).catch(() => {
+        });
+      }
       for (const l of (cfg.start || "").split(/\r?\n/)) if (l.trim()) {
         const a2 = await this.cmd(0, l.trim()).catch(() => null);
         if (a2 && a2.code === 2) this.say("PTC: " + l.trim() + " \u2013 " + a2.data, "err");
@@ -26133,13 +26168,14 @@ function pcm(m) {
       if (S.host && !quiet) {
         for (const l of (this.cfg.close || "").split(/\r?\n/)) if (l.trim()) await this.cmd(0, l.trim()).catch(() => {
         });
+        if (this.oldCh && this.oldCh !== PACTOR_CH) await this.cmd(0, "#PTC " + this.oldCh).catch(() => {
+        });
         await this.cmd(0, "JHOST0").catch(() => {
         });
-        if (this.oldCh && this.oldCh !== PACTOR_CH) {
-          S.host = false;
-          await this.readFor(300);
-          await this.term("PTCH " + this.oldCh);
-        }
+        S.host = false;
+        await this.readFor(300);
+        if (this.oldCh && this.oldCh !== PACTOR_CH) await this.term("PTCH " + this.oldCh);
+        if (this.oldTerm) await this.term("TERM " + this.oldTerm);
       }
       if (this.pac.wl) this.pac.wl.close();
       S.host = false;
@@ -26451,6 +26487,11 @@ function pcm(m) {
       if (job && job.done) job.done(r);
     }).catch((e) => {
       st.say("Winlink stopped: " + e.message, "err");
+      if (/unknown client/i.test(e.message)) {
+        const t = "Your radio, modem and password are fine. Winlink's central server accepts only programs it has registered, and the HF-9000PH is not registered yet. Your mail stays in the outbox.";
+        st.say(t, "warn");
+        st.app.toast(t, "warn", 12e3);
+      }
       if (job && job.done) job.done(null, e);
     }).finally(() => {
       c.wl = null;
@@ -27144,8 +27185,8 @@ registerProcessor('ardop-cap', Cap); registerProcessor('ardop-play', Play);`;
       return this.win.isOpen("pactor");
     }
     /* ---------- PTC on / off ---------- */
-    async connectPtc() {
-      if (this.active) return;
+    async connectPtc(port) {
+      if (this.active) return this.radioViaPtc();
       const st = this.st = new PtcStation(this.app);
       st.addEventListener("text", (e) => this.addLine(e.detail.text, e.detail.cls));
       st.addEventListener("link", () => this.refreshBar());
@@ -27155,10 +27196,14 @@ registerProcessor('ardop-cap', Cap); registerProcessor('ardop-play', Play);`;
         this.refreshBar();
       });
       try {
-        const ok = await st.open();
+        const ok = await st.open(port);
         if (!ok) {
           this.st = null;
-        } else await this.radioViaPtc();
+        } else {
+          const i = st.ser.port.getInfo();
+          this.app.settings.set("ptcPort", { vid: i.usbVendorId, pid: i.usbProductId });
+          await this.radioViaPtc();
+        }
       } catch (e) {
         this.addLine("PTC: " + e.message, "err");
         this.app.toast("PTC: " + e.message, "danger", 7e3);
@@ -27175,7 +27220,7 @@ registerProcessor('ardop-cap', Cap); registerProcessor('ardop-play', Play);`;
       try {
         await r.connect(this.st.radioPort());
         const ok = r.status === "CONNECTED";
-        this.addLine(ok ? r.profile.name + " connected through the modem" : "No answer from the " + r.profile.name + " through the modem. Check in Winlink settings the speed and level of the modem's control socket, and the radio chosen under CONNECT.", ok ? "ok" : "err");
+        this.addLine(ok ? r.profile.name + " connected through the modem" : "No answer from the " + r.profile.name + " through the modem. Check the radio, the speed and the level under CONNECT.", ok ? "ok" : "err");
       } catch (e) {
         this.addLine("Radio through the modem: " + e.message, "err");
       }
@@ -27183,14 +27228,16 @@ registerProcessor('ardop-cap', Cap); registerProcessor('ardop-play', Play);`;
     /** Release PTC: PTCClose, terminal mode, port closed, the station dropped – nothing of Pactor left running */
     async releasePtc() {
       const st = this.st;
-      if (!st) return;
+      if (!st || this.releasing) return;
       const r = this.app.radio;
+      this.releasing = true;
       if (r.serial.port && r.serial.port.viaPtc) {
         if (r.connected) await r.disconnect();
         r.serial.port = null;
       }
       await st.close();
       this.st = null;
+      this.releasing = false;
       this.addLine("PTC released", "sys");
       this.app.pactorChanged();
       this.refreshBar();
@@ -29141,7 +29188,8 @@ registerProcessor('rtty-fsk', RttyFsk);
         <div class="row"><label>PTC port speed <select id="pc_baud">${["9600", "19200", "38400", "57600", "115200"].map((b) => `<option ${b === String(c.baud) ? "selected" : ""}>${b}</option>`).join("")}</select></label></div>
         <div class="row"><label>Radio control <select id="pc_trx"><option value="">The radio has its own cable to the PC</option><option value="ptc" ${c.trx === "ptc" ? "selected" : ""}>Through the modem's control socket</option></select></label></div>
         <div class="row"><label>Speed to the radio <select id="pc_trxb"><option value="">as stored in the modem</option>${["1200", "4800", "9600", "19200", "38400", "57600", "115200"].map((b) => `<option ${b === String(c.trxBaud) ? "selected" : ""}>${b}</option>`).join("")}</select></label><label>Level <select id="pc_trxl"><option value="V">RS-232 (V24)</option><option value="T" ${c.trxLevel === "T" ? "selected" : ""}>TTL</option></select></label></div>
-        <p class="note">Through the modem: choose your radio under CONNECT first, then connect only the PTC \u2013 the radio follows by itself. Speed and level are sent to the modem only if you choose a speed here. <i>New and not yet tried with a real modem.</i></p>
+        <p class="note">Through the modem: choose the radio under CONNECT and press <b>CONNECT THROUGH THE MODEM</b> there, or choose it here and connect the PTC \u2013 the radio follows by itself. Speed and level are sent to the modem only if you choose a speed here. <i>New and not yet tried with a real modem.</i></p>
+        <div class="row"><label><input type="checkbox" id="pc_trace" ${c.trace ? "checked" : ""}> Show in the log what the program and the modem say to each other</label></div>
         <div class="row two"><label class="col">PTCStart \u2013 PTC commands sent after host mode is entered, one per line<textarea id="pc_start" rows="5" spellcheck="false" class="mono">${esc3(c.start)}</textarea></label>
           <label class="col">PTCClose \u2013 PTC commands sent before leaving host mode<textarea id="pc_close" rows="5" spellcheck="false" class="mono">${esc3(c.close)}</textarea></label></div>
         <label class="col">Winlink Pactor gateways \u2013 one per line: callsign, <b>dial</b> frequency (MHz or kHz), a note (${gw} understood)<textarea id="pc_gw" rows="6" spellcheck="false" class="mono" placeholder="DL0XYZ 14.1080 Hamburg">${esc3(c.gateways)}</textarea></label>
@@ -29412,8 +29460,8 @@ registerProcessor('rtty-fsk', RttyFsk);
           const st = this.pactor.ar;
           if (st && st.running) st.t.cmd("DRIVELEVEL " + x);
         }, " %");
-        const put = () => s.set("ptc", Object.assign({}, s.get("ptc") || {}, { baud: this.$("pc_baud").value, password: this.$("pc_pw").value, start: this.$("pc_start").value, close: this.$("pc_close").value, gateways: this.$("pc_gw").value, trx: this.$("pc_trx").value, trxBaud: this.$("pc_trxb").value, trxLevel: this.$("pc_trxl").value }));
-        for (const id of ["pc_baud", "pc_pw", "pc_start", "pc_close", "pc_gw", "pc_trx", "pc_trxb", "pc_trxl"]) this.on(id, "change", put);
+        const put = () => s.set("ptc", Object.assign({}, s.get("ptc") || {}, { baud: this.$("pc_baud").value, password: this.$("pc_pw").value, start: this.$("pc_start").value, close: this.$("pc_close").value, gateways: this.$("pc_gw").value, trx: this.$("pc_trx").value, trxBaud: this.$("pc_trxb").value, trxLevel: this.$("pc_trxl").value, trace: this.$("pc_trace").checked }));
+        for (const id of ["pc_baud", "pc_pw", "pc_start", "pc_close", "pc_gw", "pc_trx", "pc_trxb", "pc_trxl", "pc_trace"]) this.on(id, "change", put);
       }
       if (t === "rtty") {
         this.on("rt_go", "click", async () => {
@@ -29921,10 +29969,19 @@ registerProcessor('rtty-fsk', RttyFsk);
     renderConnect(host, mode) {
       const A = this.app, r = A.radio, soundOnly = mode === "sound", radioOnly = mode === "connect";
       let pick = !r.connected;
-      const radioPart = () => soundOnly ? "" : pick ? `<h3 class="step">\u2460 Your radio \u2013 press it, then CONNECT</h3>
+      const radioPart = () => {
+        const pt = A.settings.get("ptc") || {};
+        return soundOnly ? "" : pick ? `<h3 class="step">\u2460 Your radio \u2013 press it, then CONNECT</h3>
       <div class="radios">${PROFILE_ORDER.map((id) => `<button class="big radio ${id === r.profileId ? "sel" : ""}" data-p="${id}">${esc3(PROFILES[id].name)}</button>`).join("")}</div>
       <div class="row"><button class="big go huge" id="cd_conn">CONNECT</button><span class="stat" id="cd_stat">${esc3(r.status)}</span></div>
+      <details class="viamodem" ${pt.trx === "ptc" ? "open" : ""}><summary>My radio is wired to an SCS modem (PTC)</summary>
+        <p class="note">For a radio on the modem's control socket. Works for normal operation and for Winlink: no plug to change. In Chrome's list choose the <b>modem's</b> port.</p>
+        <div class="row"><label>Modem port <select id="cm_baud">${["9600", "19200", "38400", "57600", "115200"].map((b) => `<option ${b === String(pt.baud || "57600") ? "selected" : ""}>${b}</option>`).join("")}</select></label>
+          <label>Radio <select id="cm_trxb"><option value="">as stored in the modem</option>${["1200", "4800", "9600", "19200", "38400", "57600", "115200"].map((b) => `<option ${b === String(pt.trxBaud) ? "selected" : ""}>${b}</option>`).join("")}</select></label>
+          <label>Level <select id="cm_trxl"><option value="V">RS-232 (V24)</option><option value="T" ${pt.trxLevel === "T" ? "selected" : ""}>TTL</option></select></label></div>
+        <div class="row"><button class="big go" id="cm_go">CONNECT THROUGH THE MODEM</button></div></details>
       <p class="note">The first time, Chrome shows a list of COM ports: pick the radio's. Connecting never transmits.</p>` : `<h3 class="step">\u2460 Your radio</h3><div class="row"><span class="stat big1">${esc3(r.profile.name)} \u2013 ${esc3(r.status)}</span><button class="big" id="cd_change">Change radio</button><button class="big" id="cd_rel">Release port</button></div>`;
+      };
       const body = () => radioOnly ? `${radioPart()}
       <p class="note">After connecting, the radio's sound card and your PC loudspeakers are chosen automatically. To check or change them, open the <b>Sound</b> tab.</p>
       <div class="row"><button class="big go" id="cd_tosound">Sound \u2192</button><button class="big" id="cd_more">Baud rate, DTR/RTS and other CAT settings\u2026</button></div>` : `
@@ -30038,6 +30095,12 @@ registerProcessor('rtty-fsk', RttyFsk);
           const ok = await A.connectRadio(true);
           pick = !ok && !r.connected;
           redraw();
+        });
+        this.on("cm_go", "click", async () => {
+          A.settings.set("ptc", Object.assign({}, A.settings.get("ptc") || {}, { baud: this.$("cm_baud").value, trxBaud: this.$("cm_trxb").value, trxLevel: this.$("cm_trxl").value }));
+          const ok = await A.connectViaModem();
+          pick = !ok && !r.connected;
+          if (this.isOpen("settings") && this.$("cm_go") || ok) redraw();
         });
         this.on("cd_rel", "click", async () => {
           await r.disconnect();
@@ -31366,7 +31429,11 @@ registerProcessor('rtty-fsk', RttyFsk);
         this.syncKnobs(true);
         if (this.rade && this.rade.active) setTimeout(() => this.rade.applySideband(true), 600);
       });
-      this.radio.addEventListener("disconnected", () => this.sfx.play("disconnect"));
+      this.radio.addEventListener("disconnected", () => {
+        this.sfx.play("disconnect");
+        const p = this.radio.serial.port;
+        if (p && p.viaPtc) this.win.pactor.releasePtc();
+      });
       this.radio.addEventListener("lost", () => {
         this.sfx.play("warn");
         this.toast("Connection to the radio lost", "danger");
@@ -31410,7 +31477,17 @@ registerProcessor('rtty-fsk', RttyFsk);
     /** Previously used port for this radio: reopen it without asking (Chrome remembers the permission). */
     async autoConnect() {
       const r = this.radio, pi = r.cfg.portInfo;
-      if (!("serial" in navigator) || !pi || r.connected) return;
+      if (!("serial" in navigator) || r.connected) return;
+      const pt = this.settings.get("ptc") || {}, mi = this.settings.get("ptcPort");
+      if (pt.trx === "ptc") {
+        const port = mi && (await navigator.serial.getPorts()).find((p) => {
+          const i = p.getInfo();
+          return i.usbVendorId === mi.vid && i.usbProductId === mi.pid;
+        });
+        if (port) await this.connectViaModem(port);
+        return;
+      }
+      if (!pi) return;
       try {
         const port = (await navigator.serial.getPorts()).find((p) => {
           const i = p.getInfo();
@@ -31423,6 +31500,22 @@ registerProcessor('rtty-fsk', RttyFsk);
       } catch (e) {
         this.toast("Could not reconnect the " + r.profile.name + ": " + this.portError(e), "warn", 6e3);
       }
+    }
+    /** The radio on the control socket of an SCS modem: opens the modem's port, the CAT runs through it. With or without Winlink. */
+    async connectViaModem(port) {
+      const r = this.radio, P = this.win.pactor;
+      if (!("serial" in navigator)) {
+        this.toast("This browser has no Web Serial: open the file in Chrome or Edge", "warn", 6e3);
+        return false;
+      }
+      if (r.connected) await r.disconnect();
+      while (P.releasing) await new Promise((ok2) => setTimeout(ok2, 50));
+      this.settings.set("ptc", Object.assign({}, this.settings.get("ptc") || {}, { trx: "ptc" }));
+      await P.connectPtc(port);
+      const ok = r.connected && r.status === "CONNECTED";
+      if (P.active) this.toast(ok ? r.profile.name + " connected through the modem" : "The modem answers, but the " + r.profile.name + " does not. Check the radio, the speed and the level under CONNECT.", ok ? "info" : "warn", ok ? 5e3 : 9e3);
+      if (ok) await this.autoAudio();
+      return ok;
     }
     /** CONNECT pressed: Chrome's port list (the user gesture allows it), open, then start the radio's USB audio. */
     async connectRadio() {
@@ -31440,6 +31533,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       }
       try {
         if (r.connected || r.serial.isOpen) await r.disconnect();
+        if ((this.settings.get("ptc") || {}).trx) this.settings.set("ptc", Object.assign({}, this.settings.get("ptc"), { trx: "" }));
         await r.connect(port);
         const i = port.getInfo();
         r.cfg.portInfo = { vid: i.usbVendorId, pid: i.usbProductId };

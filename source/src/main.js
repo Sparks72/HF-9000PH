@@ -84,7 +84,7 @@ class App {
     this.radio.driver.onScope = d => this.spectrum.nativeFrame(d);
     this.radio.addEventListener('profile', () => { this.radio.driver.onScope = d => this.spectrum.nativeFrame(d); this.syncKnobs(true); });
     this.radio.addEventListener('connected', () => { this.radio.driver.onScope = d => this.spectrum.nativeFrame(d); this.sfx.play('connect'); this.syncKnobs(true); if (this.rade && this.rade.active) setTimeout(() => this.rade.applySideband(true), 600); });
-    this.radio.addEventListener('disconnected', () => this.sfx.play('disconnect'));
+    this.radio.addEventListener('disconnected', () => { this.sfx.play('disconnect'); const p = this.radio.serial.port; if (p && p.viaPtc) this.win.pactor.releasePtc(); });   // the radio's way was the modem: its port is free again too
     this.radio.addEventListener('lost', () => { this.sfx.play('warn'); this.toast('Connection to the radio lost', 'danger'); });
     this.radio.addEventListener('externalTune', () => this.saveBandState());
     this.tx.addEventListener('phase', e => { this.audio.setTxMute(e.detail !== 'rx'); if (e.detail === 'tx') this.sfx.play('relay'); if (e.detail === 'rx') this.sfx.play('relay', .7, 1.1);
@@ -108,13 +108,29 @@ class App {
   /* ---------------- connecting the radio ---------------- */
   /** Previously used port for this radio: reopen it without asking (Chrome remembers the permission). */
   async autoConnect() {
-    const r = this.radio, pi = r.cfg.portInfo; if (!('serial' in navigator) || !pi || r.connected) return;
+    const r = this.radio, pi = r.cfg.portInfo; if (!('serial' in navigator) || r.connected) return;
+    const pt = this.settings.get('ptc') || {}, mi = this.settings.get('ptcPort');
+    if (pt.trx === 'ptc') {   // last time the radio was reached through the SCS modem
+      const port = mi && (await navigator.serial.getPorts()).find(p => { const i = p.getInfo(); return i.usbVendorId === mi.vid && i.usbProductId === mi.pid; });
+      if (port) await this.connectViaModem(port); return;
+    }
+    if (!pi) return;
     try {
       const port = (await navigator.serial.getPorts()).find(p => { const i = p.getInfo(); return i.usbVendorId === pi.vid && i.usbProductId === pi.pid; });
       if (!port) return;
       await r.connect(port); this.toast('Connected to the ' + r.profile.name + ': ' + r.status, r.status === 'CONNECTED' ? 'info' : 'warn', 4500);
       await this.autoAudio();
     } catch (e) { this.toast('Could not reconnect the ' + r.profile.name + ': ' + this.portError(e), 'warn', 6000); }
+  }
+  /** The radio on the control socket of an SCS modem: opens the modem's port, the CAT runs through it. With or without Winlink. */
+  async connectViaModem(port) {
+    const r = this.radio, P = this.win.pactor; if (!('serial' in navigator)) { this.toast('This browser has no Web Serial: open the file in Chrome or Edge', 'warn', 6000); return false; }
+    if (r.connected) await r.disconnect(); while (P.releasing) await new Promise(ok => setTimeout(ok, 50));
+    this.settings.set('ptc', Object.assign({}, this.settings.get('ptc') || {}, { trx: 'ptc' }));
+    await P.connectPtc(port); const ok = r.connected && r.status === 'CONNECTED';
+    if (P.active) this.toast(ok ? r.profile.name + ' connected through the modem' : 'The modem answers, but the ' + r.profile.name + ' does not. Check the radio, the speed and the level under CONNECT.', ok ? 'info' : 'warn', ok ? 5000 : 9000);
+    if (ok) await this.autoAudio();
+    return ok;
   }
   /** CONNECT pressed: Chrome's port list (the user gesture allows it), open, then start the radio's USB audio. */
   async connectRadio() {
@@ -124,6 +140,7 @@ class App {
     try { port = await r.serial.choose(); } catch (e) { this.toast(e.name === 'NotFoundError' ? 'No port chosen' : this.portError(e), 'info'); return false; }
     try {
       if (r.connected || r.serial.isOpen) await r.disconnect();
+      if ((this.settings.get('ptc') || {}).trx) this.settings.set('ptc', Object.assign({}, this.settings.get('ptc'), { trx: '' }));   // own cable again
       await r.connect(port);
       const i = port.getInfo(); r.cfg.portInfo = { vid: i.usbVendorId, pid: i.usbProductId }; this.settings.save();
       this.toast('Connected to the ' + r.profile.name + ': ' + r.status, r.status === 'CONNECTED' ? 'info' : 'warn', 5000);
