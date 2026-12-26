@@ -163,6 +163,7 @@ class App {
   }
   /** Keep the PC receiver on the dial, in the right passband for the mode. */
   updateIq() {
+    const note = this.radio.state.cwPitch ?? this.settings.get('cw').pitch ?? 700; if (this.audio.started && this.audio.cwNote !== note) this.audio.cwConfig({ pitch: note });   // the CW reader listens where the radio puts the note
     if (this.audio.source !== 'iq') { if (this.audio.subWay && this.audio.subWay !== 'off') this.audio.setDual(null); return; }
     const st = this.radio.state, m = st.mode || 'USB', pitch = st.cwPitch ?? this.settings.get('cw').pitch ?? 700;
     let pb;
@@ -206,8 +207,16 @@ class App {
   async setIqMode(on) {
     this.settings.patch('audio', { iq: on });
     this.radio.setIq(on);
-    if (this.audio.source !== 'none' && this.audio.deviceId) { await new Promise(r => setTimeout(r, 250)); await this.audio.useDevice(this.audio.deviceId, on); }
+    if (this.audio.source !== 'none' && this.audio.deviceId) { await new Promise(r => setTimeout(r, 250)); await this.audio.useDevice(this.audio.deviceId, on && !this.micIn); }
     this.toast(on ? 'I/Q mode: the waterfall shows 48 kHz of the band; the computer plays the station on the dial' : 'Normal audio mode', 'info', 4500);
+  }
+  /** The receive input. If the radio's own sound card is there but another input is chosen, that is a microphone: it carries no I/Q (the CW reader
+      would hear nothing), and it would howl through the loudspeakers, so they are muted until the radio is chosen again. */
+  async chooseInput(id, iq = this.settings.get('audio').iq) {
+    const ins = (await this.audio.devices()).inputs, d = ins.find(x => x.deviceId === id), pt = this.radioAudioPattern();
+    this.micIn = !!d && !pt.test(d.label) && ins.some(x => pt.test(x.label));
+    if (this.micIn && !this.local.mute) { this.press('mute'); this.micMute = true; } else if (!this.micIn && this.micMute) { if (this.local.mute) this.press('mute'); this.micMute = false; }
+    const got = await this.audio.useDevice(id, iq && !this.micIn); this.audio.deviceId = id; return got;
   }
   /** START RADIO SOUND: permission, the radio's sound card, safe PC loudspeakers and a test beep – in one press. */
   async quickSound() {
@@ -256,7 +265,7 @@ class App {
       if (!dev) { this.toast('Receive audio: press the ' + this.radio.profile.name + ' sound card on the Sound tab of SETTINGS', 'warn', 8000); this.win.connectDialog('sound'); return false; }
       if (this.audio.source !== 'none' && this.audio.deviceId === dev.deviceId) return true;
       await this.safeOutput();
-      await this.audio.useDevice(dev.deviceId, a.iq); this.audio.deviceId = dev.deviceId;
+      await this.chooseInput(dev.deviceId);
       this.settings.patch('audio', { inId: dev.deviceId });
       this.toast('Receive audio: ' + dev.label, 'info', 4000); return true;
     } catch (e) { this.toast('Receive audio not started: ' + e.message, 'warn', 6000); return false; }

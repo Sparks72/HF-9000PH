@@ -88,6 +88,9 @@ export class AudioEngine extends EventTarget {
     // 'pre': the receive audio before any of our own processing (RADE listens here)
     this.pre = c.createGain(); this.pre.channelCount = 1; this.pre.channelCountMode = 'explicit';
     this.iqrx.connect(this.pre); this.pre.connect(this.rxdsp);
+    // the received sound itself, for the CW reader, replay and recording in I/Q mode (the first tap carries the raw band there)
+    this.tapS = new AudioWorkletNode(c, 'hf-tap', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
+    const cs = new MessageChannel(); this.tapS.port.postMessage({ port: cs.port1 }, [cs.port1]); this.worker.postMessage({ aud: cs.port2 }, [cs.port2]); this.pre.connect(this.tapS);
     this.inGain.connect(this.pre); this.rxdsp.connect(this.hp); this.hp.connect(this.lp); this.lp.connect(this.bp); this.bp.connect(this.notch);
     let n = this.notch; for (const e of this.eq) { n.connect(e); n = e; }
     // a limiter after the volume: with the volume turned well up for weak signals, a strong one cannot blast the loudspeakers
@@ -170,7 +173,7 @@ export class AudioEngine extends EventTarget {
     else if (m.t === 'rec') this.saveWav(m.d, m.fs);
   }
   config(cfg) { this.worker.postMessage(Object.assign({ t: 'cfg' }, cfg)); }
-  cwConfig(cfg) { this.worker.postMessage({ t: 'cw', cfg }); }
+  cwConfig(cfg) { if (cfg.pitch) this.cwNote = cfg.pitch; this.worker.postMessage({ t: 'cw', cfg }); }
   replay() { this.worker.postMessage({ t: 'replay' }); }
   playBuffer(d, fs) {
     const b = this.ctx.createBuffer(1, d.length, fs); b.copyToChannel(d, 0);

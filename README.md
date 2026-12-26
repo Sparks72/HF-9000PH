@@ -39,6 +39,14 @@
 - **Radio control through the SCS modem** *(new in 4.9)*: the radio is wired to the modem's
   control socket and needs no cable of its own to the PC. *Since 4.10* for normal operation too,
   without Winlink: **CONNECT** → *My radio is wired to an SCS modem (PTC)*.
+- **A new CW reader** *(new in 4.15)*: press **CW** and the text appears. It follows the speed by
+  itself, stays quiet on noise, and is not disturbed by a strong station a few hundred hertz
+  away. Its rules for dots, dashes and gaps are those of the flow chart in N. Kyriazis, "Morse
+  decoding", *Wireless World*, February 1981, as in
+  [morse1981](https://github.com/Sparks72/morse1981). Earlier versions gave it the wrong sound
+  in the QMX's I/Q mode. You can also try it without a radio signal: choose a microphone under
+  **AUDIO** and play Morse to it. *Tested with simulated signals and with real Morse through a
+  microphone up to about 37 wpm – reports from the air are welcome!*
 - **The version** always stands beside the name on the front panel *(new in 4.8)*.
 - **DUAL RX** *(new in 4.7)*: hear both VFOs at once on the QMX / QMX+ – the main one in the
   left ear, the other in the right. Right-click a signal on the scope to put the second VFO
@@ -49,7 +57,9 @@
   key-down command (KD), which older firmware does not have – the program then says so. The
   program's own SWR cut-off is off while you tune, so keep the radio's SWR protection on.
 - **The dial always stays in the scope** *(new in 4.7)*, at every zoom in I/Q mode, with a yellow
-  line and triangle; the second VFO has a magenta one.
+  line and triangle; the second VFO has a magenta one. *Since 4.15*, with the centre setting off
+  (SETTINGS → Spectrum), the band stands still and the triangle moves to the signal; zoom in
+  once or twice for plenty of room.
 - **RTTY tuning cross and scrolling text in the main display** *(new in 4.6)*: press **RTTY**
   and the two crossed ellipses of the old terminal units appear beside the frequency, with an
   arrow that says which way to turn and how far. Click the cross and the radio goes onto the
@@ -110,7 +120,8 @@ frequency digit to tune in that step; **ENT** opens a number pad.
 | **The new version 4 front panel** | running with a QMX+ at the designer's station; every control tested with simulated radios – **new, please report anything odd** |
 | **Winlink over ARDOP** (the radio's USB sound, no extra modem) | **new in 4.3, experimental** – complete mail exchanges with a simulated gateway; keying tested with a simulated QMX+, IC-7300 and FT-710; **not yet on the air**; mail waits for Winlink's registration, see above |
 | QMX / QMX+: CAT both ways, bands, modes, filters, RIT | tested on the air (QMX+) |
-| QMX split (SP1 / SP0) | changed after a user report – not yet tried on the air |
+| QMX split (SP1 / SP0) | a user reports that it seems to work |
+| **CW reader** | **new in 4.15** – tested with simulated signals and real Morse through a microphone; not yet on the air – **reports welcome** |
 | QMX / QMX+ I/Q mode: band scope, waterfall, receiver in the PC | tested on the air (QMX+) |
 | **DUAL RX and TUNE** (QMX / QMX+) | **new in 4.7** – tested with a simulated QMX only; **reports welcome** |
 | Receive audio to the PC loudspeakers, scope, waterfall | tested on the air |
@@ -197,7 +208,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The front panel shows the version beside the name; the loading screen shows it
-together with when it was built (for example *VERSION 4.10 BETA*), and so does
+together with when it was built (for example *VERSION 4.15 BETA*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## Source

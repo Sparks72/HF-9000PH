@@ -253,6 +253,13 @@ export class TFTRenderer {
     // waterfall
     if (this.wf.width !== w || this.wf.height !== hWf) { this.wf.width = w; this.wf.height = Math.max(1, hWf); }
     if (this.lutName !== s.palette) { this.lutName = s.palette; this.lut = lut(s.palette); }
+    // the band stands still: when the picture turns a page, the waterfall goes with it
+    if (sp.source === 'iq' && !s.centreDial) {
+      if (this.wfAt && this.wfAt.span === span && this.wfAt.lo !== view.fLo) {
+        const d = Math.round((this.wfAt.lo - view.fLo) / span * w), H_ = this.wf.height; if (d) { if (Math.abs(d) < w) this.wfq.drawImage(this.wf, d, 0); this.wfq.fillStyle = `rgb(${this.lut[0]},${this.lut[1]},${this.lut[2]})`; if (Math.abs(d) >= w) this.wfq.fillRect(0, 0, w, H_); else this.wfq.fillRect(d > 0 ? 0 : w + d, 0, Math.abs(d), H_); }
+      }
+      this.wfAt = { lo: view.fLo, span };
+    } else this.wfAt = null;
     if (sp.newLines && data) {
       // waterfall scaling: an automatic noise floor keeps the background dark, as on an SDR receiver
       let lo = s.ref - s.range, span = s.range;

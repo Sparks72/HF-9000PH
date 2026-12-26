@@ -276,7 +276,7 @@ async def tip_test(pg, show):
     r = await pg.evaluate("""(() => { const S = HF.spectrum, src = HF.audio.source, raw0 = S.raw, fs0 = S.fs, iq0 = S.iq, L = 4096, raw = new Float32Array(L).fill(-130);
       for (let i = -60; i <= 60; i++) raw[2048 + i] = -80 - Math.abs(i) * .4; raw[2048] = -60; raw[2600] = -70;   // hump in the middle, a real signal elsewhere
       HF.audio.source = 'iq'; S.raw = raw; S.fs = 48000; S.iq = true; S.dirty = true; const r = { freq: 7030000, state: { mode: 'USB-D' }, connected: true, profile: { name: 'QMX' } };
-      HF.settings.patch('spectrum', { zoom: 1, pan: 0, hideCentre: true, centreDial: false }); S.peakT = 0; S.prepare(r, 800); const pk1 = S.peaks.map(p => Math.round(p.f / 100) / 10);
+      HF.settings.patch('spectrum', { zoom: 1, pan: 0, hideCentre: true, centreDial: false }); S.peakT = 0; S.dialLog = null; S.prepare(r, 800); const pk1 = S.peaks.map(p => Math.round(p.f / 100) / 10);
       HF.settings.patch('spectrum', { hideCentre: false }); S.dirty = true; S.peakT = 0; S.prepare(r, 800); const pk2 = S.peaks.map(p => Math.round(p.f / 100) / 10);
       HF.settings.patch('spectrum', { hideCentre: true }); HF.audio.source = src; S.raw = raw0; S.fs = fs0; S.iq = iq0; S.dirty = true; return { on: pk1, off: pk2 }; })()""")
     hump = lambda pk: any(abs(f - 7018.0) < 1.2 for f in pk)

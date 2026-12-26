@@ -1,7 +1,7 @@
 /* ==========================================================================
    AudioWorklet processors (loaded from Blob URLs) and the DSP Web Worker.
    - 'hf-tap'  : copies received audio (mono, or stereo I/Q) to the DSP worker through a MessagePort
-   - DSP worker: FFT (1024–32768, Hann / Blackman-Harris, averaging), Goertzel CW decoder,
+   - DSP worker: FFT (1024–32768, Hann / Blackman-Harris, averaging), CW decoder,
                  level meters, 30-second replay buffer and WAV recording
    ========================================================================== */
 
@@ -225,38 +225,92 @@ function spectrum() {
   }
   postMessage({ t: 'spec', db: out, fs, iq, N }, [out.buffer]);
 }
-// ---------------- CW decoder (Goertzel tone detector, adaptive threshold, timing classifier)
-const MORSE = {'.-':'A','-...':'B','-.-.':'C','-..':'D','.':'E','..-.':'F','--.':'G','....':'H','..':'I','.---':'J','-.-':'K','.-..':'L','--':'M','-.':'N','---':'O','.--.':'P','--.-':'Q','.-.':'R','...':'S','-':'T','..-':'U','...-':'V','.--':'W','-..-':'X','-.--':'Y','--..':'Z','-----':'0','.----':'1','..---':'2','...--':'3','....-':'4','.....':'5','-....':'6','--...':'7','---..':'8','----.':'9','-..-.':'/','..--..':'?','-...-':'=','.-.-.-':'.','--..--':',','.-.-.':'<AR>','...-.-':'<SK>','-.--.':'<KN>','.-...':'<AS>'};
-const cw = { on: true, pitch: 700, bw: 250, auto: true, wpmFixed: 20, nf: 1e-4, pk: 1e-3, key: false, dur: 0, sym: '', dit: 60, conf: [], text: '', blockN: 0, buf: null, bi: 0, hop: 0, level: 0, tune: 0, sent: 0 };
-function goertzel(x, f, n) { const k = 2 * Math.cos(2 * Math.PI * f / fs); let s1 = 0, s2 = 0; for (let i = 0; i < n; i++) { const s = x[i] + k * s1 - s2; s2 = s1; s1 = s; } return Math.sqrt(Math.max(0, s1 * s1 + s2 * s2 - k * s1 * s2)) / n; }
-function cwBlock(x) {
-  const stepMs = 1000 * x.length / fs;
-  const m = goertzel(x, cw.pitch, x.length), lo = goertzel(x, cw.pitch - Math.max(60, cw.bw / 3), x.length), hi = goertzel(x, cw.pitch + Math.max(60, cw.bw / 3), x.length);
-  cw.tune = (hi - lo) / (m + lo + hi + 1e-9);
-  if (m < cw.nf) cw.nf = m; else cw.nf += (m - cw.nf) * 0.002;
-  if (m > cw.pk) cw.pk = m; else cw.pk -= (cw.pk - cw.nf) * 0.0025;
-  const snr = cw.pk / (cw.nf + 1e-12); cw.level = Math.min(1, Math.max(0, Math.log10(snr) / 2));
-  const span = cw.pk - cw.nf, on = cw.nf + span * .55, off = cw.nf + span * .35;
-  const valid = snr > 3.2;
-  let key = cw.key; if (!cw.key && valid && m > on) key = true; else if (cw.key && (m < off || !valid)) key = false;
-  if (key !== cw.key) {
-    const d = cw.dur;
-    if (cw.key) { // mark ended
-      if (d >= 8) { const isDah = d > 2 * cw.dit; cw.sym += isDah ? '-' : '.'; cw.conf.push(Math.min(1, Math.abs(Math.log(d / (2 * cw.dit))) / 0.9));
-        if (cw.auto) cw.dit = cw.dit * .82 + (isDah ? d / 3 : d) * .18; cw.dit = Math.min(240, Math.max(20, cw.dit)); }
-    } else if (d > 2.2 * cw.dit && cw.sym) { emit(); if (d > 5.5 * cw.dit) cw.text += ' '; }
-    cw.key = key; cw.dur = 0;
-  }
-  cw.dur += stepMs;
-  if (!cw.key && cw.sym && cw.dur > 3 * cw.dit) emit();
-  if (!cw.key && cw.dur > 6 * cw.dit && cw.text.length && cw.text[cw.text.length - 1] !== ' ' && cw.dur - stepMs <= 6 * cw.dit) cw.text += ' ';
-  if (!cw.auto) cw.dit = 1200 / cw.wpmFixed;
+// ---------------- CW decoder. Looks at the last seconds as a whole, five times a second: finds the exact note (±120 Hz around the pitch),
+// listens through a filter as narrow as the speed allows, measures level, noise and speed, and prints only what is clearly Morse.
+// The rules for dots, dashes and gaps are those of the flow chart in N. Kyriazis, "Morse decoding", Wireless World, February 1981, pp. 44-46, as in Paul's
+// morse1981: a mark over 2 units is a dash, a gap of 4 units ends a word, marks and gaps under half a unit are interference and count to their
+// surroundings, a mark over 8 units is a carrier and starts afresh. One difference: a letter ends after 2 units, not 1.5, because fading stretches the gaps.
+const MORSE = {'.-':'A','-...':'B','-.-.':'C','-..':'D','.':'E','..-.':'F','--.':'G','....':'H','..':'I','.---':'J','-.-':'K','.-..':'L','--':'M','-.':'N','---':'O','.--.':'P','--.-':'Q','.-.':'R','...':'S','-':'T','..-':'U','...-':'V','.--':'W','-..-':'X','-.--':'Y','--..':'Z','-----':'0','.----':'1','..---':'2','...--':'3','....-':'4','.....':'5','-....':'6','--...':'7','---..':'8','----.':'9','-..-.':'/','..--..':'?','-...-':'=','.-.-.-':'.','--..--':',','.-.-.':'<AR>','...-.-':'<SK>','-.--.':'<KN>','.-...':'<AS>','-....-':'-','.----.':'’','---...':':','.--.-.':'@','.-.-':'Ä','---.':'Ö','..--':'Ü','----':'CH'};
+const cw = { on: true, pitch: 700, bw: 250, auto: true, wpmFixed: 20, sql: 1, key: false, dit: 60, conf: [], text: '', level: 0, tune: 0, sent: 0 };
+const CH = .004, CN = 1500, cR = new Float32Array(CN), cI = new Float32Array(CN);   // 6 s in steps of 4 ms
+let cn = 0, cph = 0, ca = 0, cb = 0, cc = 0, da = 0, db_ = 0, cHop = 0, cHann = null, cDone = 0, cSpace = true, cLast = 0, cRun = 0, cK = 0, cPitch = 0, cTail = 0;   // cTail: ms by which a slowly dying tone lengthens the marks and shortens the gaps; below 0: a slowly rising one does the opposite
+// Paul's rules, from his morse1981: a lost speed, noise or a note beside the pitch turn into E, T and I. They wait here until another letter shows that
+// somebody is really sending. Of four or more in a row only real words (IT, TIE, TEE ...) and those that touch another letter are printed (SEE, EI9X, THAT).
+const ETI = ['IT', 'TIE', 'TEE', 'TIT', 'EI'], junk = w => w.length > 3 || w === 'EEE' || w === 'TTT' || w === 'III';
+let cHold = '', cHoldT = 0, cHold0 = 0, cReal = -1e9;
+const cPrint = s => { cw.text += s[0] === ' ' && (!cw.text || cw.text.endsWith(' ')) ? s.slice(1) : s; };
+function cwPut(t, at) {
+  if (t === ' ') { if (cHold) { if (!cHold.endsWith(' ')) cHold += ' '; } else if (cw.text && !cw.text.endsWith(' ')) cw.text += ' '; return; }
+  if (t === 'E' || t === 'I' || t === 'T') { if (!cHold) { cHold0 = at; if (cw.text.endsWith(' ') || !cw.text) cHold = ' '; } cHold += t; cHoldT = at; if (cHold.length > 60) cHold = cHold.slice(0, 5) + cHold.slice(-50); return; }
+  if (cHold) cwFree(true); cReal = at; if (t) cPrint(t);
 }
-function emit() { cw.text += MORSE[cw.sym] || (cw.sym.length > 7 ? '' : '·'); cw.sym = ''; if (cw.conf.length > 40) cw.conf.splice(0, cw.conf.length - 40); }
-function cwFeed(mono) {
-  if (!cw.on) return;
-  const n = Math.round(fs * .006); if (!cw.buf || cw.buf.length !== n) { cw.buf = new Float32Array(n); cw.bi = 0; }
-  for (let i = 0; i < mono.length; i++) { cw.buf[cw.bi++] = mono[i]; if (cw.bi >= n) { cwBlock(cw.buf); cw.bi = 0; } }
+function cwFree(real) {
+  const h = cHold, few = h.replace(/ /g, '').length < 4, p = h.split(' '); cHold = '';
+  if (few) { if (real || cHold0 - cReal < 750) cPrint(h); return; }
+  const a = p.shift(), z = p.length ? p.pop() : ''; if (a && !junk(a)) cPrint(a); cPrint(' ');
+  if (real || cHold0 - cReal < 750) for (const w of p) if (ETI.includes(w)) cPrint(w + ' ');
+  if (z && (real ? !junk(z) : ETI.includes(z))) cPrint(z);
+}
+function cwReset() { cHold = ''; cReal = -1e9; cTail = 0; cLast = 0; cw.conf = []; cn = 0; cDone = 0; cRun = 0; cSpace = true; cR.fill(0); cI.fill(0); cw.level = 0; cw.key = false; }
+function cwFeed(x) {
+  if (!cw.on) return; if (cPitch !== cw.pitch) { cPitch = cw.pitch; cwReset(); }
+  // every step weighs 8 ms of sound with a rounded window: a strong station 250 Hz or more away does not get in
+  if (cHop !== Math.round(fs * CH)) { cHop = Math.round(fs * CH); cHann = new Float32Array(cHop).map((v, i) => .5 - .5 * Math.cos(Math.PI * (i + .5) / cHop)); }
+  const hop = cHop, w = 2 * Math.PI * cw.pitch / fs, k0 = Math.cos(w), k1 = Math.sin(w); let c = Math.cos(cph), s = Math.sin(cph);
+  for (let i = 0; i < x.length; i++) {
+    const h0 = cHann[cc], xc = x[i] * c, xs = x[i] * s; ca += xc * (1 - h0); cb -= xs * (1 - h0); da += xc * h0; db_ -= xs * h0; const t = c * k0 - s * k1; s = s * k0 + c * k1; c = t;
+    if (++cc >= hop) { const j = cn % CN; cR[j] = ca / hop; cI[j] = cb / hop; ca = da; cb = db_; da = db_ = cc = 0; cn++; if (++cRun >= 50) { cRun = 0; cwRead(false); } }
+  }
+  cph = Math.atan2(s, c);
+}
+/** level of the note df Hz from the pitch, through a window of W steps, for the last n steps */
+function cwEnv(df, W, n) {
+  const e = new Float32Array(n), re = new Float32Array(n), im = new Float32Array(n), a = -2 * Math.PI * df * CH; let sr = 0, si = 0; const h = W >> 1;
+  for (let i = 0; i < n; i++) { const g = cn - n + i, j = g % CN, p = a * (g % 250000), c = Math.cos(p), s = Math.sin(p); re[i] = cR[j] * c - cI[j] * s; im[i] = cR[j] * s + cI[j] * c; }
+  for (let i = 0; i < n + h; i++) { if (i < n) { sr += re[i]; si += im[i]; } if (i >= W) { sr -= re[i - W]; si -= im[i - W]; } if (i >= h) e[i - h] = Math.sqrt(sr * sr + si * si) / W; }
+  return e;
+}
+function cwRead(end) {
+  if (cw.conf.length && cn - cLast > 1000) cw.conf = [];   // nothing for 4 s: no confidence to show
+  if (cHold && cn - cHoldT > 625) cwFree(false);   // 2.5 s without a real letter
+  const n = Math.min(cn, CN); if (n < 200) return; const W = Math.max(4, Math.min(14, Math.round(.62 * cw.dit / 4)));
+  // the exact note: where the peaks stand out most
+  let bk = cK, bv = 0; for (let k = -13; k <= 13; k++) { const e = cwEnv(k * 10, 10, n); let v = 0; for (let i = 0; i < n; i += 2) { const p = e[i] * e[i]; v += p * p; } v *= Math.exp(-k * k / 144); if (k === cK) v *= 1.15; if (v > bv) { bv = v; bk = k; } } cK = bk;
+  const e = cwEnv(cK * 10, W, n), side = [-190, -140, 140, 190].map(d => cwEnv(cK * 10 + d, W, n));
+  // local top of the signal (follows fading) and the noise below it
+  const R = Math.round(7 * cw.dit / 4), top = new Float32Array(n), dq = []; for (let i = 0, j = 0; i < n; i++) { for (; j < Math.min(n, i + R + 1); j++) { while (dq.length && e[dq[dq.length - 1]] <= e[j]) dq.pop(); dq.push(j); } while (dq[0] < i - R) dq.shift(); top[i] = e[dq[0]]; }
+  const srt = Float32Array.from(e).sort(), med = srt[n >> 1]; const low = srt[Math.floor(n * .97)] * 0.01; let nz = Math.max(low, srt[Math.floor(n * .3)] * 1.25), on = new Uint8Array(n);
+  for (let it = 0; it < 3; it++) { let q = 0, m = 0; for (let i = 0; i < n; i++) { const th = Math.max(.48 * top[i] + .12 * nz, 1.9 * nz); on[i] = e[i] > th ? 1 : 0; if (!on[i] && e[i] < .4 * top[i] + nz) { q += e[i]; m++; } } if (m > 20) nz = Math.max(low, q / m); }
+  // marks and gaps; specks and nicks much shorter than a dot are filled in
+  let seg = []; const build = () => { seg = []; let a = 0; for (let i = 1; i <= n; i++) if (i === n || on[i] !== on[a]) { seg.push([on[a], a, i - a]); a = i; } };
+  const tiny = Math.max(2, .5 * cw.dit / 4 + Math.min(0, cTail / 4)); build(); for (const v of [0, 1]) { for (let i = 1; i < seg.length - 1; i++) if (seg[i][0] === v && seg[i][2] < (v ? tiny : Math.max(2, (.5 * cw.dit - Math.max(0, cTail)) / 4))) on.fill(1 - v, seg[i][1], seg[i][1] + seg[i][2]); build(); }
+  const marks = seg.filter((s, i) => s[0] && i > 0 && i < seg.length - 1);
+  // speed: the dot length that fits marks (1, 3) and gaps (1, 3, 7) best
+  // (a strong station counts for more than the noise before it)
+  let lm = 1e-12; for (const s of seg) { if (s[0]) { let q = 0; for (let i = s[1]; i < s[1] + s[2]; i++) q += e[i]; s[3] = q / s[2]; } else s[3] = 0; if (s[3] > lm) lm = s[3]; } for (let i = 1; i < seg.length - 1; i++) if (!seg[i][0]) seg[i][3] = Math.min(seg[i - 1][3], seg[i + 1][3]); for (const s of seg) s[3] = (s[3] / lm) ** 2;
+  const fit = (d, a = 0, b = n, tl = cTail) => { let s = 0, m = 0; for (let i = 1; i < seg.length - 1; i++) { if (seg[i][1] + seg[i][2] <= a || seg[i][1] >= b) continue; const r = Math.max(.05, (seg[i][2] * 4 + (seg[i][0] ? -tl : tl)) / d), l = seg[i][0] ? Math.min(Math.abs(Math.log(r)), Math.abs(Math.log(r / 3))) : Math.min(Math.abs(Math.log(r)), Math.abs(Math.log(r / 3)), r > 5 ? 0 : 9); const wt = (seg[i][0] ? (seg[i][2] > 250 ? 0 : 1) : r > 5 ? 0 : .7) * seg[i][3]; s += wt * Math.min(1, l * l * 9); m += wt; } return m ? s / m : 1; };
+  // d: length of a dot; t: how long the tone lingers. The usual speeds are taken for likely when there are only dots so far
+  let err = 1, bt = cTail; if (marks.length >= 4) {
+    // two answers: the note starts at once and may linger (t >= 0), or it swells up slowly, so that marks come short and gaps long (t < 0; some microphones).
+    // The second is taken only when the first does not fit
+    const best = [[9, cw.dit, cTail, 1], [9, cw.dit, cTail, 1]]; for (let d = cw.auto ? 22 : 1200 / cw.wpmFixed; d < 165; d *= 1.045) { const p = cw.auto ? .1 * Math.min(1, Math.abs(Math.log(d / cw.dit))) + .18 * Math.log(d / 60) ** 2 : 0; for (let q = -3; q < 5; q++) { const t = q * .15 * d, f = fit(d, 0, n, t), v = f + p + .015 * Math.abs(q), b = best[q < 0 ? 1 : 0]; if (v < b[0]) { b[0] = v; b[1] = d; b[2] = t; b[3] = f; } } if (!cw.auto) break; }
+    const slow = marks.length >= 8 && best[0][3] > 0.12 && best[1][3] < 0.45 * best[0][3], bd = best[slow ? 1 : 0][1]; bt = best[slow ? 1 : 0][2];
+    cw.dit += (bd - cw.dit) * (Math.abs(Math.log(bd / cw.dit)) > .3 ? 1 : .5); cTail += (bt - cTail) * .5;
+  } if (!cw.auto) cw.dit = 1200 / cw.wpmFixed; err = fit(cw.dit);
+  // is it Morse? level of the marks over the noise, and over the notes beside it (a crackle is as strong there)
+  const stat = (a, b) => { let m = 0, l = 0, sd = 0, k = 0, o = 0; for (const s of marks) if (s[1] + s[2] > a && s[1] < b) { let q = 0, w = 0; for (let i = s[1]; i < s[1] + s[2]; i++) { q += e[i]; for (const z of side) w += z[i] / 4; } l += q / s[2]; sd += w / s[2]; o += (q / s[2]) / (w / s[2] + 1e-12) > 1.8 ? 1 : 0; k++; } return { k, l: k ? l / k / (nz + 1e-12) : 0, c: k ? l / (sd + 1e-12) : 0, o: k ? o / k : 0 }; };
+  const all = stat(0, n); cw.level = Math.min(1, Math.max(0, Math.log10(all.l + 1e-9) / 1.5)); cw.tune = Math.max(-1, Math.min(1, cK / 8)); cw.key = !!on[n - 1];
+  const d = cw.dit / 4, tl = cTail / 4, start = cn - n, good = (a, b) => { if (Math.abs(cK) > 12) return false;   /* the note is outside the range: print nothing rather than nonsense */ const s = stat(a - 45 * d, b + 25 * d), o = stat(a, b); return s.k >= 3 && s.l > 3 * cw.sql && s.c > 2.2 && s.o > .7 && fit(cw.dit, a - 45 * d, b + 25 * d) < .33 && o.l > .62 * s.l && o.c > 2.2; };   // and the letter itself as strong as its neighbours
+  let sym = '', s0 = 0; 
+  for (let i = 0; i < seg.length; i++) {
+    const [v, a, len] = seg[i], abs = start + a; if (v) { if (abs < cDone || i === 0) { sym = ''; continue; } if (i === seg.length - 1) break; if (len > 8 * d + tl) { sym = ''; cDone = abs + len; continue; } if (!sym) s0 = a; sym += len > 2 * d + tl ? '-' : '.'; continue; }
+    if (!sym) { if (!cSpace && cDone && abs + len >= cDone + 4 * d - tl && start + a <= cDone + 1) { cwPut(' '); cSpace = true; } continue; }
+    if (len < 2 * d - tl) continue; if (i === seg.length - 1 && len < 26 && !end) break;   // wait until the letter is certainly over
+    if (good(s0, a)) { const t = MORSE[sym] || (sym.length > 7 ? '' : '·'); if (cLast && start + s0 - cLast > 4 * d - tl && !cSpace) cwPut(' '); cwPut(t, start + s0); cSpace = false; cLast = abs; let q = 0; cw.conf.push(Math.max(0, 1 - err * 2)); if (cw.conf.length > 20) cw.conf.shift(); cDone = abs; }
+    else if (n - a > 500) cDone = abs;   // two seconds old and still not Morse: forget it
+    else break;
+    sym = '';
+  }
 }
 // ---------------- levels, replay ring and recording
 const REPLAY = 48000 * 30; let rring = new Float32Array(REPLAY), rr = 0, rec = null, lvlT = 0, peak = 0, sq = 0, cnt = 0, clip = false;
@@ -266,21 +320,26 @@ onmessage = e => {
   if (m.port) { port = m.port; port.onmessage = ev => pcm(ev.data); return; }
   if (m.t === 'cfg') { if (m.N) N = m.N; if (m.win) win = m.win; if (m.avg != null) avg = m.avg; if (m.lps) lps = m.lps; if (m.frozen != null) frozen = m.frozen; acc = null; }
   if (m.t === 'cw') Object.assign(cw, m.cfg);
-  if (m.t === 'cwclear') { cw.text = ''; cw.sent = 0; }
+  if (m.aud) { m.aud.onmessage = ev => { if (iq) sound(ev.data.d); }; return; }
+  if (m.t === 'cwclear') { cw.text = ''; cw.sent = 0; cHold = ''; }
   if (m.t === 'replay') { const out = new Float32Array(REPLAY); out.set(rring.subarray(rr)); out.set(rring.subarray(0, rr), REPLAY - rr); postMessage({ t: 'replay', d: out, fs }, [out.buffer]); }
   if (m.t === 'recStart') rec = [];
   if (m.t === 'recStop') { const total = rec ? rec.reduce((a, b) => a + b.length, 0) : 0, out = new Int16Array(total); let o = 0; for (const b of rec || []) { out.set(b, o); o += b.length; } rec = null; postMessage({ t: 'rec', d: out, fs }, [out.buffer]); }
 };
+/** what the operator hears: for the CW reader, the replay and the recording. In I/Q mode it comes from the PC receiver, not from the radio's raw band signal */
+function sound(x) {
+  for (let i = 0; i < x.length; i++) { rring[rr] = x[i]; rr = (rr + 1) % REPLAY; }
+  if (rec) { const q = new Int16Array(x.length); for (let i = 0; i < x.length; i++) q[i] = Math.max(-1, Math.min(1, x[i])) * 32767; rec.push(q); }
+  cwFeed(x);
+}
 function pcm(m) {
   fs = m.fs; iq = m.st; const d = m.d, per = m.st ? 2 : 1, n = d.length / per, mono = new Float32Array(n), M = ring.length / 2;
   for (let i = 0; i < n; i++) {
     const l = d[i * per], r = m.st ? d[i * per + 1] : 0;
     ring[2 * rp] = l; ring[2 * rp + 1] = r; rp = (rp + 1) % M; mono[i] = l;
     const a = Math.abs(l); if (a > peak) peak = a; sq += l * l; cnt++; if (a >= .99) clip = true;
-    rring[rr] = l; rr = (rr + 1) % REPLAY;
   }
-  if (rec) { const q = new Int16Array(n); for (let i = 0; i < n; i++) q[i] = Math.max(-1, Math.min(1, mono[i])) * 32767; rec.push(q); }
-  cwFeed(mono);
+  if (!iq) sound(mono);
   since += n; const hop = fs / lps;
   if (since >= hop && !frozen) { since = 0; spectrum(); }
   lvlT += n; if (lvlT > fs / 20) {

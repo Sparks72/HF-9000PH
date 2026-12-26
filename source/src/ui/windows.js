@@ -139,7 +139,7 @@ export class Windows {
         <div class="grid3">${sel('p_fft', [1024, 2048, 4096, 8192, 16384, 32768].map(n => [n, 'FFT ' + n]), sp.fft)}${sel('p_win', [['blackman', 'Blackman-Harris window'], ['hann', 'Hann window']], sp.window)}${sel('p_pal', [['classic', 'Traditional blue–yellow–red'], ['rainbow', 'Rainbow'], ['ice', 'Ice blue'], ['phosphor', 'Green phosphor'], ['mono', 'Monochrome'], ['contrast', 'High contrast']], sp.palette)}</div>
         <div class="grid2">${rng('p_avg', 'Averaging', 0, .95, .05, sp.avg)}${rng('p_spd', 'Waterfall speed', .1, 2, .05, sp.speed)}${rng('p_fpos', 'Noise floor height (automatic level)', 0, 60, 5, Math.round((sp.floorPos ?? .2) * 100), ' %')}${rng('p_rng', 'Range – fewer dB shows the noise in more detail', 30, 140, 1, sp.range, ' dB')}${rng('p_ref', 'Reference level (when the automatic level is off)', -80, 20, 1, sp.ref, ' dB')}${rng('p_h', 'Spectrum height vs waterfall', .15, .85, .01, sp.specHeight)}${rng('p_zoom', 'Zoom', 1, 32, .25, sp.zoom || 1, '×')}</div>
         <div class="row">${chk('p_auto', 'Automatic level: keep the noise floor at the height above', sp.autoScope !== false)}</div>
-        <div class="row">${chk('p_hc', 'I/Q mode: hide the QMX\'s centre hump (its own oscillator, 12 kHz below the dial – not a signal)', sp.hideCentre !== false)}</div><div class="row">${chk('p_ctr', 'I/Q mode: keep the tuned frequency in the centre. (The QMX sends the band from 36 kHz below to 12 kHz above the dial, so at full width the right-hand edge stays dark – zoom in once with the mouse wheel to fill it.)', !!sp.centreDial)}</div>
+        <div class="row">${chk('p_hc', 'I/Q mode: hide the QMX\'s centre hump (its own oscillator, 12 kHz below the dial – not a signal)', sp.hideCentre !== false)}</div><div class="row">${chk('p_ctr', 'I/Q mode: keep the tuned frequency in the centre: the band moves past it. Off: the band stands still and the yellow triangle moves; zoom in once or twice for plenty of room. (The QMX sends the band from 36 kHz below to 12 kHz above the dial, so at full width the right-hand edge stays dark – zoom in once with the mouse wheel to fill it.)', !!sp.centreDial)}</div>
         <div class="row">${chk('p_peak', 'Peak hold', sp.peakHold)}<button class="big" id="p_frz">${A.spectrum.frozen ? 'Resume' : 'Freeze'}</button><button class="big" id="p_reset">Reset zoom and pan</button></div>
         <p class="note">Mouse wheel over the spectrum zooms, Shift + wheel pans, Ctrl + wheel raises or lowers the noise floor. Click a signal to tune to it (CW: to the carrier; USB-D/DATA: signal placed at ${s.get('digiOffset') ?? 1500} Hz audio; SSB: clicked point becomes the carrier). With audio from a receiver the spectrum covers only the receiver's audio passband.</p>`; },
       cwset: () => { const c = s.get('cw'); return `<div class="grid2">${rng('w_wpm', 'Speed', 5, 60, 1, c.wpm, ' WPM')}${rng('w_pitch', 'Sidetone / pitch', 300, 1000, 10, c.pitch, ' Hz')}${rng('w_bw', 'CW filter bandwidth', 50, 1000, 10, c.bw, ' Hz')}</div>
@@ -236,7 +236,7 @@ export class Windows {
         const inId = v('a_in'), iq = c('a_iq'); s.patch('audio', { inId: inId === '__none' ? '' : inId, outId: v('a_out'), iq, iqOffset: +v('a_iqo'), micId: v('a_mic'), txOutId: v('a_txo'), txRoute: c('a_txr') }); A.radio.setIq(iq);
         try {
           await A.audio.start();
-          if (inId === '__none') A.audio.useNone(); else { const got = await A.audio.useDevice(inId, iq); A.toast('Audio input: ' + (got.sampleRate || '') + ' Hz, echo cancellation ' + (got.echoCancellation ? 'ON (browser refused to switch it off)' : 'off'), 'info'); }
+          if (inId === '__none') A.audio.useNone(); else { const got = await A.chooseInput(inId, iq); A.toast('Audio input: ' + (got.sampleRate || '') + ' Hz, echo cancellation ' + (got.echoCancellation ? 'ON (browser refused to switch it off)' : 'off'), 'info'); }
           await A.audio.setOutput(v('a_out')); A.txAudio && A.txAudio.configure();
         } catch (e) { A.toast('Audio device: ' + e.message, 'warn'); }
       });
@@ -355,6 +355,7 @@ export class Windows {
     this.frame('cw', 'CW OPERATING PANEL', `<div class="cwtop"><div class="cwi"><span>SPEED</span><b id="cw_wpm">–</b><small>WPM</small></div><div class="cwi"><span>SIGNAL</span><div class="bar"><i id="cw_lvl"></i></div></div><div class="cwi"><span>TUNING</span><div class="tun"><i id="cw_tun"></i></div></div><div class="cwi"><span>CONFIDENCE</span><div class="bar"><i id="cw_conf"></i></div></div><div class="cwi"><span>KEY</span><b id="cw_key" class="keyled"></b></div></div>
       <div class="cwtext" id="cw_text">${esc(this.cwText)}</div>
       <div class="row">${chk('cw_auto', 'Automatic speed', c.auto)}<label class="rng"><span>Pitch</span><input type="range" id="cw_p" min="300" max="1000" step="10" value="${c.pitch}"><b id="cw_p_v">${c.pitch} Hz</b></label><button id="cw_clr">Clear</button></div>
+      <div class="row"><span class="stat" id="cw_src"></span><button class="big" id="cw_tone" disabled>NOTE HEARD: –</button></div>
       <h3>Transmit</h3><textarea id="cw_buf" rows="2" placeholder="Type text to send…"></textarea>
       <div class="row"><button class="big go" id="cw_send">Send</button><button class="big stop" id="cw_stop">■ STOP</button>${chk('cw_prac', 'Local practice mode (no RF – plays here only)', this.practice)}</div>
       <div class="mem">${c.mem.map((m, i) => `<button data-i="${i}" title="${esc(m)}"><b>F${i + 1}</b>${esc(this.app.rtty.expand(m))}</button>`).join('')}</div>
@@ -363,11 +364,26 @@ export class Windows {
     note.textContent = !A.radio.connected ? 'No radio connected: practice mode plays on the computer only.' : A.radio.supports('cwText') ? `Text is sent by the radio's own keyer (${A.radio.profile.name}), so timing does not depend on the browser.` : 'This radio has no documented CAT keyer: CW transmit from text is not available.';
     this.on('cw_auto', 'change', () => { A.settings.patch('cw', { auto: this.$('cw_auto').checked }); A.audio.cwConfig({ auto: this.$('cw_auto').checked }); });
     this.on('cw_p', 'input', () => { const p = +this.$('cw_p').value; this.$('cw_p_v').textContent = p + ' Hz'; A.settings.patch('cw', { pitch: p }); A.audio.cwConfig({ pitch: p }); A.audio.applyFilters(); });
+    this.on('cw_tone', 'click', () => { const f = this.cwTone; if (!f) return; const e = this.$('cw_p'); e.value = f; e.dispatchEvent(new Event('input')); A.toast('CW pitch set to ' + f + ' Hz', 'info', 2500); });
     this.on('cw_clr', 'click', () => { this.cwText = ''; this.$('cw_text').textContent = ''; });
     this.on('cw_send', 'click', () => this.cwSend(this.$('cw_buf').value));
     this.on('cw_stop', 'click', () => { A.audio.stopMorse(); A.tx.emergency(); A.radio.stopCW(); });
     this.on('cw_prac', 'change', () => { this.practice = this.$('cw_prac').checked; });
     this.root.querySelectorAll('.mem button').forEach(b => b.onclick = () => this.cwMemory(+b.dataset.i));
+  }
+  /** CW window: where the sound comes from, and the strongest note in it, to be taken over as the pitch with one press */
+  cwInput() {
+    const A = this.app, t = performance.now(), au = A.audio, S = A.spectrum; if (t - (this.cwInT || 0) < 300) return; this.cwInT = t;
+    const put = (id, x) => { const e = this.$(id); if (e && e.textContent !== x) e.textContent = x; };
+    put('cw_src', au.source === 'none' ? 'No sound: press LISTEN' : au.source === 'iq' ? 'Listening to the radio (I/Q)' : 'Listening to: ' + au.deviceLabel);
+    const b = this.$('cw_tone'); let f = 0;
+    if (au.source === 'audio' && S.raw && !S.iq && A.radio.state.cwPitch == null) {
+      const hz = S.fs / 2 / S.raw.length, a = Math.round(300 / hz), z = Math.round(1000 / hz), part = Array.from(S.raw.subarray(a, z + 1)), m = part.slice().sort((x, y) => x - y)[part.length >> 1]; let k = 0; for (let i = 1; i < part.length; i++) if (part[i] > part[k]) k = i;
+      if (part[k] > m + 18 && k > 0 && k < part.length - 1) { f = Math.round((a + k) * hz / 10) * 10; this.cwToneT = t; }
+    }
+    if (f && Math.abs(f - (this.cwTone || 0)) >= 20) this.cwTone = f; else if (!f && t - (this.cwToneT || 0) > 6000) this.cwTone = 0;
+    const p = A.settings.get('cw').pitch, off = this.cwTone && Math.abs(this.cwTone - p) > 40; if (b.disabled === !!off) b.disabled = !off;
+    put('cw_tone', !this.cwTone ? 'NOTE HEARD: –' : off ? `NOTE HEARD: ${this.cwTone} Hz – PRESS TO USE IT` : `NOTE HEARD: ${this.cwTone} Hz – OK`);
   }
   cwMemory(i) { const A = this.app, t = A.settings.get('cw').mem[i]; if (!t) return; if (/\{MYCALL\}/.test(t) && !(A.settings.get('operator') || {}).call) return this.ownCall(() => this.cwMemory(i)); this.cwSend(A.rtty.expand(t)); }
   cwSend(text) {
@@ -517,7 +533,8 @@ export class Windows {
       inputs = inputs.filter(d => !/^(default|communications)$/.test(d.deviceId));
       box.innerHTML = inputs.map(d => `<button class="big radio aud ${A.audio.source !== 'none' && A.audio.deviceId === d.deviceId ? 'sel' : ''}" data-d="${esc(d.deviceId)}">${esc(d.label || 'Sound card')}</button>`).join('') || '<span class="note">No sound card inputs found. Is the radio\'s USB cable plugged in?</span>';
       box.querySelectorAll('button.aud').forEach(b => b.onclick = async () => {
-        try { await A.audio.start(); await A.safeOutput(); await A.audio.useDevice(b.dataset.d, A.settings.get('audio').iq); A.audio.deviceId = b.dataset.d; A.settings.patch('audio', { inId: b.dataset.d }); A.toast('Receive audio: ' + b.textContent, 'info'); }
+        try { await A.audio.start(); await A.safeOutput(); await A.chooseInput(b.dataset.d); A.settings.patch('audio', { inId: b.dataset.d });
+          A.toast('Receive audio: ' + b.textContent + (A.micIn ? '. This is a microphone: I/Q is not used, and the loudspeakers are muted so that it does not howl.' : ''), 'info', A.micIn ? 7000 : undefined); }
         catch (e) { A.toast('Could not use this sound card: ' + e.message, 'warn', 8000); }
         fillAudio();
       });
@@ -611,9 +628,10 @@ export class Windows {
       this.$('a_lin').style.width = db(L.inPeak) * 100 + '%'; this.$('a_lout').style.width = db(L.outPeak) * 100 + '%';
       this.$('a_clip').classList.toggle('on', !!L.clip); this.$('a_oclip').classList.toggle('on', !!L.outClip);
     }
+    if (this.isOpen('cw')) this.cwInput();
     if (this.isOpen('cw') && this.cwStat) {
       const d = this.cwStat; this.$('cw_wpm').textContent = d.wpm ? Math.round(d.wpm) : '–'; this.$('cw_lvl').style.width = d.level * 100 + '%';
-      this.$('cw_tun').style.left = 50 + Math.max(-1, Math.min(1, d.tune * 3)) * 45 + '%'; this.$('cw_conf').style.width = d.conf * 100 + '%'; this.$('cw_key').classList.toggle('on', !!d.key);
+      this.$('cw_tun').style.left = 50 + Math.max(-1, Math.min(1, d.tune * 3)) * 45 + '%'; this.$('cw_conf').style.cssText = `width:${d.conf * 100}%;background:${d.conf >= .62 ? '#2fae5a' : d.conf >= .45 ? '#d8d02c' : '#e0402c'}`; this.$('cw_key').classList.toggle('on', !!d.key);
     }
   }
 }

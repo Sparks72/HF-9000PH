@@ -40,7 +40,18 @@ export class SpectrumAnalyser {
     if (this.source === 'iq') { 
       // 4.7: zooming goes in on the dial (it keeps its place on the screen), and it never leaves the picture. Before, the zoom went in on
       // the middle of the I/Q band, 12 kHz away, and from about 2x on the tuned frequency was outside.
-      const half = this.fs / 2 / z, c0 = s.centreDial ? dial : dial + (this.iqCentre(dial) - dial) / z, c = Math.max(dial - .94 * half, Math.min(dial + .94 * half, c0 + pan * half)); return { fLo: c - half, fHi: c + half };
+      const half = this.fs / 2 / z, iqc = this.iqCentre(dial), c0 = (s.centreDial ? dial : dial + (iqc - dial) / z) + pan * half, inside = c => Math.max(dial - .94 * half, Math.min(dial + .94 * half, c));
+      if (s.centreDial) { this.hold = null; const c = inside(c0); return { fLo: c - half, fHi: c + half }; }
+      // 4.11: with the centre setting off the band stands still and the dial moves over it. Only when the dial comes to the edge, or too
+      // much of the picture lies outside the 48 kHz that the radio sends, the picture turns a page; after a jump it starts afresh.
+      const h = this.hold, w = 2 * half, lo = iqc - this.fs / 2, hi = iqc + this.fs / 2; let c;
+      if (!h || Math.abs(dial - h.c) > 3 * h.half) c = c0;
+      else if (h.half !== half) c = dial - (h.dial - h.c) / h.half * half;                 // zoom: the dial keeps its place on the screen
+      else {
+        c = h.c + (pan - h.pan) * half; const seen = Math.min(c + half, hi) - Math.max(c - half, lo), was = Math.min(inside(c0) + half, hi) - Math.max(inside(c0) - half, lo);
+        if (Math.abs(dial - c) > .94 * half || (dial !== h.dial && seen < .75 * w && seen < was)) c = dial > h.c || (dial === h.c && dial > h.dial) ? dial + (.5 - Math.max(.1, 1 - (hi - dial) / w)) * w : dial + (.5 - Math.min(.9, (dial - lo) / w)) * w;
+      }
+      c = inside(c); this.hold = { c, half, pan, dial }; return { fLo: c - half, fHi: c + half };
     }
     const maxA = Math.min(this.fs / 2, 4000) / z * (z > 1 ? 1 : 1), a0 = Math.max(0, pan * maxA), a1 = a0 + maxA;
     const side = MODE_SIDE[mode] || 1, off = mode === 'CW' || mode === 'CW-R' ? this.settings.get('cw').pitch * side : 0;
@@ -50,6 +61,9 @@ export class SpectrumAnalyser {
   /** Re-sample the latest frame into display pixels (max-hold per pixel), find peaks. */
   prepare(radio, pixels) {
     const s = this.settings.get('spectrum'), v = this.view(radio, s);
+    // the sound on its way to the scope is a little older than the dial: each line is drawn where the radio was tuned when it was received,
+    // so that signals stand still while the dial moves
+    const t = performance.now(), L_ = this.dialLog || (this.dialLog = []); if (!L_.length || L_[L_.length - 1][1] !== radio.freq) L_.push([t, radio.freq]); while (L_.length > 1 && L_[1][0] < t - 160) L_.shift(); const heard = s.centreDial ? radio.freq : L_[0][1];
     if (this.nativeOn && this.native) { this.display = this.native.data; this.wfLine = this.display; this.dirty = false; return; }
     if (this.source === 'none') {
       this.display = null; this.raw = null;
@@ -66,7 +80,7 @@ export class SpectrumAnalyser {
     for (let p = 0; p < pixels; p++) {
       const fa = v.fLo + (v.fHi - v.fLo) * p / pixels, fb = v.fLo + (v.fHi - v.fLo) * (p + 1) / pixels;
       let a, b;
-      if (this.iq) { const c = this.iqCentre(radio.freq); a = (fa - c) / binHz + L / 2; b = (fb - c) / binHz + L / 2; }
+      if (this.iq) { const c = this.iqCentre(heard); a = (fa - c) / binHz + L / 2; b = (fb - c) / binHz + L / 2; }
       else { const side = v.side, off = (radio.state.mode === 'CW' || radio.state.mode === 'CW-R') ? this.settings.get('cw').pitch * side : 0; a = side * (fa - radio.freq + off) / binHz; b = side * (fb - radio.freq + off) / binHz; }
       let lo = Math.floor(Math.min(a, b)), hi = Math.ceil(Math.max(a, b)); if (hi <= lo) hi = lo + 1;
       let m = -200; for (let i = lo; i < hi; i++) if (i >= 0 && i < L && raw[i] > m) m = raw[i];
