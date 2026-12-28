@@ -116,8 +116,8 @@ async def main():
         for st in ('dot','seg','font'): await ev(f"HF.settings.set('digitStyle','{st}')"); await w(120)
         ok((await pg.inner_text('#freq')).replace('\n','')[-4:]=='.000','digit styles switch without errors')
         await ev("HF.settings.set('lowDigits','hide')"); await w(); ok('hide' in await pg.get_attribute('#freq [data-pow="1"]','class'),'last two digits can be hidden'); await ev("HF.settings.set('lowDigits','normal')")
-        m=await ev("HF.settings.get('meterFn')"); await pg.click('#meter'); await w(); ok(await ev("HF.settings.get('meterFn')")!=m,'click on the meter changes its function')
-        await pg.click('#meter',button='right'); await w(); ok(await ev("HF.settings.get('meterStyle')")=='digital','right-click: digital meter'); await pg.click('#meter',button='right')
+        m=await ev("HF.settings.get('meterFn')"); await btn('meter'); ok(await ev("HF.settings.get('meterFn')")!=m,'the METER key changes its function')
+        await pg.click('#meter'); await w(); ok(await ev("HF.settings.get('meterStyle')")=='digital','click: high-resolution meter'); await pg.click('#meter')
         await btn('power'); ok(await pg.inner_text('#state')=='STANDBY','POWER puts the panel in standby'); await btn('power')
         rd=await ev("(async()=>{await HF.rade.load();const n=document.documentElement.textContent.length;return [HF.rade.loaded,n]})()"); ok(rd[0] and rd[1]<100000,'RADE engines start and leave no text behind',rd); await ev("HF.rade.stop&&HF.rade.stop()")
         # idle cost

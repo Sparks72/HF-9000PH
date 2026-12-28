@@ -78,7 +78,7 @@ export function tipFor(A, ctl, extra = {}) {
   if (ctl.type === 'button') return buttonTip(A, id);
   if (ctl.type === 'meter') {
     const fn = METER_FNS.find(f => f.id === s.get('meterFn'));
-    return { title: 'METER  ·  ' + (fn ? fn.label : ''), help: 'Click: next meter function (S-meter, power, SWR …). Right-click: analogue needle or digital bar.' };
+    return { title: 'METER  ·  ' + (fn ? fn.label : ''), help: 'Click: needle or HI-RES display with dB, dBm, peak and the last 20 seconds. The METER key changes the function (S-meter, power, SWR …).' };
   }
   if (ctl.type === 'led') return LED_TIPS[id] ? LED_TIPS[id](A) : null;
   if (ctl.type === 'tft') {
@@ -148,7 +148,7 @@ function buttonTip(A, id) {
     case 'pactor': return { title: 'WINLINK  ·  ' + (A.win.pactor && A.win.pactor.active ? 'PTC CONNECTED' : A.ardop ? 'ARDOP RUNNING' : 'OFF'), help: 'Opens the Winlink mail window: over USB with the connected radio (ARDOP), or with an SCS PTC (Pactor).' };
     case 'log': return { title: 'LOG', help: 'Opens the logbook. Ctrl + L does the same.' };
     case 'audio': return { title: 'AUDIO  ·  ' + (A.audio.source !== 'none' ? 'SOUND CONNECTED' : 'NO SOUND'), help: 'Chooses the sound card: the radio\'s sound into the PC, and the PC\'s sound to the radio for transmitting.' };
-    case 'meter': { const fn = METER_FNS.find(f => f.id === s.get('meterFn')); return { title: 'METER  ·  ' + (fn ? fn.label : ''), help: 'Switches the meter to the next function: S-meter, power, SWR …' }; }
+    case 'meter': { const fn = METER_FNS.find(f => f.id === s.get('meterFn')); return { title: 'METER  ·  ' + (fn ? fn.label : ''), help: 'Switches the meter to the next function: S-meter, power, SWR … On S-METER it shows the power by itself while you transmit.' }; }
     case 'scope': return { title: 'SCOPE', help: 'Band scope and waterfall settings: colours, noise floor, zoom, waterfall speed.' };
     case 'menu': return { title: 'MENU', help: 'Opens all settings.' };
     case 'full': return { title: 'SETTINGS', help: 'Opens all settings: radio, sound, display, transmit protection, Pactor.' };

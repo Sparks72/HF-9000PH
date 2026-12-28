@@ -85,6 +85,7 @@ export class AudioEngine extends EventTarget {
     this.rxdsp = new AudioWorkletNode(c, 'hf-rxdsp', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit', processorOptions: Object.assign({}, this.dsp) });
     // I/Q mode: the PC receiver demodulates the station on the dial before the normal receive chain
     this.iqrx = new AudioWorkletNode(c, 'hf-iqrx', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 2, channelCountMode: 'explicit', processorOptions: Object.assign({}, this.iqParams) });
+    this.iqrx.port.onmessage = e => { this.brk = !!e.data.own; this.applyFilters(); };   // break-in at work: the receiver mutes the own dots itself
     // 'pre': the receive audio before any of our own processing (RADE listens here)
     this.pre = c.createGain(); this.pre.channelCount = 1; this.pre.channelCountMode = 'explicit';
     this.iqrx.connect(this.pre); this.pre.connect(this.rxdsp);
@@ -113,16 +114,20 @@ export class AudioEngine extends EventTarget {
     this.notch.type = a.notchOn ? 'notch' : 'allpass'; this.notch.frequency.value = a.notchHz;
     this.eq.forEach((e, i) => e.gain.setTargetAtTime(a.eq[i] || 0, t, .05));
     this.outGain.gain.setTargetAtTime(this.afLocal ?? 1, t, .03); if (this.subGain) this.subGain.gain.setTargetAtTime((this.afLocal ?? 1) * (this.subVol ?? .9), t, .03);
-    this.mute.gain.setTargetAtTime(this.muted || this.iqMute || this.radeMute || this.txMute ? 0 : 1, t, this.txMute ? .003 : .02);
+    this.mute.gain.setTargetAtTime(this.muted || this.iqMute || this.radeMute || (this.txMute && !(this.brk && this.source === 'iq')) || this.duck ? 0 : 1, t, this.txMute ? .003 : .02);
   }
+  /** 4.19: quiet while the operator speaks a command. Leaves MUTE and the volume alone. */
+  setDuck(on) { if (!!this.duck === !!on) return; this.duck = !!on; if (this.started) this.applyFilters(); }
   setMuted(m) { this.muted = m; this.applyFilters(); }
   /** While the radio transmits, its USB "receive" audio is only noise from the transmitter (a user heard a harsh buzz
       when keying a QMX into a dummy load). Muted at once on transmit; back 300 ms after receive, when the receiver has settled.
       The scope and decoders still get the audio – only the PC loudspeaker is muted. */
-  setTxMute(on) {
+  /** 4.23: in CW with I/Q, tell our receiver at every report of the radio that it transmits: it then keeps its gain and mutes only the own dots and dashes */
+  keying() { if (this.source !== 'iq' || !this.iqrx) return; this.iqrx.port.postMessage({ own: true }); if (this.sub && this.subWay && this.subWay !== 'off') this.sub.port.postMessage({ own: true }); }
+  setTxMute(on, back = 300) {
     clearTimeout(this._txm);
     if (on) { if (!this.txMute) { this.txMute = true; this.applyFilters(); } }
-    else if (this.txMute) this._txm = setTimeout(() => { this.txMute = false; this.applyFilters(); }, 300);
+    else if (this.txMute) this._txm = setTimeout(() => { this.txMute = false; this.applyFilters(); }, back);
   }
   /** PC loudspeaker volume: 0…1 knob. Half way = unity gain; from there up to +30 dB, because the QMX's USB audio is quiet
       and weak signals need it (a limiter keeps strong ones in check). */
@@ -142,7 +147,7 @@ export class AudioEngine extends EventTarget {
     this.mic = this.ctx.createMediaStreamSource(st);
     this.mic.connect(this.inGain);
     this.source = iq ? 'iq' : 'audio'; this.tap.port.postMessage({ stereo: iq }); this.deviceLabel = st.getAudioTracks()[0].label || 'audio input';
-    this.iqMute = false; this.routeIq(iq); this.mute.gain.value = this.muted ? 0 : 1;   // in I/Q mode the PC receiver makes the audio
+    this.iqMute = false; this.routeIq(iq); this.mute.gain.value = this.muted || this.duck ? 0 : 1;   // in I/Q mode the PC receiver makes the audio
     this.dispatchEvent(new CustomEvent('source'));
     return st.getAudioTracks()[0].getSettings();
   }
@@ -151,6 +156,12 @@ export class AudioEngine extends EventTarget {
     if (this.stream) { this.stream.getTracks().forEach(t => t.stop()); this.stream = null; }
   }
   async setOutput(id) { this.outId = id || ''; if (this.onOutput) this.onOutput(this.outId); if (this.ctx && this.ctx.setSinkId) await this.ctx.setSinkId(id || ''); }
+  /** 4.20: two short notes on the loudspeakers, also while the receiver is quiet: rising = speak now, falling = no longer listening */
+  cue(up) {
+    if (!this.started) return false; const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + .01;
+    o.frequency.setValueAtTime(up ? 660 : 880, t); o.frequency.setValueAtTime(up ? 990 : 550, t + .09); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.16, t + .01); g.gain.setValueAtTime(.16, t + .17); g.gain.linearRampToValueAtTime(0, t + .2);
+    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + .22); this.cues = (this.cues || 0) + 1; return true;
+  }
   /** Short test tone on the chosen loudspeakers (never on the radio: the output is checked first). */
   testTone() {
     if (!this.ctx) return; const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime;
@@ -170,10 +181,13 @@ export class AudioEngine extends EventTarget {
     if (m.t === 'spec') this.dispatchEvent(new CustomEvent('spectrum', { detail: m }));
     else if (m.t === 'lvl') { this.levels.inPeak = Math.max(m.peak, this.levels.inPeak * .8); this.levels.inRms = m.rms; this.levels.clip = m.clip || (this.levels.clip && performance.now() - (this.clipT || 0) < 1500); if (m.clip) this.clipT = performance.now(); this.dispatchEvent(new CustomEvent('cw', { detail: m.cw })); }
     else if (m.t === 'replay') this.playBuffer(m.d, m.fs);
+    else if (m.t === 'clip') { if (this.clipDone) this.clipDone(m); this.clipDone = null; }
     else if (m.t === 'rec') this.saveWav(m.d, m.fs);
   }
   config(cfg) { this.worker.postMessage(Object.assign({ t: 'cfg' }, cfg)); }
   cwConfig(cfg) { if (cfg.pitch) this.cwNote = cfg.pitch; this.worker.postMessage({ t: 'cw', cfg }); }
+  /** the last seconds of the received sound, for ASK AI */
+  clip(secs) { return new Promise((ok, bad) => { this.clipDone = ok; setTimeout(() => bad(new Error('no sound')), 3000); this.worker.postMessage({ t: 'clip', secs }); }); }
   replay() { this.worker.postMessage({ t: 'replay' }); }
   playBuffer(d, fs) {
     const b = this.ctx.createBuffer(1, d.length, fs); b.copyToChannel(d, 0);

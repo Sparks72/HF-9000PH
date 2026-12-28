@@ -11,7 +11,7 @@ export const DEFAULTS = {
   profile: 'qmxp',
   operator: { call: '', call2: '', name: '', country: '', itu: 1, locator: '', qth: '' },   // empty: nobody may go on the air with somebody else's callsign
   theme: 'amber', bright: { tft: 1, digits: 1, meter: 1, buttons: 1, leds: 1, waterfall: 1 },
-  meterStyle: 'analogue', meterFn: 'S', meterAttack: 0.25, meterDecay: 0.6, step: 10, accel: 0.6, encoderClicks: true,
+  sCal: {}, meterStyle: 'analogue', meterFn: 'S', meterAttack: 0.25, meterDecay: 0.6, step: 10, accel: 0.6, encoderClicks: true,
   sfx: { on: true, vol: 0.5 }, txTimeout: 180, swrLimit: 3, swrCut: true, useRadioTimeout: true, maxPower: null, txBands: null,
   spectrum: { fft: 8192, avg: 0.55, window: 'blackman', speed: 1, ref: -20, range: 80, palette: 'classic', specHeight: 0.42, peakHold: false, zoom: 1, pan: 0, autoScope: true, floorPos: 0.2 },
   cw: { wpm: 20, pitch: 700, bw: 250, auto: true,

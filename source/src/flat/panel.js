@@ -8,6 +8,7 @@ import * as T from 'three';
 import { bandOf } from '../radio/common.js';
 import { lcdDigit } from '../ui/tft.js';
 import { VERSION } from './version.js';
+import { AskAI } from '../ai/ask.js';
 
 const TINT = { amber: '#ffb54d', icy: '#69e7ff', emerald: '#55f9a0', white: '#d9faff', analogue: '#ffe6b7', night: '#ff664d' };
 const KNOBS = [['af', 'AF'], ['rf', 'RF GAIN'], ['sql', 'SQL'], ['pwr', 'RF PWR'], ['mic', 'MIC'], ['cwSpeed', 'KEY SPEED'], ['cwPitch', 'PITCH'], ['ritKnob', 'RIT / XIT'],
@@ -31,6 +32,12 @@ const TIPS = {
   gen: A => ({ title: 'GEN', help: 'Type any frequency, also outside the amateur bands.' }),
   diag: A => ({ title: 'CAT', help: 'What the program and the radio say to each other, and the problem report.' }),
   fs: A => ({ title: 'FULL SCREEN', help: 'Full screen on or off. The F11 key does the same.' }),
+  speak: A => ({ title: 'SPEAK  ·  ' + (A.settings.get('voiceSpeak') !== false ? 'ON' : 'OFF'), help: 'Voice commands are confirmed by voice (lit) or in writing only. ASK AI still reads its answer aloud; it has its own QUIET key.' }),
+  talk: A => ({ title: 'TALK', help: 'Speak to the radio: press, wait for "Speak now", and say what you want in your own words. The receiver is quiet while you speak. The T key does the same. Press again to cancel. For a signal on the band use ASK AI.' }),
+  askai: A => ({ title: 'ASK AI', help: 'What is that signal? Leave the dial still for four seconds: the program measures the sound, and the AI says what it could be. The answer opens on the left. The A key does the same. Sound and measurements go to Google. It only listens: it cannot tune or transmit.' }),
+  asksay: A => ({ title: 'WHAT IS SAID?', help: 'Asks the AI to write down the words in the same piece of sound. Check callsigns yourself.' }),
+  askquiet: A => ({ title: 'QUIET', help: 'Stops reading the answer aloud.' }),
+  askclose: A => ({ title: 'CLOSE', help: 'Closes the answer.' }),
   setup: A => ({ title: 'SETTINGS', help: 'Opens all settings: radio, sound, display, RTTY, transmit protection, Pactor.' }),
 };
 
@@ -41,23 +48,23 @@ export class FrontPanel {
 <header><span id="hd1"></span><strong class="brand">HF-9000<em>PH</em></strong><small id="tagline">UNIVERSAL HF TRANSCEIVER CONSOLE<b id="ver">VERSION ${VERSION.toUpperCase()}</b></small><div class="grille"></div><div class="rrow" id="hd2"></div><div class="rrow" id="hd3"></div></header>
 <aside><canvas width="1216" height="628" id="meter"></canvas><div class="rrow" id="meterRow"></div><div class="rgrid" id="switches"></div><div class="rrow" id="txRow"></div></aside>
 <article><div id="lcd"><div id="bar" class="rrow"><span id="state"></span><span id="model"></span><span id="utc"></span></div>
-<div class="rrow" id="frow"><div id="freq"></div><div id="rtune"><canvas id="rcross" width="176" height="176"></canvas><div><b id="rt_tuned"></b><span id="rt_db"></span></div></div><div class="rcol" style="gap:8px"><b class="accent" id="mainmode"></b><span id="other"></span></div></div>
+<div class="rrow" id="frow"><div id="freq"></div><div id="rtune"><canvas id="rcross" width="176" height="176"></canvas><div><b id="rt_tuned"></b><span id="rt_db"></span></div></div><div id="fent"><b>ENTER</b>FREQ</div><div class="rcol" style="gap:8px"><b class="accent" id="mainmode"></b><span id="other"></span></div></div>
 <div class="rrow" id="status"><span id="band"></span><span id="filter"></span><span id="offset"></span><span id="step"></span></div><div id="source"></div>
 <canvas id="scope" width="1454" height="440"></canvas><div id="rtext"><div></div></div><div id="modes"></div></div><div class="rrow" id="soft"></div></article>
-<aside><div class="rgrid" id="bands"></div><div class="rrow"><div id="vfo"></div><div class="rcol" style="height:259px;width:108px" id="vkeys"></div></div><div class="rrow" id="tkeys"></div></aside>
+<aside><div class="rgrid" id="bands"></div><div class="rrow"><div id="vfo"></div><div class="rcol" style="height:291px;width:108px" id="vkeys"></div></div><div class="rrow" id="tkeys"></div></aside>
 <footer id="controls"></footer><div id="credit">DJ0CU</div></section></div>`;
     this.rig = stage.querySelector('#rig'); this.stage = stage; const $ = id => this.rig.querySelector('#' + id); this.$ = $;
     const B = (where, id, label, cls = '') => { const b = el(`<button type="button" tabindex="-1" class="${cls}"></button>`); b.textContent = label; b.dataset.id = id; $(where).append(b); this.buttons[id] = { el: b, press: 0, label }; return b; };
     this.B = B;
     B('hd1', 'power', '⏻').id = 'power';
     B('hd2', 'iqband', 'I/Q BAND'); B('hd2', 'dual', 'DUAL RX'); B('hd2', 'expand', 'EXPAND');
-    B('hd3', 'voice', 'VOICE'); B('hd3', 'tips', 'TIPS'); B('hd3', 'clicks', 'CLICKS'); B('hd3', 'cat', 'CONNECT', 'gold'); B('hd3', 'setup', 'SETTINGS'); B('hd3', 'fs', '⛶');
+    B('hd3', 'voice', 'VOICE'); B('hd3', 'tips', 'TIPS'); B('hd3', 'clicks', 'CLICKS'); B('hd3', 'speak', 'SPEAK'); B('hd3', 'cat', 'CONNECT', 'gold'); B('hd3', 'setup', 'SETTINGS'); B('hd3', 'fs', '⛶');
     B('meterRow', 'meter', 'METER'); B('meterRow', 'audio', 'AUDIO'); B('meterRow', 'mute', 'MUTE');
     for (const [id, l] of [['att', 'ATT'], ['pre', 'PRE'], ['agc', 'AGC'], ['nb', 'NB'], ['nr', 'NR'], ['anf', 'ANF'], ['moni', 'MON'], ['rit', 'RIT'], ['xit', 'XIT'], ['split', 'SPLIT'], ['vox', 'VOX'], ['bkin', 'BK-IN'], ['tuner', 'TUNER'], ['notch', 'NOTCH'], ['nar', 'NAR'], ['listen', 'LISTEN']]) B('switches', id, l);
     B('txRow', 'txen', 'TX ENABLE', 'gold'); B('txRow', 'ptt', 'PTT').id = 'ptt'; B('txRow', 'stop', 'STOP / RX', 'red').id = 'stop';
     for (const [id, l] of [['modes', 'MODE'], ['scope', 'SCOPE'], ['cw', 'CW'], ['digi', 'DIGI'], ['pactor', 'WINLINK'], ['mrcl', 'MEM'], ['log', 'LOG'], ['diag', 'CAT']]) B('soft', id, l);
     for (const b of ['160', '80', '60', '40', '30', '20', '17', '15', '12', '10', '6']) B('bands', 'band:' + b, b + 'm'); B('bands', 'gen', 'GEN');
-    for (const [id, l] of [['vfoAB', 'A / B'], ['aeqb', 'A = B'], ['swap', 'A ↔ B'], ['lock', 'LOCK'], ['step', 'STEP'], ['keypad', 'ENT']]) B('vkeys', id, l);
+    B('vkeys', 'talk', 'TALK', 'gold'); for (const [id, l] of [['vfoAB', 'A / B'], ['aeqb', 'A = B'], ['swap', 'A ↔ B'], ['lock', 'LOCK'], ['step', 'STEP'], ['keypad', 'FREQ']]) B('vkeys', id, l);
     for (const m of ['LSB', 'USB', 'CW', 'CW-R', 'DATA', 'RTTY', 'RADE']) B('tkeys', 'mode:' + m, m);
     for (const [id, label] of KNOBS) {
       const box = el(`<div><small>${label}</small><div class="dial"><i></i></div><output></output></div>`); $('controls').append(box);
@@ -72,7 +79,9 @@ export class FrontPanel {
   }
   /* the parts of the 3D panel's interface that have nothing to do here */
   setQuality(q) { this.quality = q; } signature() { return ''; } render() { } trackOverlays() { }
-  fit() { const z = Math.min(innerWidth * .97 / 1620, innerHeight * .95 / 866); this.rig.style.transform = `scale(${z})`; this.rig.parentNode.style.cssText = `width:${1620 * z}px;height:${866 * z}px`; }
+  /** the meter is drawn in the screen's own pixels: a bigger picture squeezed to fit looked jagged */
+  sizeMeter(z) { const c = this.meterCanvas; if (!c) return; const k = z * (devicePixelRatio || 1), w = Math.round(286 * k), h = Math.round(139 * k); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; const m = this.app && this.app.meter; if (m) { m.drawKey = m.faceKey = ''; } } }
+  fit() { const z = Math.min(innerWidth * .97 / 1620, innerHeight * .95 / 866); this.rig.style.transform = `scale(${z})`; this.sizeMeter(z); this.rig.parentNode.style.cssText = `width:${1620 * z}px;height:${866 * z}px`; }
 
   /* the main dial: the only 3D object, drawn again only when it turns */
   makeDial(host) {
@@ -91,7 +100,7 @@ export class FrontPanel {
 
   /* ---------------- pointer, wheel, tips ---------------- */
   bind(A) {
-    this.app = A; const rig = this.rig, sc = this.tftCanvas, $ = this.$;
+    this.app = A; this.ask = new AskAI(A, this); const rig = this.rig, sc = this.tftCanvas, $ = this.$;
     this.stage.addEventListener('contextmenu', e => e.preventDefault());
     this.stage.addEventListener('mousedown', e => e.preventDefault());   // no focus frames, no text selection
     const blur = () => { const a = document.activeElement; if (a && a !== document.body && a.blur) a.blur(); };   // a click on the panel leaves a text box, so the keys tune again
@@ -107,6 +116,7 @@ export class FrontPanel {
       if (t.closest('#other')) return { ctl: { type: 'button', id: 'vfoAB' } };
       if (t.closest('#rtext')) return { ctl: { type: 'button', id: 'rttywin' } };
       if (t.closest('#rtune')) return { ctl: { type: 'button', id: 'rttycross' } };
+      if (t.closest('#fent') || t.id === 'frow' || t.id === 'freq') return { ctl: { type: 'button', id: 'keypad' } };   // beside the digits: type a frequency
       if (t.closest('#state')) return { ctl: { type: 'button', id: 'cat' } };
       if (t.closest('#step')) return { ctl: { type: 'button', id: 'step' } };
       return null;
@@ -114,13 +124,14 @@ export class FrontPanel {
     this.stage.addEventListener('pointerdown', e => {
       blur(); const h = hit(e); if (!h) { if (e.button === 0 && !e.target.closest('#lcd') && A.win.stack.length) A.win.closeTop(); return; }
       const { type, id } = h.ctl;
-      if (type === 'meter') { if (e.button === 2) { const s = A.settings; s.set('meterStyle', s.get('meterStyle') === 'digital' ? 'analogue' : 'digital'); } else A.press('meter'); return; }
+      if (type === 'meter') { const s = A.settings; A.sfx.play('button'); s.set('meterStyle', s.get('meterStyle') === 'digital' ? 'analogue' : 'digital'); return; }
       if (e.button === 2 && type === 'tft') { const f = A.tft.freqAt(h.p.x, h.p.y); if (f != null && A.spectrum.display) A.placeSub(f); return; }
       if (e.button !== 0) return;
       if (type === 'button') { if (id === 'cat' && e.target.closest('#state') && A.radio.connected) return; A.pressed = id; if (id === 'ptt') e.target.setPointerCapture(e.pointerId); A.press(id); this.afterPress(A, id); }
+      else if (type === 'digit' && performance.now() - (this.digitT || -1e9) < 450) { this.digitT = -1e9; A.press('keypad'); }   // double click on the digits
       else if (type === 'digit') {
-        const st = Math.min(100000, 10 ** id); A.settings.set('step', st); A.sfx.play('button');
-        A.showTip('step', { title: 'STEP ' + stepTxt(st), help: 'The dial now moves this digit. Click another digit to change it.' }, e, 1800);
+        this.digitT = performance.now(); const st = Math.min(100000, 10 ** id); A.settings.set('step', st); A.sfx.play('button');
+        A.showTip('step', { title: 'STEP ' + stepTxt(st), help: 'The dial now moves this digit. Double-click, or press ENTER FREQ, to type a frequency.' }, e, 1800);
       } else if (type === 'knob') {
         h.n.setPointerCapture(e.pointerId); const b = h.n.getBoundingClientRect(), c = { x: b.left + b.width / 2, y: b.top + b.height / 2 }, rp = b.width / 2, d = Math.hypot(e.clientX - c.x, e.clientY - c.y), main = id === 'vfo';
         A.dragging = { id, c, rp, main, pid: e.pointerId, n: h.n, circ: d > rp * (main ? .12 : .35), a: Math.atan2(e.clientY - c.y, e.clientX - c.x), x: e.clientX - c.x, py: e.clientY - c.y, y: e.clientY, t: performance.now() };
@@ -247,7 +258,7 @@ export class FrontPanel {
     // buttons
     for (const [id, o] of Object.entries(this.buttons)) {
       let S = id === 'agc' ? { on: A.ctlRoute('agcF') === 'radio' ? !!st.agc : A.local.agc !== 'off', enabled: A.ctlRoute('agcF') !== 'none' }
-        : id === 'nar' ? { on: au.bp, enabled: true } : id === 'listen' ? { on: A.audio.source !== 'none', enabled: true }
+        : id.startsWith('ask') ? this.ask.lamp(id) : id === 'nar' ? { on: au.bp, enabled: true } : id === 'listen' ? { on: A.audio.source !== 'none', enabled: true }
         : id === 'iqband' ? { on: au.iq, enabled: !!r.profile.caps.iq } : id === 'expand' ? { on: this.wide, enabled: true }
         : id === 'gen' ? { on: !bandOf(r.freq), enabled: true } : id === 'ptt' ? { on: false, enabled: A.tx.armed } : A.buttonState(id);
       if (!pw && id !== 'power') S = { on: false, enabled: false };

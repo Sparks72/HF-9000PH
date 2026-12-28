@@ -131,7 +131,8 @@ class IqRx extends AudioWorkletProcessor {
   constructor(opt) {
     super();
     this.p = Object.assign({ offset: 12000, lo: 300, hi: 2700, shift: 0, am: false }, (opt && opt.processorOptions) || {});
-    this.port.onmessage = e => { Object.assign(this.p, e.data); this.key = ''; };
+    this.n = 0; this.own = false; this.ownT = -1e9; this.catT = -1e9; this.want = -1e9; this.txL = 0; this.f = 0; this.fm = 0; this.gate = true; this.gg = 1; this.calm = 0; this.hist = []; this.er = new Float32Array(16); this.dl = new Float32Array(256); this.dp = 0;   // break-in, see keyed()
+    this.port.onmessage = e => { if ('own' in e.data) { if (e.data.own) { this.catT = this.want = this.n; this.keyed(); } return; } Object.assign(this.p, e.data); this.key = ''; };
     const B = 1024, M = 2048; this.B = B; this.M = M;
     this.inI = new Float32Array(B); this.inQ = new Float32Array(B); this.fill = 0;
     this.hRe = new Float32Array(M); this.hIm = new Float32Array(M); this.wRe = new Float32Array(M); this.wIm = new Float32Array(M);
@@ -156,7 +157,16 @@ class IqRx extends AudioWorkletProcessor {
       const w = .42 - .5 * Math.cos(2 * Math.PI * n / (L - 1)) + .08 * Math.cos(4 * Math.PI * n / (L - 1)), h = sinc * w, a = 2 * Math.PI * fc * m / fs;
       this.hRe[n] = h * Math.cos(a); this.hIm[n] = h * Math.sin(a);
     }
-    this.fft(this.hRe, this.hIm, false); this.key = lo + '|' + hi; this.env = 0;
+    this.fft(this.hRe, this.hIm, false); this.key = lo + '|' + hi; this.env = 0; this.hist = []; this.own = false;
+  }
+  /* 4.23: break-in in CW. While the operator keys, his own transmitter is 30 dB and more above the band and used to push the gain down; it came back at
+     29 dB a second, so that nothing was heard for a second after every dot (measured in a user's recordings). Now: when the radio says that it transmits,
+     the gain goes back to what it was before the first dot and stays there; only what is as strong as the own transmitter is muted, dot by dot. */
+  tell() { if (this.own !== this.told) { this.told = this.own; if (this.port.postMessage) this.port.postMessage({ own: this.own }); } }
+  keyed() {
+    if (this.own) { this.ownT = this.n; return; } if (this.n - this.want > 24000) return; const h = this.hist; if (h.length < 3) return;
+    let ref = 1e9, top = 0; for (let i = 0; i < h.length; i++) { if (h[i][0] < ref) ref = h[i][0]; if (i >= h.length - 14 && h[i][1] > top) top = h[i][1]; }
+    if (ref <= 0 || top < ref * 6) return; this.own = true; this.tell(); this.ownT = this.n; this.txL = top * .6; this.env = ref; this.er.fill(ref);
   }
   block() {
     const B = this.B, M = this.M, p = this.p, fs = sampleRate;
@@ -172,14 +182,23 @@ class IqRx extends AudioWorkletProcessor {
     this.fft(this.wRe, this.wIm, false);
     for (let k = 0; k < M; k++) { const a = this.wRe[k], b = this.wIm[k], hr = this.hRe[k], hi = this.hIm[k]; this.wRe[k] = a * hr - b * hi; this.wIm[k] = a * hi + b * hr; }
     this.fft(this.wRe, this.wIm, true);
-    const target = .25, maxG = 4000;
+    const target = .25, maxG = 4000; this.fm = 0; if (!this.own && this.n - this.want < 24000) this.keyed();
     for (let n = 0; n < B; n++) {
       const yr = this.wRe[B + n] / M, yi = this.wIm[B + n] / M; let s;
       if (p.am) { const a = Math.hypot(yr, yi); this.amDc += (a - this.amDc) * .0005; s = a - this.amDc; } else s = yr * 2;
-      const as = Math.abs(s); this.env = as > this.env ? this.env + (as - this.env) * .02 : this.env * .99993;
+      const as = Math.abs(s); this.f = as > this.f ? as : this.f * .993; if (this.f > this.fm) this.fm = this.f; this.n++;
+      if (this.own) {
+        if (this.gate) { const was = this.er[this.n / 48 + 5 & 15];   /* the gain of 11 ms ago */ if (this.f > Math.max(was * 4, this.txL * .5)) { this.gate = false; this.shut = this.n; this.calm = 0; this.er.fill(was); this.env = was; if (this.n - this.catT < 240000) this.ownT = this.n; } }
+        else { this.txL += (Math.max(this.f, this.txL * .5) - this.txL) * .0002; this.calm = this.f < this.txL * .42 ? this.calm + 1 : 0; if (this.calm > 430) this.gate = true;
+          else if (this.n - this.shut > 14400 && this.n - this.catT > 19200) { this.own = false; this.want = -1e9; } }   /* closed for longer than a dash, and the radio is receiving: that is a station, not we */
+        if (this.n - this.ownT > 72000) { this.own = false; this.gate = true; }
+      } else this.gate = true;
+      if (this.gate) { this.env = as > this.env ? this.env + (as - this.env) * .02 : this.env * .99993; if (this.n % 48 === 0) this.er[this.n / 48 & 15] = this.env; }
       let v = s * Math.min(maxG, target / (this.env + 1e-9)); v = v > 1 ? 1 : v < -1 ? -1 : v;
+      this.gg += ((this.gate ? 1 : 0) - this.gg) * (this.gate ? .01 : .05); const old = this.dl[this.dp + 16 & 255]; this.dl[this.dp] = v; this.dp = this.dp + 1 & 255; v = this.gg < 1e-4 ? 0 : old * this.gg;   // 5 ms late, so that the gate closes before the dot comes
       this.out[this.ow] = v; this.ow = (this.ow + 1) & 8191; this.on++;
     }
+    this.tell(); if (!this.own) { this.hist.push([this.env, this.fm]); if (this.hist.length > 30) this.hist.shift(); }
   }
   process(inputs, outputs) {
     const inp = inputs[0], y = outputs[0][0]; if (!y) return true;
@@ -237,7 +256,7 @@ let cn = 0, cph = 0, ca = 0, cb = 0, cc = 0, da = 0, db_ = 0, cHop = 0, cHann = 
 // Paul's rules, from his morse1981: a lost speed, noise or a note beside the pitch turn into E, T and I. They wait here until another letter shows that
 // somebody is really sending. Of four or more in a row only real words (IT, TIE, TEE ...) and those that touch another letter are printed (SEE, EI9X, THAT).
 const ETI = ['IT', 'TIE', 'TEE', 'TIT', 'EI'], junk = w => w.length > 3 || w === 'EEE' || w === 'TTT' || w === 'III';
-let cHold = '', cHoldT = 0, cHold0 = 0, cReal = -1e9;
+let cDits = []; let cHold = '', cHoldT = 0, cHold0 = 0, cReal = -1e9;
 const cPrint = s => { cw.text += s[0] === ' ' && (!cw.text || cw.text.endsWith(' ')) ? s.slice(1) : s; };
 function cwPut(t, at) {
   if (t === ' ') { if (cHold) { if (!cHold.endsWith(' ')) cHold += ' '; } else if (cw.text && !cw.text.endsWith(' ')) cw.text += ' '; return; }
@@ -251,7 +270,7 @@ function cwFree(real) {
   if (real || cHold0 - cReal < 750) for (const w of p) if (ETI.includes(w)) cPrint(w + ' ');
   if (z && (real ? !junk(z) : ETI.includes(z))) cPrint(z);
 }
-function cwReset() { cHold = ''; cReal = -1e9; cTail = 0; cLast = 0; cw.conf = []; cn = 0; cDone = 0; cRun = 0; cSpace = true; cR.fill(0); cI.fill(0); cw.level = 0; cw.key = false; }
+function cwReset() { cDits = []; cw.show = 0; cHold = ''; cReal = -1e9; cTail = 0; cLast = 0; cw.conf = []; cn = 0; cDone = 0; cRun = 0; cSpace = true; cR.fill(0); cI.fill(0); cw.level = 0; cw.key = false; }
 function cwFeed(x) {
   if (!cw.on) return; if (cPitch !== cw.pitch) { cPitch = cw.pitch; cwReset(); }
   // every step weighs 8 ms of sound with a rounded window: a strong station 250 Hz or more away does not get in
@@ -306,7 +325,7 @@ function cwRead(end) {
     const [v, a, len] = seg[i], abs = start + a; if (v) { if (abs < cDone || i === 0) { sym = ''; continue; } if (i === seg.length - 1) break; if (len > 8 * d + tl) { sym = ''; cDone = abs + len; continue; } if (!sym) s0 = a; sym += len > 2 * d + tl ? '-' : '.'; continue; }
     if (!sym) { if (!cSpace && cDone && abs + len >= cDone + 4 * d - tl && start + a <= cDone + 1) { cwPut(' '); cSpace = true; } continue; }
     if (len < 2 * d - tl) continue; if (i === seg.length - 1 && len < 26 && !end) break;   // wait until the letter is certainly over
-    if (good(s0, a)) { const t = MORSE[sym] || (sym.length > 7 ? '' : '·'); if (cLast && start + s0 - cLast > 4 * d - tl && !cSpace) cwPut(' '); cwPut(t, start + s0); cSpace = false; cLast = abs; let q = 0; cw.conf.push(Math.max(0, 1 - err * 2)); if (cw.conf.length > 20) cw.conf.shift(); cDone = abs; }
+    if (good(s0, a)) { const t = MORSE[sym] || (sym.length > 7 ? '' : '·'); if (cLast && start + s0 - cLast > 4 * d - tl && !cSpace) cwPut(' '); cwPut(t, start + s0); cSpace = false; cLast = abs; let q = 0; if (sym.length > 2 && t && t !== '·') { cDits.push(cw.dit); if (cDits.length > 9) cDits.shift(); cw.show = cDits.slice().sort((a, b) => a - b)[cDits.length >> 1]; }   /* 4.23: the speed of letters that were really read; noise alone gave some 48 WPM */ cw.conf.push(Math.max(0, 1 - err * 2)); if (cw.conf.length > 20) cw.conf.shift(); cDone = abs; }
     else if (n - a > 500) cDone = abs;   // two seconds old and still not Morse: forget it
     else break;
     sym = '';
@@ -323,6 +342,7 @@ onmessage = e => {
   if (m.aud) { m.aud.onmessage = ev => { if (iq) sound(ev.data.d); }; return; }
   if (m.t === 'cwclear') { cw.text = ''; cw.sent = 0; cHold = ''; }
   if (m.t === 'replay') { const out = new Float32Array(REPLAY); out.set(rring.subarray(rr)); out.set(rring.subarray(0, rr), REPLAY - rr); postMessage({ t: 'replay', d: out, fs }, [out.buffer]); }
+  if (m.t === 'clip') { const n = Math.min(REPLAY, Math.round(m.secs * fs)), out = new Float32Array(n); for (let i = 0; i < n; i++) out[i] = rring[(rr - n + i + REPLAY) % REPLAY]; postMessage({ t: 'clip', d: out, fs }, [out.buffer]); }
   if (m.t === 'recStart') rec = [];
   if (m.t === 'recStop') { const total = rec ? rec.reduce((a, b) => a + b.length, 0) : 0, out = new Int16Array(total); let o = 0; for (const b of rec || []) { out.set(b, o); o += b.length; } rec = null; postMessage({ t: 'rec', d: out, fs }, [out.buffer]); }
 };
@@ -345,7 +365,7 @@ function pcm(m) {
   lvlT += n; if (lvlT > fs / 20) {
     const conf = cw.conf.length ? 1 - cw.conf.reduce((a, b) => a + (1 - b), 0) / cw.conf.length : 0;
     const newText = cw.text.slice(cw.sent); cw.sent = cw.text.length;
-    postMessage({ t: 'lvl', peak, rms: Math.sqrt(sq / Math.max(1, cnt)), clip, cw: { text: newText, wpm: 1200 / cw.dit, level: cw.level, tune: cw.tune, conf, key: cw.key } });
+    postMessage({ t: 'lvl', peak, rms: Math.sqrt(sq / Math.max(1, cnt)), clip, cw: { text: newText, wpm: !cw.auto ? cw.wpmFixed : cw.show ? 1200 / cw.show : 0, level: cw.level, tune: cw.tune, conf, key: cw.key } });
     lvlT = 0; peak = 0; sq = 0; cnt = 0; clip = false;
   }
 }

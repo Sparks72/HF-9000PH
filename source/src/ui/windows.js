@@ -46,9 +46,9 @@ export class Windows {
     // operator-edited band plan edges
     const bp = app.settings.get('bandPlan'); if (bp) for (const b of BANDS) if (bp[b.id]) { b.lo = bp[b.id].lo; b.hi = bp[b.id].hi; }
   }
-  isOpen(n) { return !!this.root.querySelector(`.win[data-n="${n}"]`); }
+  isOpen(n) { return n === 'cw' && !!this.pop && !this.pop.closed || !!this.root.querySelector(`.win[data-n="${n}"]`); }
   closeTop() { const w = this.stack.pop(); if (w) w.remove(); }
-  close(n) { const w = this.root.querySelector(`.win[data-n="${n}"]`); if (w) { w.remove(); this.stack = this.stack.filter(x => x !== w); } }
+  close(n) { if (n === 'cw' && this.pop) { const o = this.pop; this.pop = null; o.close(); } const w = this.root.querySelector(`.win[data-n="${n}"]`); if (w) { w.remove(); this.stack = this.stack.filter(x => x !== w); } }
   frame(n, title, body, wide = '') {
     this.close(n);
     const w = document.createElement('div'); w.className = 'win ' + wide; w.dataset.n = n;
@@ -70,7 +70,18 @@ export class Windows {
     const f = { settings: () => this.settings(tab), cw: () => this.cw(), memories: () => this.memories(), log: () => this.logbook(), keypad: () => this.keypad(), digi: () => this.digi(), pactor: () => this.pactor.open(tab) }[n];
     if (f) f();
   }
-  $(id) { return document.getElementById(id); }
+  $(id) { return document.getElementById(id) || (this.pop && !this.pop.closed ? this.pop.document.getElementById(id) : null); }
+  /* 4.23: the CW panel in a window of its own, for a second monitor. The panel itself moves there with everything in it, and comes back when that window is closed. */
+  popOut(w) {
+    const A = this.app, o = window.open('', 'hf9000ph_cw', 'popup,width=900,height=760'); if (!o) return A.toast('Chrome did not open the window. Click the sign at the right end of the address line, allow pop-up windows for this page, and press the button again.', 'warn', 12000);
+    const d = o.document, b = w.querySelector('.pop'); d.title = 'CW – HF-9000PH'; d.documentElement.className = document.documentElement.className; d.body.className = document.body.className; for (const [k, v] of Object.entries(document.documentElement.dataset)) d.documentElement.dataset[k] = v; for (const [k, v] of Object.entries(document.body.dataset)) d.body.dataset[k] = v; d.documentElement.style.cssText = document.documentElement.style.cssText;
+    for (const s of document.querySelectorAll('style')) d.head.append(d.importNode(s, true)); for (const f of document.fonts) try { d.fonts.add(f); } catch (e) { }
+    const css = d.createElement('style'); css.textContent = 'html, body { margin: 0; height: 100%; overflow: hidden; background: #111820; } #windows .win.cwwin { position: static; transform: none; width: 100%; max-width: none; min-width: 0; height: 100vh; max-height: none; border: 0; border-radius: 0; box-sizing: border-box; } #windows .wh { cursor: default; } #windows .wb { flex: 1; display: flex; flex-direction: column; min-height: 0; } #windows .cwtext { flex: 1 1 200px; height: auto; min-height: 120px; }'; d.head.append(css);
+    const box = d.createElement('div'); box.id = 'windows'; d.body.replaceChildren(box); this.stack = this.stack.filter(x => x !== w); box.append(d.adoptNode(w)); this.pop = o; b.textContent = 'BACK TO THE CONSOLE'; const t = this.$('cw_text'); t.scrollTop = t.scrollHeight;
+    o.addEventListener('keydown', e => { if (e.key === 'Escape') { if (A.ardop && A.ardop.link.state !== 'free') A.ardop.abort(); if (A.tx.phase !== 'rx') A.tx.emergency(); } else if (/^F[1-8]$/.test(e.key)) { e.preventDefault(); this.cwMemory(+e.key.slice(1) - 1); } });   // STOP with ESC works here too
+    o.addEventListener('pagehide', () => { if (this.pop !== o) return; this.pop = null; this.root.append(document.adoptNode(w)); this.stack.push(w); b.textContent = 'OWN WINDOW'; w.style.zIndex = ++Windows.z; const t = this.$('cw_text'); t.scrollTop = t.scrollHeight; });
+    addEventListener('pagehide', () => { if (this.pop === o) { this.pop = null; o.close(); } }, { once: true });
+  }
   on(id, ev, fn) { const e = this.$(id); if (e) e.addEventListener(ev, fn); }
 
   /* ======================= SETTINGS ======================= */
@@ -128,7 +139,7 @@ export class Windows {
         <h3>Frequency digits</h3><div class="row">${sel('d_digits', [['font', 'Normal (smooth figures)'], ['seg', 'Seven-segment LCD'], ['dot', 'Dot matrix']], s.get('digitStyle') || 'font')}</div>
         <h3>Graphics quality</h3><div class="row">${sel('d_gfx', [['auto', 'Automatic – lowers itself if the knobs would turn unevenly'], ['high', 'High'], ['medium', 'Medium (faster)'], ['low', 'Low (fastest, for older computers)']], s.get('gfx') || 'auto')}</div>
         <h3>Brightness</h3><div class="grid2">${[['tft', 'Main TFT display'], ['digits', 'Frequency digits'], ['meter', 'Analogue meter'], ['buttons', 'Button illumination'], ['leds', 'Status LEDs'], ['waterfall', 'Waterfall display']].map(([k, l]) => rng('d_b_' + k, l, .1, 1.5, .05, s.get('bright')[k])).join('')}</div>
-        <h3>Meter</h3><div class="grid3">${sel('d_ms', [['analogue', 'Analogue moving-coil meter'], ['digital', 'Digital bar graph']], s.get('meterStyle'))}${sel('d_mf', METER_FNS.map(f => [f.id, f.label]), s.get('meterFn'))}</div>
+        <h3>Meter</h3><div class="grid3">${sel('d_ms', [['analogue', 'Analogue moving-coil meter'], ['digital', 'High-resolution display (dB, dBm, peak, last 20 s)']], s.get('meterStyle'))}${sel('d_mf', METER_FNS.map(f => [f.id, f.label]), s.get('meterFn'))}</div>
         <div class="grid2">${rng('d_atk', 'Needle attack', .05, 1, .05, s.get('meterAttack'))}${rng('d_dec', 'Needle decay', .05, 1, .05, s.get('meterDecay'))}</div>
         <h3>Tuning</h3><div class="grid3">${sel('d_step', STEPS.map(v => [v, v >= 1000 ? v / 1000 + ' kHz' : v + ' Hz']), s.get('step'))}</div><div class="grid2">${rng('d_acc', 'Speed-up when the dial is spun fast (0 = off)', 0, 1.5, .05, s.get('accel'))}</div>
         <h3>Last two frequency digits (10 Hz and 1 Hz)</h3><div class="row">${sel('d_low', [['normal', 'Normal'], ['dim', 'Dimmed'], ['hide', 'Hidden']], s.get('lowDigits') || 'normal')}</div>
@@ -351,6 +362,7 @@ export class Windows {
   }
   /* ======================= CW ======================= */
   cw() {
+    if (this.pop && !this.pop.closed) { this.pop.focus(); return; }
     const c = this.app.settings.get('cw');
     this.frame('cw', 'CW OPERATING PANEL', `<div class="cwtop"><div class="cwi"><span>SPEED</span><b id="cw_wpm">–</b><small>WPM</small></div><div class="cwi"><span>SIGNAL</span><div class="bar"><i id="cw_lvl"></i></div></div><div class="cwi"><span>TUNING</span><div class="tun"><i id="cw_tun"></i></div></div><div class="cwi"><span>CONFIDENCE</span><div class="bar"><i id="cw_conf"></i></div></div><div class="cwi"><span>KEY</span><b id="cw_key" class="keyled"></b></div></div>
       <div class="cwtext" id="cw_text">${esc(this.cwText)}</div>
@@ -360,7 +372,7 @@ export class Windows {
       <div class="row"><button class="big go" id="cw_send">Send</button><button class="big stop" id="cw_stop">■ STOP</button>${chk('cw_prac', 'Local practice mode (no RF – plays here only)', this.practice)}</div>
       <div class="mem">${c.mem.map((m, i) => `<button data-i="${i}" title="${esc(m)}"><b>F${i + 1}</b>${esc(this.app.rtty.expand(m))}</button>`).join('')}</div>
       <p class="note" id="cw_note"></p>`, 'cwwin');
-    const A = this.app, note = this.$('cw_note');
+    const A = this.app, note = this.$('cw_note'), w = this.root.querySelector('.win[data-n="cw"]'), own = document.createElement('button'); own.className = 'pop'; own.textContent = 'OWN WINDOW'; own.title = 'Opens this panel as a window of its own, which can go to a second monitor'; own.onclick = () => { if (this.pop) this.pop.close(); else this.popOut(w); }; w.querySelector('.wh .x').before(own);
     note.textContent = !A.radio.connected ? 'No radio connected: practice mode plays on the computer only.' : A.radio.supports('cwText') ? `Text is sent by the radio's own keyer (${A.radio.profile.name}), so timing does not depend on the browser.` : 'This radio has no documented CAT keyer: CW transmit from text is not available.';
     this.on('cw_auto', 'change', () => { A.settings.patch('cw', { auto: this.$('cw_auto').checked }); A.audio.cwConfig({ auto: this.$('cw_auto').checked }); });
     this.on('cw_p', 'input', () => { const p = +this.$('cw_p').value; this.$('cw_p_v').textContent = p + ' Hz'; A.settings.patch('cw', { pitch: p }); A.audio.cwConfig({ pitch: p }); A.audio.applyFilters(); });

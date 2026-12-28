@@ -257,7 +257,7 @@ export class RadeV1 extends EventTarget {
   /** decoded speech on the same loudspeakers as the receiver (which is never the radio's sound card) */
   async setSpeakerSink(id) { if (this.spkCtx && this.spkCtx.setSinkId) try { await this.spkCtx.setSinkId(id || ''); } catch (e) { } }
   setVolume() {
-    const v = this.app.settings.get('pcVol') ?? .5, muted = this.app.audio.muted;
+    const v = this.app.settings.get('pcVol') ?? .5, muted = this.app.audio.muted || this.app.audio.duck;
     const g = muted ? 0 : 4 * v * v * Math.pow(10, (this.cfg.boost || 0) / 20);
     if (this.spkNode && g !== this.lastGain) { this.lastGain = g; this.spkNode.port.postMessage({ cmd: 'gain', g }); }
   }

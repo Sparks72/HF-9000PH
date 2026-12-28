@@ -79,7 +79,7 @@ class App {
     this.settings.addEventListener('change', () => { if (this.panel) this.panel.dirty = true; });   // a look setting changed: draw the panel again
     const ctx = { radio: this.radio, settings: this.settings, spectrum: this.spectrum, tx: this.tx, rade: this.rade, rtty: this.rtty, powered: () => this.powered };
     this.tft = new TFTRenderer(this.panel.tftCanvas, ctx);
-    this.meter = new MeterManager(this.panel.meterCanvas, ctx);
+    this.meter = new MeterManager(this.panel.meterCanvas, ctx); this.meter.app = this;
     this.win = new Windows(this);
     this.radio.driver.onScope = d => this.spectrum.nativeFrame(d);
     this.radio.addEventListener('profile', () => { this.radio.driver.onScope = d => this.spectrum.nativeFrame(d); this.syncKnobs(true); });
@@ -87,11 +87,12 @@ class App {
     this.radio.addEventListener('disconnected', () => { this.sfx.play('disconnect'); const p = this.radio.serial.port; if (p && p.viaPtc) this.win.pactor.releasePtc(); });   // the radio's way was the modem: its port is free again too
     this.radio.addEventListener('lost', () => { this.sfx.play('warn'); this.toast('Connection to the radio lost', 'danger'); });
     this.radio.addEventListener('externalTune', () => this.saveBandState());
-    this.tx.addEventListener('phase', e => { this.audio.setTxMute(e.detail !== 'rx'); if (e.detail === 'tx') this.sfx.play('relay'); if (e.detail === 'rx') this.sfx.play('relay', .7, 1.1);
+    this.tx.addEventListener('phase', e => { const cw = /^CW/.test(this.radio.state.mode); this.audio.setTxMute(e.detail !== 'rx', cw ? 60 : 300); /* 4.23: no relay sound in CW, it was heard as a thump after every dot */ if (e.detail === 'tx' && !cw) this.sfx.play('relay'); if (e.detail === 'rx' && !cw) this.sfx.play('relay', .7, 1.1);
       this.txAudio.setActive(e.detail === 'tx' && !this.radio.state.mode.startsWith('CW') && !this.rade.active && !this.rtty.active && !this.ardop);   // in RADE / RTTY the modem audio goes to the radio, never the raw microphone
       if (e.detail === 'rx' && this.ardop && this.ardop.keyed) this.ardop.txLost();
       if (e.detail === 'rx' && this.rade.tx.on && !this.rade.tx.ending) this.rade.abort();
       if (e.detail === 'rx' && ((this.rtty.tx.on && !this.rtty.tx.ending) || this.rtty.tx.tune)) this.rtty.abort(); });   // STOP, ESC, no confirmation: the RTTY tones stop too
+    this.radio.addEventListener('state', () => { if (this.radio.state.tx && /^CW/.test(this.radio.state.mode)) this.audio.keying(); });
     this.audio.addEventListener('cw', e => this.win.cwUpdate(e.detail));
     this.bindPointer(); this.bindKeys();
     this.syncKnobs(true);
@@ -388,6 +389,7 @@ class App {
     if (!this.powered) return;
     if (id === 'ptt') return this.pttPress();
     this.sfx.play('button');
+    if (id.startsWith('ask')) return this.panel.ask && this.panel.ask.press(id);
     if (id.startsWith('band:')) return this.bandPress(id.slice(5));
     if (id.startsWith('mode:') && this.ardop) { if (this.ardop.link.state !== 'free') return this.toast('Winlink is connected – press STOP first', 'warn'); this.win.pactor.stopArdop().then(() => this.press(id)); return; }
     if (id === 'ptt' && this.ardop && this.ardop.link.state !== 'free') return this.toast('Winlink is transmitting by itself – STOP ends it', 'info');
@@ -412,9 +414,11 @@ class App {
       case 'step': return this.win.stepDialog();
       case 'keypad': return this.win.open('keypad');
       case 'voice': this.voice.toggle(); return;
+      case 'talk': this.voice.talk(); return;
       case 'tips': { const on = this.settings.get('helpTips') === false; this.hideTip(); this.settings.set('helpTips', on);
         const cb = $('d_tips'); if (cb) cb.checked = on;   // SETTINGS → Display, if open
         this.toast(on ? 'Help tips on' : 'Help tips off – press TIPS to bring them back', 'info', 2500); return; }
+      case 'speak': this.showTip('speak', this.voice.speakOn().toUpperCase()); return;
       case 'clicks': { const on = !this.settings.get('encoderClicks'); this.settings.set('encoderClicks', on); this.showTip('clicks', 'DIAL CLICKS ' + (on ? 'ON' : 'OFF')); return; }
       case 'mrcl': return this.win.open('memories');
       case 'mwr': return this.win.quickMemory();
@@ -534,8 +538,10 @@ class App {
       case 'rit': case 'xit': on = st[id]; enabled = r.supports(id); break;
       case 'aeqb': case 'swap': enabled = r.supports(id); break;
       case 'vfoAB': on = st.vfo === 'B'; break;
+      case 'speak': on = this.settings.get('voiceSpeak') !== false; col = 0x5bff8a; break;
       case 'clicks': on = !!this.settings.get('encoderClicks'); col = 0x5bff8a; break;
       case 'tips': on = this.settings.get('helpTips') !== false; col = 0x5bff8a; break;
+      case 'talk': on = !!this.voice.talking; col = 0x5bff8a; break;
       case 'voice': on = this.voice.on; col = this.voice.state === 'starting' ? 0xffc040 : 0x5bff8a; break;
       case 'pactor': on = this.win.pactor.active || this.win.pactor.ardopOn; col = 0x5bff8a; break;
       case 'txen': on = this.tx.armed; enabled = r.connected; col = 0xffa020; break;
@@ -659,6 +665,8 @@ class App {
       else if (k === 'F11') { e.preventDefault(); this.fullscreen(); }
       else if (/^F[1-8]$/.test(k) && this.win.isOpen('cw')) { e.preventDefault(); this.win.cwMemory(+k.slice(1) - 1); }
       else if (k === 's' || k === 'S') this.press('step');
+      else if ((k === 'a' || k === 'A') && !e.ctrlKey && !e.altKey && this.panel.ask && this.panel.ask.box) this.press('askai');
+      else if ((k === 't' || k === 'T') && !e.ctrlKey && !e.altKey && !e.repeat) this.press('talk');
       else if ((k === 'v' || k === 'V') && !e.ctrlKey && !e.altKey) this.press('voice');
       else if (k === 'l' && e.ctrlKey) { e.preventDefault(); this.win.open('log'); }
       else if (k === 'Enter' && e.ctrlKey) this.win.open('keypad');

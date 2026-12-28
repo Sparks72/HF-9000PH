@@ -16,6 +16,13 @@ const A0 = -48, A1 = 48;   // needle sweep in degrees
 export class MeterManager {
   constructor(canvas, ctx) { this.c = canvas; this.q = canvas.getContext('2d'); this.ctx = ctx; this.pos = 0; this.vel = 0; this.peak = 0; this.face = null; this.faceKey = ''; }
   powerScale() { const p = this.ctx.radio.profile.caps.maxPower || 100, m = this.ctx.settings.get('maxPower') || p; return [5, 10, 15, 25, 50, 100, 150, 200].find(v => v >= Math.max(p, m)) || 200; }
+  /** 4.23: what the meter shows now. The S-meter turns into the power meter while the radio transmits, and for a moment after (Morse: the needle stays between dots).
+      Another reading that the operator has chosen stays as it is. */
+  fnNow() {
+    const s = this.ctx.settings, fn = s.get('meterFn'), r = this.ctx.radio, st = r.state, now = performance.now(); if (fn !== 'S' || !r.connected || !r.supports('meterPo')) { this.poT = 0; return fn; }
+    if (st.tx) { if (!this.poT) this.poMax = null; this.poT = now; const p = st.po ?? null; if (p != null && (this.poMax == null || p >= this.poMax || now - this.poAt > 700)) { this.poMax = p; this.poAt = now; } } else if (this.poT && now - this.poT > 900) this.poT = 0;
+    return this.poT ? 'PO' : 'S';
+  }
   /** Current value of a function as { v: 0..1 needle position, text, na }. */
   reading(fn) {
     const r = this.ctx.radio, st = r.state;
@@ -23,7 +30,7 @@ export class MeterManager {
     const cap = METER_FNS.find(f => f.id === fn).cap; if (!r.supports(cap)) return { v: 0, text: 'N/A', na: true };
     switch (fn) {
       case 'S': return st.sDb == null ? { v: 0, text: 'N/A', na: true } : { v: sPos(st.sDb), text: sText(st.sDb) + (r.profileId === 'ft710' || r.profileId.startsWith('qm') ? ' (approx.)' : '') };
-      case 'PO': if (st.po != null) return { v: st.po / this.powerScale(), text: st.po.toFixed(st.po < 10 ? 1 : 0) + ' W' }; if (st.poRaw != null) return { v: st.poRaw / 255, text: 'PO ' + st.poRaw + '/255 (uncal.)' }; break;
+      case 'PO': { const p = this.poT ? this.poMax : st.po; if (p != null) return { v: p / this.powerScale(), text: p.toFixed(p < 10 ? 1 : 0) + ' W' }; } if (st.poRaw != null) return { v: st.poRaw / 255, text: 'PO ' + st.poRaw + '/255 (uncal.)' }; break;
       case 'SWR': if (st.swr != null) return { v: swrPos(st.swr), text: 'SWR ' + st.swr.toFixed(2) }; if (st.swrRaw != null) return { v: st.swrRaw / 255, text: 'SWR ' + st.swrRaw + '/255 (uncal.)' }; break;
       case 'ALC': if (st.alc != null) return { v: clamp(st.alc, 0, 1), text: 'ALC ' + Math.round(st.alc * 100) + ' %' }; break;
       case 'COMP': if (st.comp != null) return { v: st.comp / 30, text: st.comp.toFixed(0) + ' dB' }; break;
@@ -34,7 +41,7 @@ export class MeterManager {
     return { v: 0, text: st.tx ? 'N/A' : 'N/A (RX)', na: true };
   }
   update(dt) {
-    const s = this.ctx.settings, fn = s.get('meterFn'), rd = this.reading(fn), target = clamp(rd.v, 0, 1.08);
+    const s = this.ctx.settings, fn = this.fnNow(), rd = this.reading(fn), target = clamp(rd.v, 0, 1.08);
     const atk = s.get('meterAttack'), dec = s.get('meterDecay');
     const k = target > this.pos ? 900 * (1.2 - atk) ** -1.5 / 6 : 260 * (1.2 - dec) ** -1.2 / 6;   // spring constant
     const c = 2 * Math.sqrt(k) * .78;                                                                // slightly under-damped like a real movement

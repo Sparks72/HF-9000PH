@@ -39,6 +39,22 @@
 - **Radio control through the SCS modem** *(new in 4.9)*: the radio is wired to the modem's
   control socket and needs no cable of its own to the PC. *Since 4.10* for normal operation too,
   without Winlink: **CONNECT** → *My radio is wired to an SCS modem (PTC)*.
+- **Break-in in CW** *(new in 4.23)*: with the QMX in I/Q mode you hear the band between your own
+  dots and dashes. Before, your own transmitter pushed the receiver's gain down, and it needed about a
+  second to come back after every dot. The relay sound (a thump at every change to receive) is
+  gone in CW. The very first dot may still be heard. *Measured with the keying of a real QMX
+  operator, tested with a simulated QMX – reports from the air are welcome!*
+- **The CW panel in its own window** *(new in 4.23)*: press **OWN WINDOW** in the panel and drag it
+  to a second monitor. **BACK TO THE CONSOLE** brings it back. Chrome may ask once to allow
+  pop-up windows. ESC stops the transmitter there too.
+- **The S-meter shows the power while you transmit** *(new in 4.23)*, and the S-meter again on
+  receive. If you have chosen another reading with **METER**, such as SWR, it stays.
+- **A high-resolution meter** *(new in 4.17)*: click the meter for a display in dB and dBm, with peak and
+  the last 20 seconds. **ENTER FREQ** in the display opens the number pad.
+- **TALK** *(new in 4.19)*: press it (or the T key), wait for "Speak now" and say the command. The
+  receiver is quiet while you speak. Commands are confirmed by voice; **SPEAK** switches that off.
+- **ASK AI** *(new in 4.16, only when run from your own PC)*: "what is this signal?". See
+  [ASK AI](#ask-ai) below.
 - **A new CW reader** *(new in 4.15)*: press **CW** and the text appears. It follows the speed by
   itself, stays quiet on noise, and is not disturbed by a strong station a few hundred hertz
   away. Its rules for dots, dashes and gaps are those of the flow chart in N. Kyriazis, "Morse
@@ -46,7 +62,8 @@
   [morse1981](https://github.com/Sparks72/morse1981). Earlier versions gave it the wrong sound
   in the QMX's I/Q mode. You can also try it without a radio signal: choose a microphone under
   **AUDIO** and play Morse to it. *Tested with simulated signals and with real Morse through a
-  microphone up to about 37 wpm – reports from the air are welcome!*
+  microphone up to about 37 wpm – reports from the air are welcome!* *Since 4.23* it shows the speed only of letters it has
+  really read, no longer a speed made up from noise.
 - **The version** always stands beside the name on the front panel *(new in 4.8)*.
 - **DUAL RX** *(new in 4.7)*: hear both VFOs at once on the QMX / QMX+ – the main one in the
   left ear, the other in the right. Right-click a signal on the scope to put the second VFO
@@ -123,6 +140,7 @@ frequency digit to tune in that step; **ENT** opens a number pad.
 | QMX split (SP1 / SP0) | a user reports that it seems to work |
 | **CW reader** | **new in 4.15** – tested with simulated signals and real Morse through a microphone; not yet on the air – **reports welcome** |
 | QMX / QMX+ I/Q mode: band scope, waterfall, receiver in the PC | tested on the air (QMX+) |
+| **CW break-in, power on the meter, CW panel in its own window** | **new in 4.23** – tested with a simulated QMX+; not yet on the air – **reports welcome** |
 | **DUAL RX and TUNE** (QMX / QMX+) | **new in 4.7** – tested with a simulated QMX only; **reports welcome** |
 | Receive audio to the PC loudspeakers, scope, waterfall | tested on the air |
 | IC-7300, FT-710, generic Icom / Yaesu / Kenwood | **written from the manuals, never tried on a real radio** |
@@ -183,7 +201,8 @@ If the radio did something unexpected, say what you pressed just before.
   speech pack once), with short spoken replies. Transmitting by voice still needs
   TX ENABLE, and while transmitting only "Receive" and "Stop" are heard.
 - The PC loudspeaker is muted while the radio transmits (also when keyed from the
-  radio's own paddle), so you never hear the transmitter's noise on the USB audio.
+  radio's own paddle), so you never hear the transmitter's noise on the USB audio. In CW with I/Q only your own dots
+  and dashes are muted, not the gaps between them.
 - I/Q panorama (QMX / QMX+): the QMX's own oscillator hump in the middle of its band
   (12 kHz below the dial) is hidden, and the tuned frequency can be kept in the centre
   (SETTINGS → Spectrum).
@@ -208,9 +227,22 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The front panel shows the version beside the name; the loading screen shows it
-together with when it was built (for example *VERSION 4.15 BETA*), and so does
+together with when it was built (for example *VERSION 4.23 BETA*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
+## ASK AI
+This part works only when the HF-9000PH runs from your own PC (see above) and you have **your own**
+Google Gemini key. On the web page it does not appear, and everything else works without it.
+1. Write your key into a text file named `.env`, in the folder of `HF9000PH_Server.js`:
+   `GEMINI_API_KEY=your key`
+2. Start **Start_HF9000PH.bat**. The black window says *ASK AI is ready*, and the key **ASK AI**
+   appears beside the dial.
+
+Each press sends a few seconds of the received sound, a picture of it, the frequency, the mode and some
+measurements to Google. With ASK AI ready, a spoken command that the program does not understand is sent
+there as text, together with the settings of the radio. Nothing is sent otherwise. Google may charge for the use of your key. The key stays in the small
+local server; it is never given to the page. **Never upload your `.env` file or give it to anybody.**
+The answers can be wrong. The AI cannot transmit, tune the antenna or switch VOX.
 ## Source
 
 The page is built from the modules in [`source/`](source) with esbuild

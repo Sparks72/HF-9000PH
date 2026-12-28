@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="hf9000ph-version" content="4.15 beta" data-build="2026-12-25 21:28">
+<meta name="hf9000ph-version" content="4.23 beta" data-build="2026-12-28 08:13">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>G4ADF HF-9000PH · Universal HF Transceiver Console</title>
 <!--
@@ -51,6 +51,7 @@ h3.step { color: #ffc24a; font-size: 15px; letter-spacing: .08em; margin: 16px 0
 #windows button.big.huge { padding: 20px 44px; min-width: 240px; font-size: 22px; font-weight: 800; letter-spacing: .06em; }
 .wh { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px 10px 20px; font: 700 15px "Roboto", Arial; letter-spacing: 2px; color: #e7c98a; border-bottom: 1px solid #2c2e34; cursor: move; }
 .wh .x { background: #3a1616; border: 2px solid #d05050; color: #fff; width: 54px; height: 46px; border-radius: 9px; font: 700 26px/1 system-ui, sans-serif; cursor: pointer; }
+.wh .pop { margin-left: auto; margin-right: 14px; min-height: 46px; padding: 0 18px; font: 700 16px "Roboto", Arial; letter-spacing: 1px; cursor: pointer; }
 .wh .x:hover { background: #c03030; border-color: #ff8080; }
 .wb { padding: 14px 20px 18px; overflow: auto; }
 .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
@@ -132,7 +133,7 @@ body { background: radial-gradient(ellipse at 50% 12%, #363e45, #12161b 65%, #06
 #rig #meter { width: 304px; height: 157px; background: #1a1610; border: 9px solid #111518; border-radius: 12px; box-shadow: 0 2px 2px #898e92, 0 -2px #111; cursor: pointer; }
 #rig .rgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 9px; } #rig .rgrid button { padding: 2px 4px; } #rig #bands button { height: 36px; font-size: 17px; }
 #rig #tkeys { gap: 7px; } #rig #tkeys button { padding: 2px; font-size: 14px; letter-spacing: 0; } #rig #soft button { padding: 2px 4px; } #rig #hd3 button { padding: 2px 9px; }
-#rig #vkeys button { flex: none; height: 36px; }
+#rig #vkeys button { flex: none; height: 36px; } #rig #vkeys.eight button { height: 34px; }
 #rig #lcd { height: 433px; border: 11px solid #101316; border-radius: 13px; box-shadow: 0 3px #62676b, 0 -2px 3px black, inset 0 0 24px #000; position: relative; padding: 8px 13px; color: var(--ice); font: 16px Consolas, monospace; filter: brightness(var(--screen)); overflow: hidden; }
 #rig #lcd:after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, #c1dfff0c 10%, #ffffff04 36%, transparent 36.3%); pointer-events: none; }
 #rig #bar, #rig #status { font: bold 15px Consolas, monospace; letter-spacing: .3px; height: 26px; white-space: pre; } #rig #bar { border-bottom: 1px solid #56728188; } #rig #status { border-top: 1px solid #446470; } #rig #step { cursor: pointer; }
@@ -179,6 +180,15 @@ body { background: radial-gradient(ellipse at 50% 12%, #363e45, #12161b 65%, #06
 #rig.rttyOn #scope { height: 146px; } #rig.scopeWide.rttyOn #frow { height: 87px; } #rig.scopeWide.rttyOn #scope { height: 155px; }
 /* the version, always in view beside the name */
 #rig #ver { display: block; margin-top: 5px; font: bold 15px Arial; letter-spacing: 1px; color: #edb777; }
+
+/* ASK AI: the answer lies over the meter and the small switches; dial, display and STOP stay free */
+#rig #askBox { position: absolute; left: -6px; top: -4px; width: 316px; height: 434px; z-index: 5; padding: 10px; border-radius: 12px; border: 1px solid #64717c; background: linear-gradient(140deg, #25303b, #111820 65%); box-shadow: 0 6px 16px #000a; display: flex; flex-direction: column; gap: 8px; }
+#rig #askBox[hidden] { display: none; } #rig #askTitle { flex: 1; color: var(--ice); font: bold 18px Consolas, monospace; white-space: nowrap; } #rig #askHd button { flex: none; width: 46px; background: linear-gradient(#79342c, #481714); }
+#rig #askText { flex: 1 1 60%; overflow: auto; white-space: pre-wrap; font: 19px/1.35 Arial; color: #f2f5f7; user-select: text; } #rig #askFacts { flex: 0 1 34%; min-height: 0; overflow: auto; white-space: pre-wrap; font: 13px/1.35 Arial; color: #9fb4bf; border-top: 1px solid #3a4955; padding-top: 6px; } #rig #askFacts:empty { display: none; }
+#rig #askKeys button { padding: 2px 6px; } #rig #askKeys button:last-child { flex: 0 0 84px; }
+
+#rig #fent { flex: none; align-self: center; margin-left: auto; margin-right: 14px; width: 84px; height: 56px; box-sizing: border-box; padding-top: 8px; border: 1px solid #4b6270; border-radius: 8px; background: #14212bcc; color: var(--ice); font: bold 15px/19px Arial; text-align: center; cursor: pointer; } #rig #fent b { display: block; font: inherit; } #rig #fent:hover { background: #24404f; } #rig #frow { cursor: pointer; }
+#rig.scopeWide #fent { height: 40px; padding-top: 1px; } #rig.rttyOn #fent { display: none; }
 </style>
 <script>document.currentScript.remove();
 for (const f of [
@@ -191,7 +201,7 @@ new FontFace('Inter Display', 'url(data:font/otf;base64,T1RUTwAMAIAAAwBAQ0ZGII0J
 </script>
 </head>
 <body>
-<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 4.15 BETA &middot; BUILT 25.12.2026 21:28</div></div>
+<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 4.23 BETA &middot; BUILT 28.12.2026 08:13</div></div>
 <div id="stage"></div>
 <div id="tip"><div id="tipTitle"></div><div id="tipHelp"></div></div>
 <div id="windows"></div>
@@ -523,7 +533,7 @@ registerProcessor('rade-down8k', Down8k);
       }
     }
     setVolume() {
-      const v = this.app.settings.get("pcVol") ?? 0.5, muted = this.app.audio.muted;
+      const v = this.app.settings.get("pcVol") ?? 0.5, muted = this.app.audio.muted || this.app.audio.duck;
       const g = muted ? 0 : 4 * v * v * Math.pow(10, (this.cfg.boost || 0) / 20);
       if (this.spkNode && g !== this.lastGain) {
         this.lastGain = g;
@@ -19597,6 +19607,7 @@ registerProcessor('rade-down8k', Down8k);
     // empty: nobody may go on the air with somebody else's callsign
     theme: "amber",
     bright: { tft: 1, digits: 1, meter: 1, buttons: 1, leds: 1, waterfall: 1 },
+    sCal: {},
     meterStyle: "analogue",
     meterFn: "S",
     meterAttack: 0.25,
@@ -22692,8 +22703,692 @@ registerProcessor('rade-down8k', Down8k);
   }
 
   // src/flat/version.js
-  var VERSION = "4.15 beta";
-  var WL_VERSION = "4.15";
+  var VERSION = "4.23 beta";
+  var WL_VERSION = "4.23";
+
+  // text:measure.js
+  var measure_default = "/* ==========================================================================\n   What can be measured in a short clip of receiver sound: filter, steady lines\n   and their spacing, occupied width, one tone at a time or several, keying,\n   pulses, speech rhythm. The AI gets these as facts, because on its own it is\n   quick to name a mode that only sounds alike (it called local interference\n   with lines 125 Hz apart \"2G ALE\").   Input: mono, 8000 samples per second.\n   ========================================================================== */\nconst RATE = 8000;\nfunction fft(re, im) {\n  const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }\n  for (let l = 2; l <= n; l <<= 1) { const h = l >> 1, a = -2 * Math.PI / l, cr = Math.cos(a), ci = Math.sin(a); for (let i = 0; i < n; i += l) { let wr = 1, wi = 0; for (let k = i; k < i + h; k++) { const x = re[k + h] * wr - im[k + h] * wi, y = re[k + h] * wi + im[k + h] * wr; re[k + h] = re[k] - x; im[k + h] = im[k] - y; re[k] += x; im[k] += y; const t = wr * cr - wi * ci; wi = wr * ci + wi * cr; wr = t; } } }\n}\n/** power spectrum of x[o .. o+len) with a rounded window, zero-padded to n */\nfunction power(x, o, len, n) { const re = new Float64Array(n), im = new Float64Array(n); for (let i = 0; i < len; i++) re[i] = (x[o + i] || 0) * (.5 - .5 * Math.cos(2 * Math.PI * (i + .5) / len)); fft(re, im); const p = new Float64Array(n / 2); for (let k = 0; k < n / 2; k++) p[k] = re[k] * re[k] + im[k] * im[k]; return p; }\nconst med = a => { const s = Float64Array.from(a).sort(); return s.length ? s[s.length >> 1] : 0; }, dB = v => 10 * Math.log10(v + 1e-30), pow2 = v => 2 ** Math.ceil(Math.log2(v));\n\n/** narrow lines that stand out of their neighbourhood in one long look */\nfunction lines(x, o, len, lo, hi, need) {\n  const n = pow2(len), p = power(x, o, len, n), hz = RATE / n, w = Math.round(30 / hz), out = [], step = Math.max(1, w >> 1), a = Math.max(1, Math.floor(lo / hz)), z = Math.min(p.length - 2, Math.ceil(hi / hz));\n  for (let i = a; i < z; i += step) { const e = Math.min(z, i + step), m = med(p.subarray(Math.max(0, i - w), Math.min(p.length, e + w))); let k = i; for (let j = i; j < e; j++) if (p[j] > p[k]) k = j;\n    const d = dB(p[k] / (m || 1e-30)); if (d > need && p[k] >= p[k - 1] && p[k] >= p[k + 1]) { const f = k * hz, q = out[out.length - 1]; if (q && f - q.f < 12) { if (d > q.d) out[out.length - 1] = { f, d }; } else out.push({ f, d }); } }\n  return out;\n}\n/** the common spacing of a row of lines: the widest step that at least 80 % of them fit */\nfunction comb(l) {\n  if (l.length < 4) return 0; const f = l.map(q => q.f), c = new Set(); for (let i = 0; i < f.length; i++) for (let j = i + 1; j < Math.min(f.length, i + 4); j++) if (f[j] - f[i] > 15) c.add(Math.round((f[j] - f[i]) * 10) / 10);\n  for (const d of [...c].sort((a, b) => b - a)) for (const s of f.slice(0, 4)) { const fit = f.filter(v => Math.abs((v - s) / d - Math.round((v - s) / d)) * d < Math.min(2.5, d * .08)); if (fit.length >= Math.max(4, .7 * f.length) && (fit[fit.length - 1] - fit[0]) / d < fit.length * 2.5) { const u = fit[0], v = fit[fit.length - 1]; return (v - u) / Math.round((v - u) / d); } }\n  return 0;\n}\n/** follows the strongest tone in short steps; is there one tone at a time, on how many places, and how long does it stay? */\nfunction hop(x, win, lo, hi) {\n  const n = pow2(win) * 2, st = Math.max(16, win >> 2), hz = RATE / n, a = Math.max(1, Math.ceil(lo / hz)), z = Math.floor(hi / hz), F = [], D = [], r = Math.round(1.6 * RATE / win / hz);\n  for (let o = 0; o + win <= x.length && F.length < 4000; o += st) { const p = power(x, o, win, n); let k = a, t = 0; for (let j = a; j <= z; j++) { t += p[j]; if (p[j] > p[k]) k = j; } let s = 0; for (let j = Math.max(a, k - r); j <= Math.min(z, k + r); j++) s += p[j]; F.push(k * hz); D.push(s / (t || 1)); }\n  const dom = med(D), good = F.filter((f, i) => D[i] > Math.max(.5, dom * .85)), res = RATE / win, bw = res / 3, H = new Map(); for (const f of good) { const b = Math.round(f / bw); H.set(b, (H.get(b) || 0) + 1); }\n  const h = b => (H.get(b - 1) || 0) + (H.get(b) || 0) + (H.get(b + 1) || 0), tones = []; for (const b of [...H.keys()].sort((p, q) => p - q)) { const v = h(b); if (v > .035 * good.length && v >= h(b - 1) && v > h(b + 1) && v >= h(b - 2) && v >= h(b + 2)) { const f = good.filter(q => Math.abs(q / bw - b) <= 1.5); const m = f.reduce((s, q) => s + q, 0) / f.length; if (!tones.length || m - tones[tones.length - 1].f > res * .8) tones.push({ f: m, share: v / good.length }); } }\n  const on = tones.reduce((s, t) => s + t.share, 0); let runs = 0, len = 0, last = -1; F.forEach((f, i) => { if (D[i] < .5) { last = -1; return; } let b = -1; tones.forEach((t, j) => { if (Math.abs(t.f - f) < res * .6) b = j; }); if (b < 0) { last = -1; return; } len++; if (b !== last) runs++; last = b; });\n  return { win: win / RATE, dom, tones, on, hold: runs ? len * st / RATE / runs : 0, share: good.length / Math.max(1, F.length) };\n}\n\nfunction measure(x) {\n  const S = x.length / RATE, r = { seconds: S }; let pk = 0; for (const v of x) pk = Math.max(pk, Math.abs(v)); if (S < 1 || pk < 1e-6) { r.silent = true; return r; }\n  // passband of the receiver: from the quiet moments of the spectrum\n  const N = 1024, hz = RATE / N, T = []; for (let o = 0; o + N <= x.length; o += N >> 1) T.push(power(x, o, N, N));\n  const low = new Float64Array(N / 2), mean = new Float64Array(N / 2); for (let k = 0; k < N / 2; k++) { const c = T.map(p => p[k]).sort((a, b) => a - b); low[k] = c[c.length >> 2]; mean[k] = c.reduce((a, b) => a + b, 0) / c.length; }\n  const sm = low.map((v, k) => med(low.subarray(Math.max(0, k - 5), Math.min(N / 2, k + 6)))), top = [...sm].sort((a, b) => b - a)[Math.round(80 / hz)], ref = med(sm.filter(v => v > top / 300)), in_ = k => sm[k] > ref / 10; let a = 2, z = N / 2 - 1; while (a < z && !in_(a)) a++; while (z > a && !in_(z)) z--;\n  r.lo = a * hz; r.hi = z * hz; const lo = Math.max(60, r.lo), hi = Math.max(lo + 100, r.hi), inside = mean.subarray(a, z + 1), floor = [...inside].sort((p, q) => p - q)[Math.floor(inside.length * .35)] || 1e-30;\n  // where is something clearly above the noise?\n  const reg = []; for (let k = a; k <= z; k++) { const v = (mean[k - 1] + mean[k] * 2 + (mean[k + 1] || 0)) / 4; if (v > floor * 3.2) { const q = reg[reg.length - 1]; if (q && k * hz - q.hi < 45) { q.hi = k * hz; q.p = Math.max(q.p, v); } else reg.push({ lo: k * hz, hi: k * hz, p: v }); } }\n  r.regions = reg.map(q => ({ lo: q.lo - hz, hi: q.hi + hz, db: dB(q.p / floor) })).sort((p, q) => q.db - p.db).slice(0, 5);\n  // steady lines over the whole clip, and whether their spacing changes on the way\n  const L = lines(x, 0, x.length, lo, hi, 17), half = x.length >> 1, h1 = lines(x, 0, half, lo, hi, 12), h2 = lines(x, half, half, lo, hi, 12), near = (l, f) => l.some(q => Math.abs(q.f - f) < 3);\n  const amp = f => { const n = Math.round(.25 * RATE), c = []; for (let o = 0; o + n <= x.length; o += n) { let u = 0, v = 0; for (let i = 0; i < n; i++) { const w = 2 * Math.PI * f * i / RATE; u += x[o + i] * Math.cos(w); v += x[o + i] * Math.sin(w); } c.push(Math.hypot(u, v)); } const m = c.reduce((p, q) => p + q, 0) / c.length; return Math.sqrt(c.reduce((p, q) => p + (q - m) ** 2, 0) / c.length) / m; };\n  r.lines = L.filter(q => near(h1, q.f) || near(h2, q.f)).sort((p, q) => q.d - p.d).slice(0, 24).sort((p, q) => p.f - q.f); r.steady = r.lines.filter(q => near(h1, q.f) && near(h2, q.f) && amp(q.f) < .75).length;\n  const n3 = Math.min(x.length, 3 * RATE), parts = []; for (let o = 0; o + n3 <= x.length; o += n3 >> 1) { const c = comb(lines(x, o, n3, lo, hi, 15)); const q = parts[parts.length - 1]; if (c && q && Math.abs(q.d - c) < Math.max(1, c * .02)) q.to = (o + n3) / RATE; else if (c) parts.push({ d: c, from: o / RATE, to: (o + n3) / RATE }); }\n  r.comb = parts; r.spacing = parts.length ? parts.slice().sort((p, q) => (q.to - q.from) - (p.to - p.from))[0].d : comb(r.lines);\n  // one tone at a time?\n  const q0 = r.regions[0], strong = reg.filter(q => q.p > reg.reduce((m, v) => Math.max(m, v.p), 0) / 30), places = [...strong.map(q => q.lo), ...strong.map(q => q.hi), ...r.lines.map(q => q.f)], span = places.length ? [Math.max(lo, Math.min(...places) - 60), Math.min(hi, Math.max(...places) + 60)] : [lo, hi], cut = x.subarray(0, Math.min(x.length, 12 * RATE)); r.span = span;\n  // in a narrow width even noise has a \"strongest tone\", so each look is compared with noise of the same width\n  let seed = 9; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, hiss = Float32Array.from({ length: 3 * RATE }, () => rnd() + rnd() + rnd() + rnd() - 2);\n  const H = [64, 128, 176, 256, 512, 1280].map(w => Object.assign(hop(cut, w, span[0], span[1]), { base: hop(hiss, w, span[0], span[1]).dom })).filter(h => h.tones.length && h.tones.length < 40), ok = H.filter(h => (h.dom - h.base) / (1 - h.base) > .42 && h.dom > .5 && h.on > .6 && h.share > .25); // a short look always finds \"one tone\" in a narrow signal, so a longer one that separates several tones counts more\n  const best = l => l.sort((p, q) => q.on * q.dom - p.on * p.dom)[0]; r.hop = best(ok.filter(h => h.tones.length > 1)) || best(ok) || null;\n  // Several lines: all at once, or one after the other? A hopping signal also leaves steady lines in a long look, because its tones come back with the\n  // same phase. But then each one is there only part of the time, and its whole power is several times the power of its steady part.\n  if (r.steady >= 3 && !(r.hop && r.hop.tones.length === 1)) {\n    const gaps = r.lines.slice(1).map((q, i) => q.f - r.lines[i].f).filter(v => v > 40).sort((p, q) => p - q), gap = gaps[Math.floor(gaps.length * .2)] || 100;   // narrow enough to keep neighbouring lines apart\n    const wl = Math.round(Math.min(.03, 2 / Math.min(250, gap)) * RATE), hw = Float64Array.from({ length: wl }, (v, i) => .5 - .5 * Math.cos(2 * Math.PI * (i + .5) / wl)), ste = wl >> 1, per = Math.floor(RATE / ste), free = f => r.lines.every(q => Math.abs(q.f - f) > 1.6 * RATE / wl / 2);\n    const look = f => { const u = [], v = []; for (let o = 0; o + wl <= x.length; o += ste) { let c = 0, d = 0; for (let i = 0; i < wl; i++) { const w = 2 * Math.PI * f * (o + i) / RATE, q = x[o + i] * hw[i]; c += q * Math.cos(w); d -= q * Math.sin(w); } u.push(c); v.push(d); } let P = 0, C = 0, n = 0; for (let i = 0; i + per <= u.length; i += per) { let c = 0, d = 0, p = 0; for (let j = i; j < i + per; j++) { c += u[j]; d += v[j]; p += u[j] ** 2 + v[j] ** 2; } P += p / per; C += (c * c + d * d) / per / per; n++; } return [P / n, C / n]; };\n    const B = []; for (let f = lo + 60; f < hi - 60; f += 31) if (free(f)) B.push(look(f)[0]); const hs = floor * hw.reduce((p, q) => p + q * q, 0) / 384, b0 = B.length > 3 ? B.sort((p, q) => p - q)[Math.floor(B.length * .15)] * 1.1 : hs, rho = r.lines.slice().sort((p, q) => q.d - p.d).slice(0, 8).map(q => { const [P, C] = look(q.f), sig = P - b0, coh = C - 1.5 * b0 / per; return coh > 0 && sig > .12 * b0 ? sig / coh : null; }).filter(v => v !== null);\n    r.rho = rho.length >= 3 ? med(rho) : 0; r.together = r.rho > 0 && r.rho < 1.8;\n    if (r.rho > 3.8 && (!r.hop || r.hop.tones.length < r.lines.length)) r.hop = { tones: r.lines.map(q => ({ f: q.f })), hold: r.hop ? r.hop.hold : 0, win: .008 }; else if (r.together) r.hop = null;\n  }\n  if (r.hop && r.hop.tones.length > 1) { const d = r.hop.tones.slice(1).map((t, i) => t.f - r.hop.tones[i].f); r.hop.step = med(d); r.hop.even = d.every(v => Math.abs(v / r.hop.step - Math.round(v / r.hop.step)) < .2); }\n  // loudness inside the passband: on/off keying, pulses, speech rhythm\n  const e = [], hopN = 40, wn = 80; { const Q = 128; for (let o = 0; o + wn <= x.length; o += hopN) { const p = power(x, o, wn, Q); let s = 0; for (let k = Math.max(1, Math.floor(span[0] / 62.5)); k <= Math.min(Q / 2 - 1, Math.ceil(span[1] / 62.5)); k++) s += p[k]; e.push(s); } }\n  const fr = RATE / hopN, mE = e.reduce((p, q) => p + q, 0) / e.length, en = e.map(v => Math.min(v / mE, 8) - 1), P = power(Float64Array.from(en), 0, en.length, pow2(en.length)), ph = fr / pow2(en.length), band = (f, g) => { let s = 0; for (let k = Math.max(1, Math.round(f / ph)); k < Math.min(P.length, g / ph); k++) s += P[k]; return s / Math.max(1, (g - f) / ph); };\n  let k0 = Math.round(8 / ph); for (let k = k0; k < P.length - 1; k++) if (P[k] > P[k0]) k0 = k; const around = med(P.subarray(Math.max(1, k0 - Math.round(4 / ph)), Math.min(P.length, k0 + Math.round(4 / ph)))); r.pulse = dB(P[k0] / around) > 17 ? { rate: k0 * ph, db: dB(P[k0] / around) } : null;\n  const slow = []; for (let i = 0; i + 10 <= e.length; i += 10) { let s = 0; for (let j = 0; j < 10; j++) s += e[i + j]; slow.push(dB(s / 10)); } const so = slow.slice().sort((p, q) => p - q); r.swing = so[Math.floor(so.length * .95)] - so[Math.floor(so.length * .1)];\n  r.syllable = band(2, 7) / (band(12, 40) + 1e-30); const wide = q0 ? r.regions.reduce((s, q) => s + q.hi - q.lo, 0) : 0; r.speech = r.swing > 5 && r.syllable > 2.2 && wide > 350 && !(r.hop && r.hop.on > .85);\n  if (q0 && q0.hi - q0.lo < 160 && r.regions.length < 3) { const th = (Math.max(...so) + so[Math.floor(so.length * .1)]) / 2, b = e.map(v => dB(v) > th); let runs = [], c = 1; for (let i = 1; i < b.length; i++) if (b[i] === b[i - 1]) c++; else { if (b[i - 1] && c > 2) runs.push(c / fr); c = 1; } if (r.swing > 6 && runs.length > 4) { runs.sort((p, q) => p - q); r.keyed = { short: runs[Math.floor(runs.length * .25)], long: runs[Math.floor(runs.length * .9)], duty: b.filter(Boolean).length / b.length }; } }\n  r.nothing = !r.regions.length && r.lines.length < 3 && r.swing < 5 && !r.pulse; return r;\n}\n\nconst q0 = r => r.regions.length ? r.regions[0].hi - r.regions[0].lo : 0;\n/** the measurements in plain words */\nfunction facts(r) {\n  const o = [], f = v => String(Math.round(v)), s1 = v => (Math.round(v * 10) / 10).toString();\n  if (r.silent) return 'The clip is silent.';\n  o.push(`Clip of ${s1(r.seconds)} seconds. The receiver lets through about ${f(r.lo)} to ${f(r.hi)} Hz.`);\n  if (r.nothing) { o.push('Nothing stands out: only even noise. No line, no tone, no keying, no pulses, no speech rhythm. A very faint signal could still be hidden in it.' + (r.lines.length ? ` (Only ${r.lines.length} extremely faint line${r.lines.length > 1 ? 's' : ''} at ${r.lines.map(q => f(q.f)).join(', ')} Hz.)` : '')); return o.join('\\n'); }\n  if (r.regions.length) o.push('Above the noise: ' + r.regions.map(q => `${f(q.lo)} to ${f(q.hi)} Hz (${f(q.hi - q.lo)} Hz wide, up to ${f(q.db)} dB)`).join('; ') + '.');\n  if (r.steady >= 3 && !r.hop) { o.push(`${r.steady} or more steady lines are there all the time${r.together ? ' and AT THE SAME TIME' : ' (it is not clear whether at the same time or one after the other)'}, at ${r.lines.map(q => f(q.f)).join(', ')} Hz.`); if (r.comb.length > 1) o.push('Their spacing changes: ' + r.comb.map(c => `${s1(c.d)} Hz around second ${f(c.from)} to ${f(c.to)}`).join(', then ') + '.'); else if (r.spacing) o.push(`They are ${s1(r.spacing)} Hz apart.`); if (r.together) o.push('So this is NOT a signal that hops from tone to tone.'); }\n  else if (r.steady && !(r.hop && r.hop.tones.length > 1) && !r.keyed) o.push(`Steady carrier${r.steady > 1 ? 's' : ''} at ${r.lines.filter(q => q.d > 17).slice(0, 4).map(q => f(q.f)).join(', ')} Hz.`);\n  if (r.hop && r.hop.tones.length > 1 && r.hop.win > .15) o.push(`One tone at a time, on several places very close together (less than about 15 Hz apart, too close to count), staying about ${f(r.hop.hold * 1000)} ms on each.`);\n  else if (r.hop && r.hop.tones.length > 1) o.push(`One tone at a time, on ${r.hop.tones.length} places: ${r.hop.tones.map(t => f(t.f)).join(', ')} Hz` + (r.hop.step ? `, about ${f(r.hop.step)} Hz apart` : '') + `. ${''}` + (r.hop.hold ? `It stays on one tone for about ${f(r.hop.hold * 1000)} ms on average (it may stay for several symbols).` : ''));\n  else if (r.hop && r.hop.tones.length === 1 && !r.keyed && q0(r) > 55) o.push(`One narrow signal about ${f(q0(r))} Hz wide: several tones very close together, one at a time, or one tone whose phase is keyed.`);\n  else if (r.hop && r.hop.tones.length === 1) o.push(`Only one tone, at ${f(r.hop.tones[0].f)} Hz.`);\n  else if (r.steady < 3) o.push('No single tone stands out at any moment; it does not hop from tone to tone.');\n  if (r.keyed) o.push(`It is switched on and off: short marks about ${f(r.keyed.short * 1000)} ms, long ones about ${f(r.keyed.long * 1000)} ms, on for ${f(r.keyed.duty * 100)} % of the time.`);\n  if (r.pulse && !r.keyed) o.push(`The loudness pulses regularly, ${s1(r.pulse.rate)} times a second.`);\n  o.push(r.speech ? 'The loudness rises and falls in the rhythm of syllables, as in speech or music.' : `The loudness changes by ${f(r.swing)} dB, not in the rhythm of speech.`);\n  return o.join('\\n');\n}\n";
+
+  // src/voice/commands.js
+  var CALL_WORD = "radio";
+  var UNITS = { zero: 0, oh: 0, o: 0, nought: 0, nil: 0, one: 1, won: 1, two: 2, to: 2, too: 2, three: 3, tree: 3, four: 4, for: 4, fower: 4, five: 5, fife: 5, six: 6, seven: 7, eight: 8, ate: 8, nine: 9, niner: 9 };
+  var TEENS = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
+  var TENS = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
+  var BANDS2 = ["160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6"];
+  function normalise(text) {
+    return String(text || "").toLowerCase().replace(/(\d),(\d{3})\b/g, "$1$2").replace(/(\d)\.(?=\d)/g, "$1\xA7").replace(/[^a-z0-9§ \-]/g, " ").replace(/-/g, " ").replace(/§/g, ".").replace(/\s+/g, " ").trim();
+  }
+  var isNumWord = (w) => /^\d+(\.\d+)?$/.test(w) || w in UNITS || w in TEENS || w in TENS || w === "hundred" || w === "thousand" || w === "point" || w === "decimal" || w === "dot" || w === "and" || w === "a";
+  function readNumber(words, i = 0) {
+    let j = i;
+    const toks = [];
+    while (j < words.length && isNumWord(words[j])) {
+      if ((words[j] === "and" || words[j] === "a") && !(toks.length && j + 1 < words.length && isNumWord(words[j + 1]) && words[j + 1] !== "and")) break;
+      toks.push(words[j]);
+      j++;
+    }
+    while (toks.length && (toks[toks.length - 1] === "and" || toks[toks.length - 1] === "a" || ["point", "decimal", "dot"].includes(toks[toks.length - 1]))) {
+      toks.pop();
+      j--;
+    }
+    if (!toks.length || toks.length === 1 && toks[0] === "a") return null;
+    const pi = toks.findIndex((t) => t === "point" || t === "decimal" || t === "dot");
+    const intToks = pi < 0 ? toks : toks.slice(0, pi), decToks = pi < 0 ? [] : toks.slice(pi + 1);
+    const digitsOf = (ts) => {
+      let s = "";
+      for (let k = 0; k < ts.length; k++) {
+        const t = ts[k];
+        if (t === "and" || t === "a") continue;
+        if (/^\d/.test(t)) s += t;
+        else if (t in TENS) {
+          if (k + 1 < ts.length && ts[k + 1] in UNITS && UNITS[ts[k + 1]] > 0) {
+            s += TENS[t] + UNITS[ts[k + 1]];
+            k++;
+          } else s += TENS[t];
+        } else if (t in TEENS) s += TEENS[t];
+        else if (t in UNITS) s += UNITS[t];
+      }
+      return s;
+    };
+    let intText;
+    if (intToks.some((t) => t === "hundred" || t === "thousand")) {
+      let total = 0, cur = 0;
+      for (let k = 0; k < intToks.length; k++) {
+        const t = intToks[k];
+        if (t === "a") {
+          cur = cur || 1;
+          continue;
+        }
+        if (t === "and") continue;
+        if (t === "hundred") {
+          cur = (cur || 1) * 100;
+          continue;
+        }
+        if (t === "thousand") {
+          total += (cur || 1) * 1e3;
+          cur = 0;
+          continue;
+        }
+        if (/^\d/.test(t)) cur += +t;
+        else if (t in TENS) cur += TENS[t];
+        else if (t in TEENS) cur += TEENS[t];
+        else if (t in UNITS) cur += UNITS[t];
+      }
+      intText = String(total + cur);
+    } else intText = digitsOf(intToks);
+    if (intText.includes(".")) return { value: parseFloat(intText), text: intText, end: j, decimal: true };
+    const decText = digitsOf(decToks);
+    if (!intText && !decText) return null;
+    const text = decText ? (intText || "0") + "." + decText : intText;
+    return { value: parseFloat(text), text, end: j, decimal: !!decText };
+  }
+  var UNIT_HZ = { hz: 1, hertz: 1, cycles: 1, k: 1e3, khz: 1e3, kilohertz: 1e3, kilocycles: 1e3, kilo: 1e3, kc: 1e3, mhz: 1e6, megahertz: 1e6, meg: 1e6, megs: 1e6, megacycles: 1e6 };
+  function toHz(num3, unit) {
+    if (!num3) return null;
+    let hz;
+    if (unit && UNIT_HZ[unit]) hz = num3.value * UNIT_HZ[unit];
+    else if (num3.decimal) hz = num3.value < 60 ? num3.value * 1e6 : num3.value * 1e3;
+    else if (num3.value <= 60) hz = num3.value * 1e6;
+    else if (num3.value >= 100 && num3.value <= 6e4) hz = num3.value * 1e3;
+    else hz = num3.value;
+    hz = Math.round(hz);
+    return hz >= 1e5 && hz <= 6e7 ? hz : null;
+  }
+  var MODE_WORDS = [
+    [/\b(upper side ?band|upper|u s b|usb)\b/, "USB"],
+    [/\b(lower side ?band|lower|l s b|lsb)\b/, "LSB"],
+    [/\b(c w r|cw r|cw reverse|reverse c w)\b/, "CW-R"],
+    [/\b(c w|cw|morse|see double you)\b/, "CW"],
+    [/\b(rade|raid|ray dee|freedv|free d v|digital voice)\b/, "RADE"],
+    [/\b(r t t y|rtty|teletype|ritty)\b/, "RTTY"],
+    [/\b(data|digital|ft ?8|f t 8|u s b d|usb d)\b/, "USB-D"],
+    [/\b(a m|am|amplitude modulation)\b/, "AM"],
+    [/\b(f m|fm|frequency modulation)\b/, "FM"]
+  ];
+  var SWITCHES = [
+    [/\b(noise reduction|n r|nr)\b/, "nr", "noise reduction"],
+    [/\b(noise blanker|blanker|n b|nb)\b/, "nb", "noise blanker"],
+    [/\b(auto(matic)? notch|a notch)\b/, "anf", "automatic notch"],
+    [/\b(manual notch|notch)\b/, "notch", "manual notch"],
+    [/\b(attenuator|att)\b/, "att", "attenuator"],
+    [/\b(pre ?amp(lifier)?|preamp)\b/, "pre", "preamplifier"],
+    [/\bsplit\b/, "split", "split"],
+    [/\b(monitor|moni)\b/, "moni", "monitor"],
+    [/\b(tuner|a t u|atu)\b/, "tuner", "tuner"],
+    [/\b(vox|vocks)\b/, "vox", "vox"],
+    [/\b(break in|bk in)\b/, "bkin", "break in"],
+    [/\b(rit)\b/, "rit", "R I T"],
+    [/\b(xit)\b/, "xit", "X I T"]
+  ];
+  function VOL(t) {
+    const thing = /\b(volume|sound|audio|loudness|speakers?|loudspeakers?|a f gain|af gain)\b/.test(t), set = t.match(/\b(?:volume|sound|loudness)(?: level)?(?: up| down)?(?: to| at)? (.+)$/) || t.match(/^(?:turn|set|put) it(?: up| down)? to (.+)$/);
+    if (set) {
+      if (/^(full|max|maximum)$/.test(set[1])) return { set: 1 };
+      if (/^half$/.test(set[1])) return { set: 0.5 };
+      const w = set[1].replace(/ ?percent$/, "").split(" "), n = readNumber(w);
+      if (n && n.end === w.length && n.value >= 0 && n.value <= 100) return { set: n.value / 100 };
+    }
+    const lots = /\b(a lot|lots|much|way)\b/.test(t), bit = /\b(a bit|a little|slightly|a touch)\b/.test(t), step = lots ? 0.25 : bit ? 0.05 : 0.1, it = /^(?:turn|bring) (?:it |that )?(?:right )?(?:up|down)(?: it| that)?\b/.test(t) || /^(?:turn|bring) (?:it|that) (?:right )?(?:up|down)\b/.test(t), sub = /^(?:turn|bring) (?:up|down) |^(?:turn|bring) .* (?:up|down)\b/.test(t) && /\b(receiver|v ?f ?o|b ?f ?o)\b/.test(t);
+    if (/\b(louder|more volume|too quiet|speak up)\b/.test(t) || (thing || it || sub) && /\b(up|increase|raise|more)\b/.test(t)) return { delta: step };
+    if (/\b(quieter|softer|less volume|too loud)\b/.test(t) || (thing || it || sub) && /\b(down|decrease|reduce|lower|less)\b/.test(t)) return { delta: -step };
+    return null;
+  }
+  function parseCommand(text) {
+    const t = normalise(text);
+    if (!t) return null;
+    const w = t.split(" ");
+    const has = (re) => re.test(t);
+    if (/^(stop|stop stop|emergency stop|stop transmitting)$/.test(t)) return { type: "stop" };
+    {
+      const m = t.match(/^(?:turn |switch )?(?:the )?(?:spoken answers?|voice answers?|voice confirmations?|confirmations?|answers?) (on|off)$/);
+      if (m) return { type: "speak", on: m[1] === "on" };
+    }
+    if (has(/\b(stop listening|voice off|go to sleep|sleep|that s all)\b/)) return { type: "voiceOff" };
+    if (has(/\b(help|what can i say|commands)\b/)) return { type: "help" };
+    if (has(/^(undo|go back|back|cancel|previous)\b/)) return { type: "undo" };
+    if (has(/\b(what s the time|what is the time|time)\b/) && !has(/\d/)) return { type: "time" };
+    if (has(/\b(what s the frequency|what is the frequency|what frequency|where am i|status|report|read back|frequency please)\b/) || t === "frequency") return { type: "report" };
+    if (has(/^(transmit|send|key up|key|go|talk)$/) || has(/^start (transmitting|transmit|over)$/)) return { type: "tx", on: true };
+    if (has(/^(receive|listen|over|stand ?by|unkey|end over|back to receive|rx)$/)) return { type: "tx", on: false };
+    if (has(/\b(mute|silence|quiet please)\b/) && !has(/\bun ?mute\b/)) return { type: "mute", on: true };
+    if (has(/\b(un ?mute|sound on)\b/)) return { type: "mute", on: false };
+    const V = "(?:v ?f ?o|b ?f ?o|v ?f|vio|fio|v ?s ?o)", LET = { a: "A", eh: "A", ay: "A", hey: "A", alpha: "A", alfa: "A", one: "A", main: "A", b: "B", be: "B", bee: "B", bea: "B", bravo: "B", two: "B", sub: "B" }, L_ = Object.keys(LET).join("|");
+    const vfoB = new RegExp("\\b(?:" + V + " ?(?:b|be|bee|bea|bravo|two|sub)|(?:second|sub|other) (?:receiver|v ?f ?o))\\b");
+    {
+      const vol = VOL(t);
+      if (vol) return vfoB.test(t) ? { type: "subVolume", ...vol } : { type: "volume", ...vol };
+    }
+    {
+      const m = t.match(new RegExp("^(?:(?:switch|change|go|use|select|take|set|turn)(?: over)?(?: to| on)? )?(?:the )?" + V + " ?(" + L_ + ")$"));
+      if (m) return { type: "vfo", vfo: LET[m[1]] };
+    }
+    if (has(new RegExp("^(?:(?:switch|change|go|use|select|swap)(?: over)?(?: to)? )?(?:the )?(?:other|change|switch) " + V + "s?$")) || has(new RegExp("^(?:change|switch|toggle) (?:the )?" + V + "s?$"))) return { type: "vfo", vfo: "other" };
+    if (has(/^(ask|ask (the )?(ai|a i|computer)|what( i| )?s (that|this)( signal| noise| sound)?|what (signal|noise|sound)( is|s) (that|this)|identify( (that|this|it))?( signal)?|what is (that|this)( signal| noise| sound)?)$/)) return { type: "ask" };
+    {
+      const m = t.match(/^(squelch|r f gain|rf gain|key speed|keyer speed|speed|side ?tone|pitch)(?: to| at)? (.+)$/);
+      if (m) {
+        const id = /squelch/.test(m[1]) ? "sql" : /gain/.test(m[1]) ? "rf" : /speed/.test(m[1]) ? "cwSpeed" : "cwPitch", w2 = m[2].replace(/ ?(percent|words per minute|words a minute|w p m|wpm|hertz|hz)$/, "").split(" "), n = readNumber(w2), pc = id === "sql" || id === "rf";
+        if (pc && /^(open|off)$/.test(m[2])) return { type: "knob", id, set: id === "rf" ? 1 : 0 };
+        if (/^(up|higher|faster|more)$/.test(m[2])) return { type: "knob", id, delta: 1 };
+        if (/^(down|lower|slower|less)$/.test(m[2])) return { type: "knob", id, delta: -1 };
+        if (n && n.end === w2.length) {
+          const v = n.value;
+          if (pc && v >= 0 && v <= 100) return { type: "knob", id, set: v / 100 };
+          if (id === "cwSpeed" && v >= 5 && v <= 60) return { type: "knob", id, set: v };
+          if (id === "cwPitch" && v >= 300 && v <= 1e3) return { type: "knob", id, set: v };
+        }
+      }
+    }
+    {
+      const m = t.match(/^(?:open|show)(?: me)?(?: the)? (log|log ?book|c w|cw|morse|digital|settings|memories|memory list|frequency pad|key ?pad|sound|audio|scope settings|pactor|winlink)(?: window| page| list)?$/);
+      if (m) return { type: "open", id: { log: "log", logbook: "log", "log book": "log", "c w": "cw", cw: "cw", morse: "cw", digital: "digi", settings: "menu", memories: "mrcl", "memory list": "mrcl", "frequency pad": "keypad", keypad: "keypad", "key pad": "keypad", sound: "audio", audio: "audio", "scope settings": "scope", pactor: "pactor", winlink: "pactor" }[m[1]], name: m[1] };
+    }
+    if (has(/^(?:sound|radio sound|(?:the )?sound (?:of|from) the radio|(?:listen to|hear) the radio|receiver sound|i (?:cannot|can not|can t|don t) hear the radio)$/)) return { type: "rxsound" };
+    if (has(/^close(?: the)?(?: window| page| that| it)?$/)) return { type: "close" };
+    {
+      const m = t.match(/^zoom (in|out)$/);
+      if (m) return { type: "zoom", dir: m[1] === "in" ? 1 : -1 };
+    }
+    {
+      const m = t.match(/^(?:turn )?(?:dual|second) (?:receive|receiver|rx|r x)(?: (on|off))?$/);
+      if (m) return { type: "dual", on: m[1] ? m[1] === "on" : null };
+    }
+    if (has(/\b(swap|a b swap|exchange)\b/)) return { type: "press", id: "swap", say: "VFOs swapped" };
+    if (has(/\b(a equals b|a to b|copy vfo|equalise)\b/)) return { type: "press", id: "aeqb", say: "A copied to B" };
+    if (has(/\b(un ?lock)\b/) && !has(/\block\b/) || has(/\bunlock\b/)) return { type: "switch", id: "lock", name: "lock", on: false };
+    if (has(/^lock( dial)?( on)?$/)) return { type: "switch", id: "lock", name: "lock", on: true };
+    {
+      const m = t.match(/\ba ?g ?c (fast|medium|slow|off)\b/);
+      if (m) return { type: "agc", speed: m[1] };
+    }
+    {
+      const m = t.match(/^(store|save|write) (memory|this|it)( (.*))?$/) || t.match(/^memory (store|save|write)$/);
+      if (m) return { type: "memStore" };
+    }
+    {
+      const m = t.match(/^(memory|channel|recall memory|recall) (.+)$/);
+      if (m) {
+        const n = readNumber(m[2].split(" "));
+        if (n && n.value >= 1 && n.value <= 500 && !n.decimal) return { type: "memRecall", ch: n.value };
+      }
+    }
+    {
+      const m = t.match(/^step (.+)$/);
+      if (m) {
+        const ws = m[1].split(" "), n = readNumber(ws);
+        if (n) {
+          const u = ws[n.end] || "";
+          const hz = Math.round(n.value * (UNIT_HZ[u] || 1));
+          if (hz >= 1 && hz <= 1e5) return { type: "step", hz };
+        }
+      }
+    }
+    {
+      const m = t.match(/^filter (narrow|wide|normal|medium|(.+))$/);
+      if (m) {
+        if (m[2]) {
+          const ws = m[2].split(" "), n = readNumber(ws);
+          if (n) {
+            const u = ws[n.end] || "";
+            const hz = Math.round(n.value * (UNIT_HZ[u] || 1));
+            if (hz >= 50 && hz <= 4e3) return { type: "filter", hz };
+          }
+        } else return { type: "filter", preset: m[1] };
+      }
+    }
+    {
+      const m = t.match(/^(up|down|higher|lower)( (.*))?$/);
+      if (m && !(m[1] === "lower" && has(/side ?band/))) {
+        const dir = m[1] === "up" || m[1] === "higher" ? 1 : -1;
+        if (!m[3]) return { type: "tune", steps: dir };
+        const ws = m[3].split(" "), n = readNumber(ws);
+        if (n) {
+          const u = ws[n.end] || "", hz = Math.round(n.value * (UNIT_HZ[u] || (n.value < 10 && !n.decimal ? 1e3 : 1)));
+          if (hz >= 1 && hz <= 1e6) return { type: "tune", hz: dir * hz };
+        }
+        if (/^(a bit|a little|one step|step)$/.test(m[3])) return { type: "tune", steps: dir };
+      }
+    }
+    {
+      const m = t.match(/(?:^|\b)(?:band )?(.+?) ?(?:metres|meters|metre|meter|m)(?: band)?$/) || t.match(/^band (.+)$/);
+      if (m) {
+        const n = readNumber(normalise(m[1]).replace(/^the /, "").split(" "));
+        if (n && BANDS2.includes(String(n.value))) return { type: "band", band: String(n.value) };
+      }
+    }
+    {
+      const on = /\b(on|in)$/.test(t) ? true : /\b(off|out)$/.test(t) ? false : null;
+      const core = t.replace(/^(turn|switch|set|put) (the )?/, "").replace(/^the /, "").replace(/ (on|in|off|out)$/, "");
+      for (const [re, id, name] of SWITCHES) if (new RegExp("^(?:" + re.source.replace(/\\b/g, "") + ")$").test(core)) return { type: "switch", id, name, on };
+    }
+    {
+      const core = t.replace(/^(mode|set mode|change mode|switch|switch to|go to|change to)( to)? /, "").replace(/ mode$/, "");
+      for (const [re, mode] of MODE_WORDS) if (new RegExp("^(?:" + re.source.replace(/\\b/g, "") + ")$").test(core)) return { type: "mode", mode };
+    }
+    {
+      const ws = t.replace(/^(frequency|freq|tune to|tune|go to|goto|qsy to|qsy|change to|set)( to)? /, "").split(" "), n = readNumber(ws);
+      if (n && n.end >= ws.length - 1) {
+        const u = ws[n.end];
+        if (n.end === ws.length || UNIT_HZ[u]) {
+          const hz = toHz(n, u);
+          if (hz) return { type: "freq", hz };
+        }
+      }
+    }
+    return null;
+  }
+  function findCommand(text, { armed = false, transmitting = false } = {}) {
+    const t = normalise(text);
+    if (!t) return null;
+    if (armed && !/^(radio|radios|radial)\b/.test(t)) {
+      const c = parseCommand(t);
+      if (c || t.split(" ").length > 3) return { heard: t, cmd: c, forUs: true };
+    }
+    const w = t.split(" "), i = w.findIndex((x) => x === CALL_WORD || x === "radios" || x === "radial");
+    if (i >= 0) {
+      const rest = w.slice(i + 1).join(" ").replace(/^(please|now) /, "").replace(/ please$/, "");
+      if (!rest) return { callOnly: true };
+      return { heard: rest, cmd: parseCommand(rest), forUs: i === 0 || i === 1 && /^(hey|ok|okay|hello|hi|dear|and|now|so|please|well)$/.test(w[0]) };
+    }
+    if (/^(stop|stop stop|emergency stop)$/.test(t)) return { heard: t, cmd: { type: "stop" } };
+    if (transmitting && /^(receive|stop transmitting|end over|over)$/.test(t)) return { heard: t, cmd: { type: "tx", on: false } };
+    if (armed) return { heard: t, cmd: parseCommand(t), forUs: true };
+    return null;
+  }
+  var MODE_SAY = { USB: "upper sideband", LSB: "lower sideband", CW: "C W", "CW-R": "C W reverse", AM: "A M", FM: "F M", DATA: "data", "USB-D": "data, upper sideband", "LSB-D": "data, lower sideband", RTTY: "R T T Y", RADE: "RADE digital voice" };
+  var modeSay = (m) => MODE_SAY[m] || m;
+  function freqSay(hz) {
+    let s = (hz / 1e6).toFixed(6).replace(/0+$/, "");
+    const [a, b] = s.split(".");
+    return a + "." + (b || "").padEnd(3, "0");
+  }
+  var AI_LIST = [
+    ["<band> metres   (160 80 60 40 30 20 17 15 12 10 6)", "40 metres"],
+    ["frequency <kHz>", "frequency 7074"],
+    ["upper sideband"],
+    ["lower sideband"],
+    ["CW"],
+    ["CW reverse"],
+    ["AM"],
+    ["FM"],
+    ["data   (FT8 and other digital modes, upper sideband)", "data"],
+    ["RTTY"],
+    ["RADE   (digital voice)", "RADE"],
+    ["up <hertz>", "up 500"],
+    ["down <hertz>", "down 1000 hertz"],
+    ["step <hertz>", "step 100"],
+    ["undo   (back to the last frequency and mode)", "undo"],
+    ["volume <0 to 100>", "volume 30"],
+    ["volume up"],
+    ["volume down"],
+    ["turn the volume down a bit"],
+    ["turn the volume up a lot"],
+    ["mute"],
+    ["unmute"],
+    ["vfo alpha"],
+    ["vfo bravo"],
+    ["other vfo"],
+    ["swap   (exchange VFO A and B)", "swap"],
+    ["a to b   (copy A to B)", "a to b"],
+    ["split on"],
+    ["split off"],
+    ["dual receiver on   (hear both VFOs)", "dual receiver on"],
+    ["dual receiver off"],
+    ["vfo b volume <0 to 100>", "vfo b volume 50"],
+    ["filter narrow"],
+    ["filter normal"],
+    ["filter wide"],
+    ["filter <hertz>", "filter 500"],
+    ["noise reduction on"],
+    ["noise reduction off"],
+    ["noise blanker on   (against clicks and pulses)", "noise blanker on"],
+    ["noise blanker off"],
+    ["automatic notch on   (against whistles)", "automatic notch on"],
+    ["automatic notch off"],
+    ["attenuator on"],
+    ["attenuator off"],
+    ["preamp on"],
+    ["preamp off"],
+    ["agc fast"],
+    ["agc medium"],
+    ["agc slow"],
+    ["squelch <0 to 100>", "squelch 20"],
+    ["squelch open"],
+    ["rf gain <0 to 100>", "rf gain 80"],
+    ["rit on"],
+    ["rit off"],
+    ["lock"],
+    ["unlock"],
+    ["key speed <words per minute>", "key speed 18"],
+    ["pitch <300 to 1000>", "pitch 650"],
+    ["memory <number>", "memory 3"],
+    ["store memory"],
+    ["zoom in"],
+    ["zoom out"],
+    ["open log"],
+    ["open cw   (Morse reader and keyer)", "open cw"],
+    ["open digital"],
+    ["open settings"],
+    ["open memories"],
+    ["open frequency pad"],
+    ["open sound"],
+    ["open winlink"],
+    ["open pactor"],
+    ["close window"],
+    ["what frequency   (reads it out)", "what frequency"],
+    ["time"],
+    ["what is that signal   (listens and says what kind of signal it is)", "what is that signal"],
+    ["spoken answers on"],
+    ["spoken answers off   (he wants them in writing only)", "spoken answers off"],
+    ["radio sound   (he cannot hear the radio: chooses its sound card, MUTE off, volume up if it is down)", "radio sound"],
+    ["help"],
+    ["stop listening"]
+  ];
+  var aiMay = (c) => !!c && ["band", "freq", "mode", "tune", "step", "undo", "volume", "subVolume", "mute", "vfo", "press", "switch", "dual", "filter", "agc", "knob", "memRecall", "memStore", "zoom", "open", "close", "report", "time", "ask", "help", "voiceOff", "rxsound", "speak"].includes(c.type) && !(c.type === "switch" && ["vox", "tuner", "bkin", "moni"].includes(c.id)) && !(c.type === "press" && !["swap", "aeqb"].includes(c.id));
+  var HELP_LINES = [
+    "Radio, forty metres",
+    "Radio, seven oh seven four",
+    "Radio, upper sideband  \xB7  C W  \xB7  data  \xB7  RADE",
+    "Radio, up five hundred  \xB7  down one k",
+    "Radio, turn down the volume  \xB7  volume thirty  \xB7  mute",
+    "Radio, V F O bravo  \xB7  V F O alpha",
+    "Radio, what is that signal?",
+    'TALK key: the same without "Radio", and the receiver is quiet',
+    "Radio, open log  \xB7  zoom in  \xB7  squelch twenty",
+    "Radio, noise reduction on  \xB7  filter narrow",
+    "Radio, memory three  \xB7  store memory",
+    "Radio, what frequency?  \xB7  time  \xB7  radio sound  \xB7  spoken answers off / on",
+    "Radio, transmit  \xB7  receive",
+    "Radio, undo  \xB7  stop listening",
+    'Stop \u2013 always, without "Radio"'
+  ];
+
+  // src/ai/ask.js
+  var MIN = 4;
+  var MAX = 15;
+  var KHZ = (f) => (f / 1e3).toFixed(2) + " kHz";
+  var SYSTEM = `You help a radio amateur at a short-wave receiver to find out what he is hearing. You get a clip of the sound, a picture of its waterfall, the frequency, the mode and MEASURED FACTS from a signal analyser.
+The measured facts are right. Your own impression of the sound may be wrong. Never name a kind of signal that contradicts a measured fact, and do not claim to hear or see something that the facts exclude.
+What fits what: speech rhythm: voice in SSB, AM or FM. One tone switched on and off: Morse. Two tones one at a time, about 170 Hz apart: amateur RTTY; 450 or 850 Hz apart: commercial or military teletype. About 50 Hz wide with several tones very close together: FT8, near 1840, 3573, 7074, 10136, 14074, 18100, 21074, 24915, 28074 kHz; about 90 Hz wide: FT4. About 30 to 60 Hz wide, one tone with its phase keyed: PSK31. About 6 Hz wide on a WSPR frequency: WSPR. Eight tones one at a time, 250 Hz apart from 750 to 2500 Hz, 8 ms each: ALE. An even block about 2 to 3 kHz wide without tones: a military or Pactor data modem, or digital speech. A tone sweeping between about 1500 and 2300 Hz, line by line: weather fax or SSTV. Regular pulses 5 to 100 times a second over the whole width: over-the-horizon radar or an electric fence. One steady carrier: a broadcast carrier, a beacon or a tuning transmitter. Several steady lines AT THE SAME TIME with equal spacing, or buzzing at 50, 100 or 120 a second: local interference from electronics such as switching power supplies, screens, USB devices or solar inverters.
+If the facts say that nothing stands out, say that there is only noise. If nothing fits, say "I don't know" and say what was measured. Never invent or complete callsigns, names or words; mark what is unsure with [?].
+Answer in plain English in at most three short sentences, without lists or markdown, because it is read aloud. Say first what it most likely is, then the reason, then how sure you are: fairly sure, a guess, or don't know.`;
+  var SAID = "What is being said or sent in this clip? Write it down as heard, in its own language, and add the English meaning if it is another language. If it is not speech, or too weak to understand, say exactly that and do not guess.";
+  var WHAT = "What is this signal?";
+  var CHOOSE = `You are the voice control of an amateur radio program. The operator said something that the program did not understand. Choose what he wants from the LIST and answer with JSON only, no other text:
+{"do": ["phrase", ...], "say": "..."}
+"do": one to five phrases, exactly as in the LIST, in the order to carry them out; replace <...> by a number in digits and leave out the remarks in brackets. Use the fewest that do what he wants. If nothing in the list fits, leave it empty.
+"say": empty if the phrases say it all. If he asks something about the radio, answer from the STATE in one short sentence, or say in one short sentence what cannot be done. It is read aloud.
+What he said comes from speech recognition and often has wrong words that only sound alike (for example "be a photo bee" for "VFO B", "forty meet us" for "40 metres"); think of what an operator would say. If you cannot tell, or it sounds like talk between other people, use {"do": [], "say": ""}.
+You cannot transmit, key the transmitter, tune the antenna or switch VOX. If he asks for that, say: Please say Radio, transmit, or use the button.
+Filters: FT8, data and RADE need "filter wide", voice "filter normal", CW "filter narrow". When you change to another kind of signal and the filter in the STATE does not suit it, add the filter phrase.
+Usual frequencies in kHz: FT8 1840 3573 7074 10136 14074 18100 21074 24915 28074; CW is in the lower part of each band; lower sideband below 10 MHz and upper sideband above it for voice.
+
+LIST:
+${AI_LIST.map((q) => q[0]).join("\n")}`;
+  var AskAI = class {
+    constructor(app, panel) {
+      this.app = app;
+      this.panel = panel;
+      this.state = "off";
+      this.since = performance.now();
+      this.key = null;
+      this.run = 0;
+      if (/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) fetch("/ai/status").then((r) => r.ok ? r.json() : null).then((s) => {
+        if (s && s.ai) this.enable(s);
+      }).catch(() => {
+      });
+    }
+    enable(s) {
+      if (this.box) return;
+      this.key = s.key;
+      const p = this.panel, el2 = document.createElement("div");
+      this.state = "idle";
+      const col = p.$("vkeys");
+      p.B("vkeys", "askai", "ASK AI", "gold");
+      col.style.height = "291px";
+      p.buttons.talk.el.after(p.buttons.askai.el);
+      col.classList.add("eight");
+      el2.id = "askBox";
+      el2.hidden = true;
+      el2.innerHTML = '<div class="rrow" id="askHd"><b id="askTitle"></b></div><div id="askText"></div><div id="askFacts"></div><div class="rrow" id="askKeys"></div>';
+      p.rig.querySelector("aside").append(el2);
+      this.box = el2;
+      p.B("askHd", "askclose", "\u2715");
+      p.B("askKeys", "asksay", "WHAT IS SAID?");
+      p.B("askKeys", "askquiet", "QUIET");
+      this.last = "";
+      setInterval(() => this.watch(), 100);
+    }
+    /** what is heard now belongs to the dial only since it last moved, the mode last changed, the sound came on or the transmitter went off */
+    watch() {
+      const A = this.app, k = A.radio.freq + A.radio.state.mode + A.audio.source + A.tx.phase;
+      if (k !== this.last) {
+        this.last = k;
+        this.since = performance.now();
+      }
+      if (this.state !== "listen") return;
+      const have = (performance.now() - this.since) / 1e3 - 0.4;
+      if (A.tx.phase !== "rx" || A.audio.source === "none") return this.show("Stopped: there is no received sound at the moment.", "idle");
+      if (have >= MIN) this.go(Math.min(MAX, have));
+      else this.put("askText", "Listening \u2026 " + Math.max(1, Math.ceil(MIN - have)) + "\nPlease leave the dial still for a moment.");
+    }
+    /** VOICE: what was heard, the list of commands and the state of the radio → { do: [phrases of the list], say } */
+    async command(heard) {
+      const A = this.app, r = A.radio, st = r.state, s = A.settings, pc = (v) => v == null ? "unknown" : Math.round(v * 100), on = (v) => v ? "on" : "off", k = (id) => {
+        const d = A.knobDef(id);
+        return A.knobVals[id] ?? (d && d.get());
+      }, sub = A.subInfo();
+      const state = [
+        `Radio: ${r.profile.name}, ${r.connected ? "connected" : "NOT connected"}`,
+        `VFO ${st.vfo} in use, A ${KHZ(st.freqA)}, B ${KHZ(st.freqB)}, mode ${A.rade && A.rade.active ? "RADE" : st.mode}, step ${s.get("step")} Hz, dial ${st.lock || A.local.lock ? "LOCKED" : "free"}, split ${on(st.split)}, RIT ${on(st.rit)}`,
+        `Sound: ${A.audio.source === "none" ? "NOT switched on (press LISTEN)" : "running, from " + (A.micIn ? "a microphone, not from the radio" : A.audio.deviceLabel)}, mute ${on(A.local.mute)}, volume ${pc(k("af"))}, squelch ${pc(k("sql"))} (0 is open), RF gain ${pc(k("rf"))}`,
+        `Filter ${s.get("audio").bp ? Math.round(s.get("audio").bpWidth) + " Hz" : "wide"}, dual receiver ${on(sub && sub.dual)}, scope zoom ${s.get("spectrum").zoom || 1}, key speed ${Math.round(k("cwSpeed") || 0)}, CW pitch ${Math.round(k("cwPitch") || 0)}`,
+        st.sDb != null ? `S-meter ${st.sDb <= 0 ? "S" + Math.max(0, Math.round((st.sDb + 54) / 6)) : "S9 +" + Math.round(st.sDb) + " dB"}` : "",
+        `Open window: ${A.win.stack.length ? A.win.stack[A.win.stack.length - 1].dataset.n || "yes" : "none"}`
+      ].filter(Boolean).join("\n");
+      try {
+        const q = await fetch("/ai/ask", { method: "POST", signal: AbortSignal.timeout(12e3), headers: { "Content-Type": "application/json" }, body: JSON.stringify({ system: CHOOSE, text: "STATE:\n" + state + "\n\nHE SAID (the recogniser's guesses, best first):\n" + heard.slice(0, 4).map((h) => "- " + h.slice(0, 200)).join("\n") }) }), a = await q.json();
+        if (a.error) return a;
+        const m = a.text.match(/\{[\s\S]*\}/);
+        if (!m) return { do: [], say: "" };
+        return JSON.parse(m[0]);
+      } catch (e) {
+        return { error: e.name === "TimeoutError" ? "The AI took too long. Please say it again." : e instanceof SyntaxError ? "The answer of the AI could not be read. Please say it again." : "The local server does not answer. Is the black window still open?" };
+      }
+    }
+    lamp(id) {
+      return { on: id === "askai" && (this.state === "listen" || this.state === "wait"), enabled: id !== "asksay" || this.state === "idle" && !!this.clip };
+    }
+    put(id, t) {
+      const e = this.panel.$(id);
+      if (e.textContent !== t) e.textContent = t;
+    }
+    show(t, state) {
+      this.box.hidden = false;
+      this.put("askText", t);
+      if (state) this.state = state;
+    }
+    press(id) {
+      if (!this.box) return;
+      const A = this.app;
+      if (id === "askclose") {
+        this.run++;
+        this.state = "idle";
+        this.box.hidden = true;
+        return this.quiet();
+      }
+      if (id === "askquiet") return this.quiet();
+      if (id === "asksay") {
+        if (this.clip && this.state === "idle") this.send(SAID, this.clip);
+        return;
+      }
+      if (this.state === "wait") return;
+      this.quiet();
+      this.put("askFacts", "");
+      this.put("askTitle", "ASK AI");
+      if (A.audio.source === "none") return this.show("There is no sound from the radio yet. Press LISTEN first.", "idle");
+      if (A.tx.phase !== "rx") return this.show("The radio is transmitting. Ask again on receive.", "idle");
+      this.clip = null;
+      this.show("Listening \u2026", "listen");
+      this.watch();
+    }
+    quiet() {
+      try {
+        speechSynthesis.cancel();
+      } catch (e) {
+      }
+    }
+    async go(secs) {
+      const A = this.app, run = ++this.run, st = A.radio.state, f = A.radio.freq;
+      this.state = "wait";
+      this.put("askTitle", KHZ(f) + "  " + st.mode);
+      this.put("askText", "Measuring \u2026");
+      try {
+        const { d, fs } = await A.audio.clip(secs), low = await this.rate(d, fs, 8e3), wave = await this.rate(d, fs, 16e3), m = await this.measure(low);
+        if (run !== this.run) return;
+        const sp = A.spectrum, view = A.tft.view, band = sp.source === "iq" && view ? { png: A.tft.wf.toDataURL("image/png").split(",")[1], text: `Second picture: the waterfall of the band from ${KHZ(view.fLo)} (left) to ${KHZ(view.fHi)} (right), newest line at the top; the dial is at ${KHZ(f)}.` } : null;
+        const cw = A.win.cwStat && A.win.cwStat.conf > 0.5 && A.win.cwText ? A.win.cwText.trim().slice(-60) : "", rtty = A.rtty.active;
+        const about = [
+          `Frequency on the dial: ${KHZ(f)}${/CW/.test(st.mode) ? "" : " (the sound frequencies count from there)"}. Mode of the receiver: ${st.mode}. Time: ${(/* @__PURE__ */ new Date()).toISOString().slice(0, 16).replace("T", " ")} UTC. Radio: ${A.radio.profile.name}.`,
+          "MEASURED FACTS:\n" + m.text,
+          cw ? `The program's own Morse decoder reads with good confidence: "` + cw + '".' : "",
+          rtty ? "The RTTY decoder is switched on." : "",
+          "First picture: the waterfall of the sound, 0 Hz (left) to 4000 Hz (right), time from top to bottom.",
+          band ? band.text : ""
+        ].filter(Boolean).join("\n");
+        this.clip = { about, audio: b64(wav(wave, 16e3)), images: [picture(low), ...band ? [band.png] : []], facts: m.text };
+        this.put("askFacts", "MEASURED\n" + m.text);
+        await this.send(WHAT, this.clip);
+      } catch (e) {
+        if (run === this.run) this.show("That did not work: " + (e && e.message || e), "idle");
+      }
+    }
+    async send(question, c) {
+      const run = ++this.run;
+      this.state = "wait";
+      this.put("askText", "Asking the AI \u2026");
+      this.quiet();
+      let a;
+      try {
+        const r = await fetch("/ai/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ system: SYSTEM, text: c.about + "\n\nQUESTION: " + question, audio: c.audio, images: c.images }) });
+        a = await r.json();
+      } catch (e) {
+        a = { error: "The local server does not answer. Is the black window still open?" };
+      }
+      if (run !== this.run) return;
+      this.show(a.error || a.text, "idle");
+      if (!a.error) this.app.voice.say(a.text.replace(/\[\?\]/g, " unsure "), false, true);
+    }
+    async rate(d, fs, to) {
+      const n = Math.round(d.length * to / fs), o = new OfflineAudioContext(1, n, to), b = o.createBuffer(1, d.length, fs), s = o.createBufferSource();
+      b.copyToChannel(d, 0);
+      s.buffer = b;
+      s.connect(o.destination);
+      s.start();
+      return (await o.startRendering()).getChannelData(0);
+    }
+    /** measured beside the main program, so the dial and the scope do not stop for it */
+    measure(x) {
+      return new Promise((ok, bad) => {
+        const w = new Worker("data:text/javascript;charset=utf-8," + encodeURIComponent(measure_default + "\nonmessage = e => { const r = measure(e.data); postMessage({ text: facts(r) }); };")), t = setTimeout(() => {
+          w.terminate();
+          bad(new Error("the measurement took too long"));
+        }, 15e3);
+        w.onmessage = (e) => {
+          clearTimeout(t);
+          w.terminate();
+          ok(e.data);
+        };
+        w.onerror = (e) => {
+          clearTimeout(t);
+          w.terminate();
+          bad(new Error("the measurement failed (" + e.message + ")"));
+        };
+        w.postMessage(x);
+      });
+    }
+  };
+  function wav(x, fs) {
+    let p = 1e-6;
+    for (const v of x) p = Math.max(p, Math.abs(v));
+    const g = Math.min(200, 0.8 / p) * 32767, n = x.length, b = new DataView(new ArrayBuffer(44 + n * 2)), t = (o, s) => {
+      for (let i = 0; i < s.length; i++) b.setUint8(o + i, s.charCodeAt(i));
+    };
+    t(0, "RIFF");
+    b.setUint32(4, 36 + n * 2, true);
+    t(8, "WAVEfmt ");
+    b.setUint32(16, 16, true);
+    b.setUint16(20, 1, true);
+    b.setUint16(22, 1, true);
+    b.setUint32(24, fs, true);
+    b.setUint32(28, fs * 2, true);
+    b.setUint16(32, 2, true);
+    b.setUint16(34, 16, true);
+    t(36, "data");
+    b.setUint32(40, n * 2, true);
+    for (let i = 0; i < n; i++) b.setInt16(44 + i * 2, x[i] * g, true);
+    return new Uint8Array(b.buffer);
+  }
+  function b64(u) {
+    let s = "";
+    for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768));
+    return btoa(s);
+  }
+  function picture(x) {
+    const c = document.createElement("canvas"), N = 512, H = 300, W = 1e3;
+    c.width = W;
+    c.height = H + 24;
+    const g = c.getContext("2d"), rows = [], all2 = [], cs = new Float32Array(N), sn = new Float32Array(N);
+    for (let i = 0; i < N; i++) {
+      cs[i] = Math.cos(2 * Math.PI * i / N);
+      sn[i] = Math.sin(2 * Math.PI * i / N);
+    }
+    for (let r = 0; r < H; r++) {
+      const re = new Float32Array(N), im2 = new Float32Array(N), o = Math.floor(r / H * Math.max(0, x.length - N));
+      for (let i = 0; i < N; i++) re[i] = (x[o + i] || 0) * (0.5 - 0.5 * cs[i]);
+      for (let i = 1, j = 0; i < N; i++) {
+        let b = N >> 1;
+        for (; j & b; b >>= 1) j ^= b;
+        j ^= b;
+        if (i < j) {
+          const t = re[i];
+          re[i] = re[j];
+          re[j] = t;
+        }
+      }
+      for (let l = 2; l <= N; l <<= 1) for (let i = 0, h = l >> 1, st = N / l; i < N; i += l) for (let k = 0; k < h; k++) {
+        const a = i + k, b = a + h, wr = cs[k * st], wi = -sn[k * st], p = re[b] * wr - im2[b] * wi, q = re[b] * wi + im2[b] * wr;
+        re[b] = re[a] - p;
+        im2[b] = im2[a] - q;
+        re[a] += p;
+        im2[a] += q;
+      }
+      const d = new Float32Array(N / 2);
+      for (let k = 0; k < N / 2; k++) {
+        d[k] = 10 * Math.log10(re[k] ** 2 + im2[k] ** 2 + 1e-14);
+        all2.push(d[k]);
+      }
+      rows.push(d);
+    }
+    all2.sort((a, b) => a - b);
+    const lo = all2[Math.floor(all2.length * 0.4)], hi = Math.max(lo + 20, all2[Math.floor(all2.length * 0.998)]), im = g.createImageData(W, H);
+    for (let r = 0; r < H; r++) for (let q = 0; q < W; q++) {
+      const v = Math.max(0, Math.min(1, (rows[r][Math.floor(q / W * N / 2)] - lo) / (hi - lo))), i = 4 * (r * W + q);
+      im.data[i] = 255 * Math.max(0, 2 * v - 0.7);
+      im.data[i + 1] = 357 * v * v;
+      im.data[i + 2] = 38 + 408 * v * (1 - v) + 255 * v * v;
+      im.data[i + 3] = 255;
+    }
+    g.fillRect(0, 0, W, c.height);
+    g.putImageData(im, 0, 0);
+    g.fillStyle = "#fff";
+    g.font = "15px Arial";
+    for (let f = 500; f < 4e3; f += 500) {
+      g.fillRect(f / 4e3 * W, H, 1, 5);
+      g.fillText(f + " Hz", f / 4e3 * W - 22, H + 19);
+    }
+    return c.toDataURL("image/png").split(",")[1];
+  }
 
   // src/flat/panel.js
   var TINT = { amber: "#ffb54d", icy: "#69e7ff", emerald: "#55f9a0", white: "#d9faff", analogue: "#ffe6b7", night: "#ff664d" };
@@ -22734,6 +23429,12 @@ registerProcessor('rade-down8k', Down8k);
     gen: (A) => ({ title: "GEN", help: "Type any frequency, also outside the amateur bands." }),
     diag: (A) => ({ title: "CAT", help: "What the program and the radio say to each other, and the problem report." }),
     fs: (A) => ({ title: "FULL SCREEN", help: "Full screen on or off. The F11 key does the same." }),
+    speak: (A) => ({ title: "SPEAK  \xB7  " + (A.settings.get("voiceSpeak") !== false ? "ON" : "OFF"), help: "Voice commands are confirmed by voice (lit) or in writing only. ASK AI still reads its answer aloud; it has its own QUIET key." }),
+    talk: (A) => ({ title: "TALK", help: 'Speak to the radio: press, wait for "Speak now", and say what you want in your own words. The receiver is quiet while you speak. The T key does the same. Press again to cancel. For a signal on the band use ASK AI.' }),
+    askai: (A) => ({ title: "ASK AI", help: "What is that signal? Leave the dial still for four seconds: the program measures the sound, and the AI says what it could be. The answer opens on the left. The A key does the same. Sound and measurements go to Google. It only listens: it cannot tune or transmit." }),
+    asksay: (A) => ({ title: "WHAT IS SAID?", help: "Asks the AI to write down the words in the same piece of sound. Check callsigns yourself." }),
+    askquiet: (A) => ({ title: "QUIET", help: "Stops reading the answer aloud." }),
+    askclose: (A) => ({ title: "CLOSE", help: "Closes the answer." }),
     setup: (A) => ({ title: "SETTINGS", help: "Opens all settings: radio, sound, display, RTTY, transmit protection, Pactor." })
   };
   var FrontPanel = class {
@@ -22751,10 +23452,10 @@ registerProcessor('rade-down8k', Down8k);
 <header><span id="hd1"></span><strong class="brand">HF-9000<em>PH</em></strong><small id="tagline">UNIVERSAL HF TRANSCEIVER CONSOLE<b id="ver">VERSION ${VERSION.toUpperCase()}</b></small><div class="grille"></div><div class="rrow" id="hd2"></div><div class="rrow" id="hd3"></div></header>
 <aside><canvas width="1216" height="628" id="meter"></canvas><div class="rrow" id="meterRow"></div><div class="rgrid" id="switches"></div><div class="rrow" id="txRow"></div></aside>
 <article><div id="lcd"><div id="bar" class="rrow"><span id="state"></span><span id="model"></span><span id="utc"></span></div>
-<div class="rrow" id="frow"><div id="freq"></div><div id="rtune"><canvas id="rcross" width="176" height="176"></canvas><div><b id="rt_tuned"></b><span id="rt_db"></span></div></div><div class="rcol" style="gap:8px"><b class="accent" id="mainmode"></b><span id="other"></span></div></div>
+<div class="rrow" id="frow"><div id="freq"></div><div id="rtune"><canvas id="rcross" width="176" height="176"></canvas><div><b id="rt_tuned"></b><span id="rt_db"></span></div></div><div id="fent"><b>ENTER</b>FREQ</div><div class="rcol" style="gap:8px"><b class="accent" id="mainmode"></b><span id="other"></span></div></div>
 <div class="rrow" id="status"><span id="band"></span><span id="filter"></span><span id="offset"></span><span id="step"></span></div><div id="source"></div>
 <canvas id="scope" width="1454" height="440"></canvas><div id="rtext"><div></div></div><div id="modes"></div></div><div class="rrow" id="soft"></div></article>
-<aside><div class="rgrid" id="bands"></div><div class="rrow"><div id="vfo"></div><div class="rcol" style="height:259px;width:108px" id="vkeys"></div></div><div class="rrow" id="tkeys"></div></aside>
+<aside><div class="rgrid" id="bands"></div><div class="rrow"><div id="vfo"></div><div class="rcol" style="height:291px;width:108px" id="vkeys"></div></div><div class="rrow" id="tkeys"></div></aside>
 <footer id="controls"></footer><div id="credit">DJ0CU</div></section></div>`;
       this.rig = stage.querySelector("#rig");
       this.stage = stage;
@@ -22776,6 +23477,7 @@ registerProcessor('rade-down8k', Down8k);
       B("hd3", "voice", "VOICE");
       B("hd3", "tips", "TIPS");
       B("hd3", "clicks", "CLICKS");
+      B("hd3", "speak", "SPEAK");
       B("hd3", "cat", "CONNECT", "gold");
       B("hd3", "setup", "SETTINGS");
       B("hd3", "fs", "\u26F6");
@@ -22789,7 +23491,8 @@ registerProcessor('rade-down8k', Down8k);
       for (const [id, l] of [["modes", "MODE"], ["scope", "SCOPE"], ["cw", "CW"], ["digi", "DIGI"], ["pactor", "WINLINK"], ["mrcl", "MEM"], ["log", "LOG"], ["diag", "CAT"]]) B("soft", id, l);
       for (const b of ["160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6"]) B("bands", "band:" + b, b + "m");
       B("bands", "gen", "GEN");
-      for (const [id, l] of [["vfoAB", "A / B"], ["aeqb", "A = B"], ["swap", "A \u2194 B"], ["lock", "LOCK"], ["step", "STEP"], ["keypad", "ENT"]]) B("vkeys", id, l);
+      B("vkeys", "talk", "TALK", "gold");
+      for (const [id, l] of [["vfoAB", "A / B"], ["aeqb", "A = B"], ["swap", "A \u2194 B"], ["lock", "LOCK"], ["step", "STEP"], ["keypad", "FREQ"]]) B("vkeys", id, l);
       for (const m of ["LSB", "USB", "CW", "CW-R", "DATA", "RTTY", "RADE"]) B("tkeys", "mode:" + m, m);
       for (const [id, label] of KNOBS) {
         const box = el(`<div><small>${label}</small><div class="dial"><i></i></div><output></output></div>`);
@@ -22821,9 +23524,24 @@ registerProcessor('rade-down8k', Down8k);
     }
     trackOverlays() {
     }
+    /** the meter is drawn in the screen's own pixels: a bigger picture squeezed to fit looked jagged */
+    sizeMeter(z) {
+      const c = this.meterCanvas;
+      if (!c) return;
+      const k = z * (devicePixelRatio || 1), w = Math.round(286 * k), h = Math.round(139 * k);
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+        const m = this.app && this.app.meter;
+        if (m) {
+          m.drawKey = m.faceKey = "";
+        }
+      }
+    }
     fit() {
       const z = Math.min(innerWidth * 0.97 / 1620, innerHeight * 0.95 / 866);
       this.rig.style.transform = `scale(${z})`;
+      this.sizeMeter(z);
       this.rig.parentNode.style.cssText = `width:${1620 * z}px;height:${866 * z}px`;
     }
     /* the main dial: the only 3D object, drawn again only when it turns */
@@ -22872,6 +23590,7 @@ registerProcessor('rade-down8k', Down8k);
     /* ---------------- pointer, wheel, tips ---------------- */
     bind(A) {
       this.app = A;
+      this.ask = new AskAI(A, this);
       const rig = this.rig, sc = this.tftCanvas, $2 = this.$;
       this.stage.addEventListener("contextmenu", (e) => e.preventDefault());
       this.stage.addEventListener("mousedown", (e) => e.preventDefault());
@@ -22898,6 +23617,7 @@ registerProcessor('rade-down8k', Down8k);
         if (t.closest("#other")) return { ctl: { type: "button", id: "vfoAB" } };
         if (t.closest("#rtext")) return { ctl: { type: "button", id: "rttywin" } };
         if (t.closest("#rtune")) return { ctl: { type: "button", id: "rttycross" } };
+        if (t.closest("#fent") || t.id === "frow" || t.id === "freq") return { ctl: { type: "button", id: "keypad" } };
         if (t.closest("#state")) return { ctl: { type: "button", id: "cat" } };
         if (t.closest("#step")) return { ctl: { type: "button", id: "step" } };
         return null;
@@ -22911,10 +23631,9 @@ registerProcessor('rade-down8k', Down8k);
         }
         const { type, id } = h.ctl;
         if (type === "meter") {
-          if (e.button === 2) {
-            const s = A.settings;
-            s.set("meterStyle", s.get("meterStyle") === "digital" ? "analogue" : "digital");
-          } else A.press("meter");
+          const s = A.settings;
+          A.sfx.play("button");
+          s.set("meterStyle", s.get("meterStyle") === "digital" ? "analogue" : "digital");
           return;
         }
         if (e.button === 2 && type === "tft") {
@@ -22929,11 +23648,15 @@ registerProcessor('rade-down8k', Down8k);
           if (id === "ptt") e.target.setPointerCapture(e.pointerId);
           A.press(id);
           this.afterPress(A, id);
+        } else if (type === "digit" && performance.now() - (this.digitT || -1e9) < 450) {
+          this.digitT = -1e9;
+          A.press("keypad");
         } else if (type === "digit") {
+          this.digitT = performance.now();
           const st = Math.min(1e5, 10 ** id);
           A.settings.set("step", st);
           A.sfx.play("button");
-          A.showTip("step", { title: "STEP " + stepTxt(st), help: "The dial now moves this digit. Click another digit to change it." }, e, 1800);
+          A.showTip("step", { title: "STEP " + stepTxt(st), help: "The dial now moves this digit. Double-click, or press ENTER FREQ, to type a frequency." }, e, 1800);
         } else if (type === "knob") {
           h.n.setPointerCapture(e.pointerId);
           const b = h.n.getBoundingClientRect(), c = { x: b.left + b.width / 2, y: b.top + b.height / 2 }, rp = b.width / 2, d = Math.hypot(e.clientX - c.x, e.clientY - c.y), main = id === "vfo";
@@ -23231,7 +23954,7 @@ registerProcessor('rade-down8k', Down8k);
       const r = A.radio, st = r.state, s = A.settings, ph = A.tx.phase, pw = A.powered, au = s.get("audio"), rade = A.rade.active, rtty = A.rtty.active;
       this.look(s);
       for (const [id, o2] of Object.entries(this.buttons)) {
-        let S = id === "agc" ? { on: A.ctlRoute("agcF") === "radio" ? !!st.agc : A.local.agc !== "off", enabled: A.ctlRoute("agcF") !== "none" } : id === "nar" ? { on: au.bp, enabled: true } : id === "listen" ? { on: A.audio.source !== "none", enabled: true } : id === "iqband" ? { on: au.iq, enabled: !!r.profile.caps.iq } : id === "expand" ? { on: this.wide, enabled: true } : id === "gen" ? { on: !bandOf(r.freq), enabled: true } : id === "ptt" ? { on: false, enabled: A.tx.armed } : A.buttonState(id);
+        let S = id === "agc" ? { on: A.ctlRoute("agcF") === "radio" ? !!st.agc : A.local.agc !== "off", enabled: A.ctlRoute("agcF") !== "none" } : id.startsWith("ask") ? this.ask.lamp(id) : id === "nar" ? { on: au.bp, enabled: true } : id === "listen" ? { on: A.audio.source !== "none", enabled: true } : id === "iqband" ? { on: au.iq, enabled: !!r.profile.caps.iq } : id === "expand" ? { on: this.wide, enabled: true } : id === "gen" ? { on: !bandOf(r.freq), enabled: true } : id === "ptt" ? { on: false, enabled: A.tx.armed } : A.buttonState(id);
         if (!pw && id !== "power") S = { on: false, enabled: false };
         const cls = (S.on ? "on " : "") + (S.enabled ? "" : "off ") + (S.on && ["mute", "lock", "stop", "tuner"].includes(id) ? "hot " : "") + (S.on && id === "txen" ? "arm " : "") + (id === "ptt" ? ph === "tx" || ph === "tx-ext" ? "tx " : ph !== "rx" ? "pending " : S.enabled ? "ready " : "" : "");
         if (cls !== o2.cls) {
@@ -23424,6 +24147,25 @@ registerProcessor('rade-down8k', Down8k);
       const p = this.ctx.radio.profile.caps.maxPower || 100, m = this.ctx.settings.get("maxPower") || p;
       return [5, 10, 15, 25, 50, 100, 150, 200].find((v) => v >= Math.max(p, m)) || 200;
     }
+    /** 4.23: what the meter shows now. The S-meter turns into the power meter while the radio transmits, and for a moment after (Morse: the needle stays between dots).
+        Another reading that the operator has chosen stays as it is. */
+    fnNow() {
+      const s = this.ctx.settings, fn = s.get("meterFn"), r = this.ctx.radio, st = r.state, now = performance.now();
+      if (fn !== "S" || !r.connected || !r.supports("meterPo")) {
+        this.poT = 0;
+        return fn;
+      }
+      if (st.tx) {
+        if (!this.poT) this.poMax = null;
+        this.poT = now;
+        const p = st.po ?? null;
+        if (p != null && (this.poMax == null || p >= this.poMax || now - this.poAt > 700)) {
+          this.poMax = p;
+          this.poAt = now;
+        }
+      } else if (this.poT && now - this.poT > 900) this.poT = 0;
+      return this.poT ? "PO" : "S";
+    }
     /** Current value of a function as { v: 0..1 needle position, text, na }. */
     reading(fn) {
       const r = this.ctx.radio, st = r.state;
@@ -23434,7 +24176,10 @@ registerProcessor('rade-down8k', Down8k);
         case "S":
           return st.sDb == null ? { v: 0, text: "N/A", na: true } : { v: sPos(st.sDb), text: sText(st.sDb) + (r.profileId === "ft710" || r.profileId.startsWith("qm") ? " (approx.)" : "") };
         case "PO":
-          if (st.po != null) return { v: st.po / this.powerScale(), text: st.po.toFixed(st.po < 10 ? 1 : 0) + " W" };
+          {
+            const p = this.poT ? this.poMax : st.po;
+            if (p != null) return { v: p / this.powerScale(), text: p.toFixed(p < 10 ? 1 : 0) + " W" };
+          }
           if (st.poRaw != null) return { v: st.poRaw / 255, text: "PO " + st.poRaw + "/255 (uncal.)" };
           break;
         case "SWR":
@@ -23460,7 +24205,7 @@ registerProcessor('rade-down8k', Down8k);
       return { v: 0, text: st.tx ? "N/A" : "N/A (RX)", na: true };
     }
     update(dt) {
-      const s = this.ctx.settings, fn = s.get("meterFn"), rd = this.reading(fn), target = clamp2(rd.v, 0, 1.08);
+      const s = this.ctx.settings, fn = this.fnNow(), rd = this.reading(fn), target = clamp2(rd.v, 0, 1.08);
       const atk = s.get("meterAttack"), dec2 = s.get("meterDecay");
       const k = target > this.pos ? 900 * (1.2 - atk) ** -1.5 / 6 : 260 * (1.2 - dec2) ** -1.2 / 6;
       const c = 2 * Math.sqrt(k) * 0.78;
@@ -23647,6 +24392,190 @@ registerProcessor('rade-down8k', Down8k);
   // src/flat/meter.js
   var SWEEP = 1.48;
   var FlatMeter = class extends MeterManager {
+    /* ---------- HI-RES display ----------
+       In I/Q mode the strength is measured here, from the radio's raw band signal in the passband that is heard, many times a second and in tenths of a
+       dB. How many dB that is on the S scale is learnt from the radio's own S-meter while listening. Without I/Q it is the radio's own reading. */
+    measured() {
+      const A = this.app, S = A.spectrum, p = A.audio.iqParams, st = A.radio.state;
+      if (S.source !== "iq" || !S.iq || !S.raw || !p || S.frozen) return null;
+      const now = performance.now(), key = A.radio.freq + st.mode;
+      if (key !== this.mKey) {
+        this.mKey = key;
+        this.mSince = now;
+      }
+      if (S.raw !== this.mRaw) {
+        this.mRaw = S.raw;
+        const L = S.raw.length, hz = S.fs / L, a = Math.max(0, Math.round(L / 2 + (p.offset + p.shift + p.lo) / hz)), z = Math.min(L - 1, Math.round(L / 2 + (p.offset + p.shift + p.hi) / hz));
+        if (z - a < 3) return null;
+        let s = 0;
+        for (let i = a; i <= z; i++) s += 10 ** (S.raw[i] / 10);
+        this.mDb = 10 * Math.log10(s + 1e-30);
+      }
+      const id = A.radio.profileId, cal = this.cal || (this.cal = { d: [], v: (A.settings.get("sCal") || {})[id], t: 0, saved: now });
+      if (st.sDb != null && now - this.mSince > 2e3 && now - cal.t > 250) {
+        cal.t = now;
+        cal.d.push(st.sDb - this.mDb);
+        if (cal.d.length > 80) cal.d.shift();
+        if (cal.d.length >= 8) {
+          const q = cal.d.slice().sort((a, b) => a - b)[cal.d.length >> 1];
+          cal.v = cal.v == null ? q : cal.v + (q - cal.v) * 0.05;
+          if (now - cal.saved > 3e4) {
+            cal.saved = now;
+            A.settings.set("sCal", { ...A.settings.get("sCal") || {}, [id]: Math.round(cal.v * 10) / 10 });
+          }
+        }
+      }
+      return cal.v == null ? null : this.mDb + cal.v;
+    }
+    update(dt) {
+      const s = this.ctx.settings, A = this.app;
+      if (s.get("meterStyle") !== "digital" || this.fnNow() !== "S" || !this.ctx.powered() || !A) return super.update(dt);
+      const r = this.ctx.radio, st = r.state, tx2 = A.tx.phase !== "rx", m = r.connected && !tx2 ? this.measured() : null, v = tx2 || !r.connected ? null : m ?? st.sDb, now = performance.now();
+      if (v == null) this.hi = null;
+      else {
+        if (this.hi == null) this.hi = this.hiPeak = v;
+        this.hi += (v - this.hi) * (1 - Math.exp(-dt / (v > this.hi ? 0.04 : 0.18)));
+        if (this.hi >= this.hiPeak) {
+          this.hiPeak = this.hi;
+          this.hiT = now;
+        } else if (now - this.hiT > 1500) this.hiPeak = Math.max(this.hi, this.hiPeak - dt * 12);
+      }
+      if (now - (this.drawT || 0) < 50) return;
+      this.drawT = now;
+      const H = this.hist || (this.hist = []);
+      H.push(this.hi);
+      if (H.length > 400) H.shift();
+      const key = [this.hi == null ? "n" : "", tx2, r.connected, m != null, JSON.stringify(s.get("bright")), s.get("theme")].join("|");
+      if (this.hi == null && key === this.drawKey) return;
+      this.drawKey = key;
+      this.drawS(m != null, tx2 ? "TX" : r.connected ? "N/A" : "NO RADIO", s.get("bright").meter);
+    }
+    base() {
+      const g = this.q;
+      g.setTransform(this.c.width / 304, 0, 0, this.c.height / 157, 0, 0);
+      g.fillStyle = "#05090c";
+      g.fillRect(0, 0, 304, 157);
+      g.textBaseline = "alphabetic";
+      return g;
+    }
+    drawS(fine, none, br) {
+      const g = this.base(), v = this.hi, X = (d) => 12 + Math.max(0, Math.min(114, d + 54)) / 114 * 280, ice = "#7de8ff", red = "#ff6a50", dim = "#7f98a5";
+      g.globalAlpha = 0.45 + 0.55 * br;
+      g.font = "bold 10px Arial";
+      g.fillStyle = dim;
+      g.textAlign = "left";
+      g.fillText("S-METER", 12, 15);
+      g.textAlign = "right";
+      g.fillText(v == null ? "" : fine ? "MEASURED IN I/Q" : "READING OF THE RADIO", 292, 15);
+      g.textAlign = "left";
+      g.font = "bold 34px Arial";
+      g.fillStyle = v == null ? dim : v > 0.5 ? red : ice;
+      g.fillText(v == null ? none : v < 0.5 ? "S" + Math.max(0, Math.min(9, Math.round((v + 54) / 6))) : "S9 +" + Math.round(v), 11, 47);
+      if (v != null) {
+        const ref = this.app.radio.freq >= 3e7 ? -93 : -73, n = (x) => (x < 0 ? "\u2212" : "") + Math.abs(x).toFixed(fine ? 1 : 0);
+        g.textAlign = "right";
+        g.fillStyle = "#eef6f9";
+        g.font = "bold 24px Arial";
+        g.fillText(n(ref + v) + " dBm", 292, 40);
+        g.font = "11px Arial";
+        g.fillStyle = dim;
+        g.fillText("peak " + n(ref + this.hiPeak) + " dBm", 292, 54);
+      }
+      for (let d = -54; d < 60; d++) {
+        const a = X(d), w = 280 / 114;
+        g.fillStyle = v != null && d < v ? d >= 0 ? red : ice : d >= 0 ? "#2b1613" : "#11222b";
+        g.fillRect(a, 60, w - 0.55, 18);
+        if (v != null && d < v && d + 1 > v) {
+          g.fillStyle = d >= 0 ? "#2b1613" : "#11222b";
+          g.fillRect(a + (w - 0.55) * (v - d), 60, (w - 0.55) * (1 - v + d), 18);
+        }
+      }
+      if (v != null) {
+        g.fillStyle = "#ffd27a";
+        g.fillRect(X(this.hiPeak) - 1, 57, 2, 24);
+      }
+      g.font = "bold 10px Arial";
+      g.textAlign = "center";
+      for (let u = 0; u <= 9; u++) {
+        const x = X(-54 + 6 * u);
+        g.fillStyle = dim;
+        g.fillRect(x - 0.4, 80, 0.8, u % 2 ? 5 : 3);
+        if (u % 2) g.fillText(u, x, 95);
+      }
+      for (let u = 10; u <= 60; u += 10) {
+        const x = X(u);
+        g.fillStyle = red;
+        g.fillRect(x - 0.4, 80, 0.8, u % 20 ? 3 : 5);
+        if (!(u % 20)) g.fillText("+" + u, x - (u === 60 ? 6 : 0), 95);
+      }
+      const q = (this.hist || []).filter((d) => d != null);
+      if (q.length > 2) {
+        let lo = Math.min(...q), hi = Math.max(...q);
+        const mid = (lo + hi) / 2, sp = Math.max(12, (hi - lo) * 1.15);
+        lo = mid - sp / 2;
+        hi = mid + sp / 2;
+        const Y = (d) => 152 - (d - lo) / (hi - lo) * 48;
+        g.fillStyle = "#0b151b";
+        g.fillRect(12, 102, 280, 52);
+        g.strokeStyle = "#1d333f";
+        g.lineWidth = 0.6;
+        g.beginPath();
+        for (let d = Math.ceil(lo / 6) * 6; d < hi; d += 6) {
+          g.moveTo(12, Y(d));
+          g.lineTo(292, Y(d));
+        }
+        g.stroke();
+        g.strokeStyle = ice;
+        g.lineWidth = 1.2;
+        g.beginPath();
+        let up = false;
+        this.hist.forEach((d, i) => {
+          if (d == null) {
+            up = false;
+            return;
+          }
+          const x = 292 - (this.hist.length - 1 - i) * 0.7;
+          if (up) g.lineTo(x, Y(d));
+          else g.moveTo(x, Y(d));
+          up = true;
+        });
+        g.stroke();
+        g.font = "9px Arial";
+        g.fillStyle = dim;
+        g.textAlign = "left";
+        g.fillText("20 s   1 line = 1 S", 15, 112);
+      }
+      g.globalAlpha = 1;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+    }
+    /** power, SWR and the other functions in the same style */
+    drawHi(fn, rd, br) {
+      const g = this.base(), p = rd.na ? 0 : Math.max(0, Math.min(1, this.pos)), dim = "#7f98a5";
+      g.globalAlpha = 0.45 + 0.55 * br;
+      g.font = "bold 10px Arial";
+      g.fillStyle = dim;
+      g.textAlign = "left";
+      g.fillText(METER_FNS.find((f) => f.id === fn).label, 12, 15);
+      g.font = "bold 30px Arial";
+      g.fillStyle = rd.na ? dim : "#eef6f9";
+      g.fillText(rd.text, 11, 52, 282);
+      for (let i = 0; i < 100; i++) {
+        const on = i / 100 < p, hot = fn === "SWR" ? i / 100 >= swrPos(3) : i >= 80;
+        g.fillStyle = on ? hot ? "#ff6a50" : "#7de8ff" : hot ? "#2b1613" : "#11222b";
+        g.fillRect(12 + i * 2.8, 72, 2.2, 26);
+      }
+      if (!rd.na) {
+        g.fillStyle = "#ffd27a";
+        g.fillRect(11 + Math.min(1, this.peak) * 280, 69, 2, 32);
+      }
+      const L = fn === "PO" ? [0, 0.25, 0.5, 0.75, 1].map((f) => [+(f * this.powerScale()).toFixed(1), f]) : fn === "SWR" ? [1, 1.5, 2, 3, 5].map((v) => [v, swrPos(v)]) : [0, 0.5, 1].map((f) => [f * 100 + " %", f]);
+      g.font = "bold 11px Arial";
+      g.fillStyle = dim;
+      g.textAlign = "center";
+      for (const [t, f] of L) g.fillText(t, 14 + f * 274, 116);
+      g.globalAlpha = 1;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+    }
     draw(fn, rd) {
       const g = this.q, s = this.ctx.settings, br = s.get("bright").meter;
       if (!this.ctx.powered()) {
@@ -23655,24 +24584,24 @@ registerProcessor('rade-down8k', Down8k);
         g.fillRect(0, 0, this.c.width, this.c.height);
         return;
       }
-      if (s.get("meterStyle") === "digital") {
-        g.setTransform(1, 0, 0, 1, 0, 0);
-        return this.drawDigital(fn, rd, br);
-      }
+      if (s.get("meterStyle") === "digital") return this.drawHi(fn, rd, br);
       const key = fn + this.powerScale();
       if (this.faceKey !== key) {
-        this.face = this.paintFace(fn);
+        const F = this.faces || (this.faces = {});
+        this.face = F[key] || (F[key] = this.paintFace(fn));
         this.faceKey = key;
       }
-      g.setTransform(4, 0, 0, 4, 0, 0);
-      g.drawImage(this.face, 0, 0, 304, 157);
+      const kx = this.c.width / 304, ky = this.c.height / 157;
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.drawImage(this.face, 0, 0);
+      g.setTransform(kx, 0, 0, ky, 0, 0);
       g.save();
       g.translate(152, 206);
       g.rotate(((rd.na ? -0.04 : this.pos) - 0.5) * SWEEP);
       g.shadowColor = "#39251dad";
-      g.shadowBlur = 6;
-      g.shadowOffsetX = 8;
-      g.shadowOffsetY = 6;
+      g.shadowBlur = 1.5 * kx;
+      g.shadowOffsetX = 2 * kx;
+      g.shadowOffsetY = 1.5 * ky;
       g.fillStyle = "#26170e";
       g.beginPath();
       g.moveTo(-1.5, 0);
@@ -23706,10 +24635,10 @@ registerProcessor('rade-down8k', Down8k);
     }
     paintFace(fn) {
       const c = document.createElement("canvas");
-      c.width = 1216;
-      c.height = 628;
+      c.width = this.c.width;
+      c.height = this.c.height;
       const g = c.getContext("2d"), ink = "#2e2920", red = "#aa2822";
-      g.setTransform(4, 0, 0, 4, 0, 0);
+      g.setTransform(c.width / 304, 0, 0, c.height / 157, 0, 0);
       const bg = g.createRadialGradient(150, 47, 24, 150, 75, 180);
       for (const [f, t] of [[0, "#fff6d8"], [0.58, "#f4e3b9"], [0.91, "#d7c499"], [1, "#b4a078"]]) bg.addColorStop(f, t);
       g.fillStyle = bg;
@@ -23897,7 +24826,8 @@ class IqRx extends AudioWorkletProcessor {
   constructor(opt) {
     super();
     this.p = Object.assign({ offset: 12000, lo: 300, hi: 2700, shift: 0, am: false }, (opt && opt.processorOptions) || {});
-    this.port.onmessage = e => { Object.assign(this.p, e.data); this.key = ''; };
+    this.n = 0; this.own = false; this.ownT = -1e9; this.catT = -1e9; this.want = -1e9; this.txL = 0; this.f = 0; this.fm = 0; this.gate = true; this.gg = 1; this.calm = 0; this.hist = []; this.er = new Float32Array(16); this.dl = new Float32Array(256); this.dp = 0;   // break-in, see keyed()
+    this.port.onmessage = e => { if ('own' in e.data) { if (e.data.own) { this.catT = this.want = this.n; this.keyed(); } return; } Object.assign(this.p, e.data); this.key = ''; };
     const B = 1024, M = 2048; this.B = B; this.M = M;
     this.inI = new Float32Array(B); this.inQ = new Float32Array(B); this.fill = 0;
     this.hRe = new Float32Array(M); this.hIm = new Float32Array(M); this.wRe = new Float32Array(M); this.wIm = new Float32Array(M);
@@ -23922,7 +24852,16 @@ class IqRx extends AudioWorkletProcessor {
       const w = .42 - .5 * Math.cos(2 * Math.PI * n / (L - 1)) + .08 * Math.cos(4 * Math.PI * n / (L - 1)), h = sinc * w, a = 2 * Math.PI * fc * m / fs;
       this.hRe[n] = h * Math.cos(a); this.hIm[n] = h * Math.sin(a);
     }
-    this.fft(this.hRe, this.hIm, false); this.key = lo + '|' + hi; this.env = 0;
+    this.fft(this.hRe, this.hIm, false); this.key = lo + '|' + hi; this.env = 0; this.hist = []; this.own = false;
+  }
+  /* 4.23: break-in in CW. While the operator keys, his own transmitter is 30 dB and more above the band and used to push the gain down; it came back at
+     29 dB a second, so that nothing was heard for a second after every dot (measured in a user's recordings). Now: when the radio says that it transmits,
+     the gain goes back to what it was before the first dot and stays there; only what is as strong as the own transmitter is muted, dot by dot. */
+  tell() { if (this.own !== this.told) { this.told = this.own; if (this.port.postMessage) this.port.postMessage({ own: this.own }); } }
+  keyed() {
+    if (this.own) { this.ownT = this.n; return; } if (this.n - this.want > 24000) return; const h = this.hist; if (h.length < 3) return;
+    let ref = 1e9, top = 0; for (let i = 0; i < h.length; i++) { if (h[i][0] < ref) ref = h[i][0]; if (i >= h.length - 14 && h[i][1] > top) top = h[i][1]; }
+    if (ref <= 0 || top < ref * 6) return; this.own = true; this.tell(); this.ownT = this.n; this.txL = top * .6; this.env = ref; this.er.fill(ref);
   }
   block() {
     const B = this.B, M = this.M, p = this.p, fs = sampleRate;
@@ -23938,14 +24877,23 @@ class IqRx extends AudioWorkletProcessor {
     this.fft(this.wRe, this.wIm, false);
     for (let k = 0; k < M; k++) { const a = this.wRe[k], b = this.wIm[k], hr = this.hRe[k], hi = this.hIm[k]; this.wRe[k] = a * hr - b * hi; this.wIm[k] = a * hi + b * hr; }
     this.fft(this.wRe, this.wIm, true);
-    const target = .25, maxG = 4000;
+    const target = .25, maxG = 4000; this.fm = 0; if (!this.own && this.n - this.want < 24000) this.keyed();
     for (let n = 0; n < B; n++) {
       const yr = this.wRe[B + n] / M, yi = this.wIm[B + n] / M; let s;
       if (p.am) { const a = Math.hypot(yr, yi); this.amDc += (a - this.amDc) * .0005; s = a - this.amDc; } else s = yr * 2;
-      const as = Math.abs(s); this.env = as > this.env ? this.env + (as - this.env) * .02 : this.env * .99993;
+      const as = Math.abs(s); this.f = as > this.f ? as : this.f * .993; if (this.f > this.fm) this.fm = this.f; this.n++;
+      if (this.own) {
+        if (this.gate) { const was = this.er[this.n / 48 + 5 & 15];   /* the gain of 11 ms ago */ if (this.f > Math.max(was * 4, this.txL * .5)) { this.gate = false; this.shut = this.n; this.calm = 0; this.er.fill(was); this.env = was; if (this.n - this.catT < 240000) this.ownT = this.n; } }
+        else { this.txL += (Math.max(this.f, this.txL * .5) - this.txL) * .0002; this.calm = this.f < this.txL * .42 ? this.calm + 1 : 0; if (this.calm > 430) this.gate = true;
+          else if (this.n - this.shut > 14400 && this.n - this.catT > 19200) { this.own = false; this.want = -1e9; } }   /* closed for longer than a dash, and the radio is receiving: that is a station, not we */
+        if (this.n - this.ownT > 72000) { this.own = false; this.gate = true; }
+      } else this.gate = true;
+      if (this.gate) { this.env = as > this.env ? this.env + (as - this.env) * .02 : this.env * .99993; if (this.n % 48 === 0) this.er[this.n / 48 & 15] = this.env; }
       let v = s * Math.min(maxG, target / (this.env + 1e-9)); v = v > 1 ? 1 : v < -1 ? -1 : v;
+      this.gg += ((this.gate ? 1 : 0) - this.gg) * (this.gate ? .01 : .05); const old = this.dl[this.dp + 16 & 255]; this.dl[this.dp] = v; this.dp = this.dp + 1 & 255; v = this.gg < 1e-4 ? 0 : old * this.gg;   // 5 ms late, so that the gate closes before the dot comes
       this.out[this.ow] = v; this.ow = (this.ow + 1) & 8191; this.on++;
     }
+    this.tell(); if (!this.own) { this.hist.push([this.env, this.fm]); if (this.hist.length > 30) this.hist.shift(); }
   }
   process(inputs, outputs) {
     const inp = inputs[0], y = outputs[0][0]; if (!y) return true;
@@ -24002,7 +24950,7 @@ let cn = 0, cph = 0, ca = 0, cb = 0, cc = 0, da = 0, db_ = 0, cHop = 0, cHann = 
 // Paul's rules, from his morse1981: a lost speed, noise or a note beside the pitch turn into E, T and I. They wait here until another letter shows that
 // somebody is really sending. Of four or more in a row only real words (IT, TIE, TEE ...) and those that touch another letter are printed (SEE, EI9X, THAT).
 const ETI = ['IT', 'TIE', 'TEE', 'TIT', 'EI'], junk = w => w.length > 3 || w === 'EEE' || w === 'TTT' || w === 'III';
-let cHold = '', cHoldT = 0, cHold0 = 0, cReal = -1e9;
+let cDits = []; let cHold = '', cHoldT = 0, cHold0 = 0, cReal = -1e9;
 const cPrint = s => { cw.text += s[0] === ' ' && (!cw.text || cw.text.endsWith(' ')) ? s.slice(1) : s; };
 function cwPut(t, at) {
   if (t === ' ') { if (cHold) { if (!cHold.endsWith(' ')) cHold += ' '; } else if (cw.text && !cw.text.endsWith(' ')) cw.text += ' '; return; }
@@ -24016,7 +24964,7 @@ function cwFree(real) {
   if (real || cHold0 - cReal < 750) for (const w of p) if (ETI.includes(w)) cPrint(w + ' ');
   if (z && (real ? !junk(z) : ETI.includes(z))) cPrint(z);
 }
-function cwReset() { cHold = ''; cReal = -1e9; cTail = 0; cLast = 0; cw.conf = []; cn = 0; cDone = 0; cRun = 0; cSpace = true; cR.fill(0); cI.fill(0); cw.level = 0; cw.key = false; }
+function cwReset() { cDits = []; cw.show = 0; cHold = ''; cReal = -1e9; cTail = 0; cLast = 0; cw.conf = []; cn = 0; cDone = 0; cRun = 0; cSpace = true; cR.fill(0); cI.fill(0); cw.level = 0; cw.key = false; }
 function cwFeed(x) {
   if (!cw.on) return; if (cPitch !== cw.pitch) { cPitch = cw.pitch; cwReset(); }
   // every step weighs 8 ms of sound with a rounded window: a strong station 250 Hz or more away does not get in
@@ -24071,7 +25019,7 @@ function cwRead(end) {
     const [v, a, len] = seg[i], abs = start + a; if (v) { if (abs < cDone || i === 0) { sym = ''; continue; } if (i === seg.length - 1) break; if (len > 8 * d + tl) { sym = ''; cDone = abs + len; continue; } if (!sym) s0 = a; sym += len > 2 * d + tl ? '-' : '.'; continue; }
     if (!sym) { if (!cSpace && cDone && abs + len >= cDone + 4 * d - tl && start + a <= cDone + 1) { cwPut(' '); cSpace = true; } continue; }
     if (len < 2 * d - tl) continue; if (i === seg.length - 1 && len < 26 && !end) break;   // wait until the letter is certainly over
-    if (good(s0, a)) { const t = MORSE[sym] || (sym.length > 7 ? '' : '\xB7'); if (cLast && start + s0 - cLast > 4 * d - tl && !cSpace) cwPut(' '); cwPut(t, start + s0); cSpace = false; cLast = abs; let q = 0; cw.conf.push(Math.max(0, 1 - err * 2)); if (cw.conf.length > 20) cw.conf.shift(); cDone = abs; }
+    if (good(s0, a)) { const t = MORSE[sym] || (sym.length > 7 ? '' : '\xB7'); if (cLast && start + s0 - cLast > 4 * d - tl && !cSpace) cwPut(' '); cwPut(t, start + s0); cSpace = false; cLast = abs; let q = 0; if (sym.length > 2 && t && t !== '\xB7') { cDits.push(cw.dit); if (cDits.length > 9) cDits.shift(); cw.show = cDits.slice().sort((a, b) => a - b)[cDits.length >> 1]; }   /* 4.23: the speed of letters that were really read; noise alone gave some 48 WPM */ cw.conf.push(Math.max(0, 1 - err * 2)); if (cw.conf.length > 20) cw.conf.shift(); cDone = abs; }
     else if (n - a > 500) cDone = abs;   // two seconds old and still not Morse: forget it
     else break;
     sym = '';
@@ -24088,6 +25036,7 @@ onmessage = e => {
   if (m.aud) { m.aud.onmessage = ev => { if (iq) sound(ev.data.d); }; return; }
   if (m.t === 'cwclear') { cw.text = ''; cw.sent = 0; cHold = ''; }
   if (m.t === 'replay') { const out = new Float32Array(REPLAY); out.set(rring.subarray(rr)); out.set(rring.subarray(0, rr), REPLAY - rr); postMessage({ t: 'replay', d: out, fs }, [out.buffer]); }
+  if (m.t === 'clip') { const n = Math.min(REPLAY, Math.round(m.secs * fs)), out = new Float32Array(n); for (let i = 0; i < n; i++) out[i] = rring[(rr - n + i + REPLAY) % REPLAY]; postMessage({ t: 'clip', d: out, fs }, [out.buffer]); }
   if (m.t === 'recStart') rec = [];
   if (m.t === 'recStop') { const total = rec ? rec.reduce((a, b) => a + b.length, 0) : 0, out = new Int16Array(total); let o = 0; for (const b of rec || []) { out.set(b, o); o += b.length; } rec = null; postMessage({ t: 'rec', d: out, fs }, [out.buffer]); }
 };
@@ -24110,7 +25059,7 @@ function pcm(m) {
   lvlT += n; if (lvlT > fs / 20) {
     const conf = cw.conf.length ? 1 - cw.conf.reduce((a, b) => a + (1 - b), 0) / cw.conf.length : 0;
     const newText = cw.text.slice(cw.sent); cw.sent = cw.text.length;
-    postMessage({ t: 'lvl', peak, rms: Math.sqrt(sq / Math.max(1, cnt)), clip, cw: { text: newText, wpm: 1200 / cw.dit, level: cw.level, tune: cw.tune, conf, key: cw.key } });
+    postMessage({ t: 'lvl', peak, rms: Math.sqrt(sq / Math.max(1, cnt)), clip, cw: { text: newText, wpm: !cw.auto ? cw.wpmFixed : cw.show ? 1200 / cw.show : 0, level: cw.level, tune: cw.tune, conf, key: cw.key } });
     lvlT = 0; peak = 0; sq = 0; cnt = 0; clip = false;
   }
 }
@@ -24264,6 +25213,10 @@ function pcm(m) {
       this.inGain.connect(this.tap);
       this.rxdsp = new AudioWorkletNode(c, "hf-rxdsp", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: "explicit", processorOptions: Object.assign({}, this.dsp) });
       this.iqrx = new AudioWorkletNode(c, "hf-iqrx", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 2, channelCountMode: "explicit", processorOptions: Object.assign({}, this.iqParams) });
+      this.iqrx.port.onmessage = (e) => {
+        this.brk = !!e.data.own;
+        this.applyFilters();
+      };
       this.pre = c.createGain();
       this.pre.channelCount = 1;
       this.pre.channelCountMode = "explicit";
@@ -24325,7 +25278,13 @@ function pcm(m) {
       this.eq.forEach((e, i) => e.gain.setTargetAtTime(a.eq[i] || 0, t, 0.05));
       this.outGain.gain.setTargetAtTime(this.afLocal ?? 1, t, 0.03);
       if (this.subGain) this.subGain.gain.setTargetAtTime((this.afLocal ?? 1) * (this.subVol ?? 0.9), t, 0.03);
-      this.mute.gain.setTargetAtTime(this.muted || this.iqMute || this.radeMute || this.txMute ? 0 : 1, t, this.txMute ? 3e-3 : 0.02);
+      this.mute.gain.setTargetAtTime(this.muted || this.iqMute || this.radeMute || this.txMute && !(this.brk && this.source === "iq") || this.duck ? 0 : 1, t, this.txMute ? 3e-3 : 0.02);
+    }
+    /** 4.19: quiet while the operator speaks a command. Leaves MUTE and the volume alone. */
+    setDuck(on) {
+      if (!!this.duck === !!on) return;
+      this.duck = !!on;
+      if (this.started) this.applyFilters();
     }
     setMuted(m) {
       this.muted = m;
@@ -24334,7 +25293,13 @@ function pcm(m) {
     /** While the radio transmits, its USB "receive" audio is only noise from the transmitter (a user heard a harsh buzz
         when keying a QMX into a dummy load). Muted at once on transmit; back 300 ms after receive, when the receiver has settled.
         The scope and decoders still get the audio – only the PC loudspeaker is muted. */
-    setTxMute(on) {
+    /** 4.23: in CW with I/Q, tell our receiver at every report of the radio that it transmits: it then keeps its gain and mutes only the own dots and dashes */
+    keying() {
+      if (this.source !== "iq" || !this.iqrx) return;
+      this.iqrx.port.postMessage({ own: true });
+      if (this.sub && this.subWay && this.subWay !== "off") this.sub.port.postMessage({ own: true });
+    }
+    setTxMute(on, back = 300) {
       clearTimeout(this._txm);
       if (on) {
         if (!this.txMute) {
@@ -24344,7 +25309,7 @@ function pcm(m) {
       } else if (this.txMute) this._txm = setTimeout(() => {
         this.txMute = false;
         this.applyFilters();
-      }, 300);
+      }, back);
     }
     /** PC loudspeaker volume: 0…1 knob. Half way = unity gain; from there up to +30 dB, because the QMX's USB audio is quiet
         and weak signals need it (a limiter keeps strong ones in check). */
@@ -24382,7 +25347,7 @@ function pcm(m) {
       this.deviceLabel = st.getAudioTracks()[0].label || "audio input";
       this.iqMute = false;
       this.routeIq(iq);
-      this.mute.gain.value = this.muted ? 0 : 1;
+      this.mute.gain.value = this.muted || this.duck ? 0 : 1;
       this.dispatchEvent(new CustomEvent("source"));
       return st.getAudioTracks()[0].getSettings();
     }
@@ -24400,6 +25365,23 @@ function pcm(m) {
       this.outId = id || "";
       if (this.onOutput) this.onOutput(this.outId);
       if (this.ctx && this.ctx.setSinkId) await this.ctx.setSinkId(id || "");
+    }
+    /** 4.20: two short notes on the loudspeakers, also while the receiver is quiet: rising = speak now, falling = no longer listening */
+    cue(up) {
+      if (!this.started) return false;
+      const c = this.ctx, o = c.createOscillator(), g = c.createGain(), t = c.currentTime + 0.01;
+      o.frequency.setValueAtTime(up ? 660 : 880, t);
+      o.frequency.setValueAtTime(up ? 990 : 550, t + 0.09);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.16, t + 0.01);
+      g.gain.setValueAtTime(0.16, t + 0.17);
+      g.gain.linearRampToValueAtTime(0, t + 0.2);
+      o.connect(g);
+      g.connect(c.destination);
+      o.start(t);
+      o.stop(t + 0.22);
+      this.cues = (this.cues || 0) + 1;
+      return true;
     }
     /** Short test tone on the chosen loudspeakers (never on the radio: the output is checked first). */
     testTone() {
@@ -24443,7 +25425,10 @@ function pcm(m) {
         if (m.clip) this.clipT = performance.now();
         this.dispatchEvent(new CustomEvent("cw", { detail: m.cw }));
       } else if (m.t === "replay") this.playBuffer(m.d, m.fs);
-      else if (m.t === "rec") this.saveWav(m.d, m.fs);
+      else if (m.t === "clip") {
+        if (this.clipDone) this.clipDone(m);
+        this.clipDone = null;
+      } else if (m.t === "rec") this.saveWav(m.d, m.fs);
     }
     config(cfg) {
       this.worker.postMessage(Object.assign({ t: "cfg" }, cfg));
@@ -24451,6 +25436,14 @@ function pcm(m) {
     cwConfig(cfg) {
       if (cfg.pitch) this.cwNote = cfg.pitch;
       this.worker.postMessage({ t: "cw", cfg });
+    }
+    /** the last seconds of the received sound, for ASK AI */
+    clip(secs) {
+      return new Promise((ok, bad) => {
+        this.clipDone = ok;
+        setTimeout(() => bad(new Error("no sound")), 3e3);
+        this.worker.postMessage({ t: "clip", secs });
+      });
     }
     replay() {
       this.worker.postMessage({ t: "replay" });
@@ -29118,13 +30111,18 @@ registerProcessor('rtty-fsk', RttyFsk);
       }
     }
     isOpen(n) {
-      return !!this.root.querySelector(`.win[data-n="${n}"]`);
+      return n === "cw" && !!this.pop && !this.pop.closed || !!this.root.querySelector(`.win[data-n="${n}"]`);
     }
     closeTop() {
       const w = this.stack.pop();
       if (w) w.remove();
     }
     close(n) {
+      if (n === "cw" && this.pop) {
+        const o = this.pop;
+        this.pop = null;
+        o.close();
+      }
       const w = this.root.querySelector(`.win[data-n="${n}"]`);
       if (w) {
         w.remove();
@@ -29176,7 +30174,61 @@ registerProcessor('rtty-fsk', RttyFsk);
       if (f) f();
     }
     $(id) {
-      return document.getElementById(id);
+      return document.getElementById(id) || (this.pop && !this.pop.closed ? this.pop.document.getElementById(id) : null);
+    }
+    /* 4.23: the CW panel in a window of its own, for a second monitor. The panel itself moves there with everything in it, and comes back when that window is closed. */
+    popOut(w) {
+      const A = this.app, o = window.open("", "hf9000ph_cw", "popup,width=900,height=760");
+      if (!o) return A.toast("Chrome did not open the window. Click the sign at the right end of the address line, allow pop-up windows for this page, and press the button again.", "warn", 12e3);
+      const d = o.document, b = w.querySelector(".pop");
+      d.title = "CW \u2013 HF-9000PH";
+      d.documentElement.className = document.documentElement.className;
+      d.body.className = document.body.className;
+      for (const [k, v] of Object.entries(document.documentElement.dataset)) d.documentElement.dataset[k] = v;
+      for (const [k, v] of Object.entries(document.body.dataset)) d.body.dataset[k] = v;
+      d.documentElement.style.cssText = document.documentElement.style.cssText;
+      for (const s of document.querySelectorAll("style")) d.head.append(d.importNode(s, true));
+      for (const f of document.fonts) try {
+        d.fonts.add(f);
+      } catch (e) {
+      }
+      const css2 = d.createElement("style");
+      css2.textContent = "html, body { margin: 0; height: 100%; overflow: hidden; background: #111820; } #windows .win.cwwin { position: static; transform: none; width: 100%; max-width: none; min-width: 0; height: 100vh; max-height: none; border: 0; border-radius: 0; box-sizing: border-box; } #windows .wh { cursor: default; } #windows .wb { flex: 1; display: flex; flex-direction: column; min-height: 0; } #windows .cwtext { flex: 1 1 200px; height: auto; min-height: 120px; }";
+      d.head.append(css2);
+      const box = d.createElement("div");
+      box.id = "windows";
+      d.body.replaceChildren(box);
+      this.stack = this.stack.filter((x) => x !== w);
+      box.append(d.adoptNode(w));
+      this.pop = o;
+      b.textContent = "BACK TO THE CONSOLE";
+      const t = this.$("cw_text");
+      t.scrollTop = t.scrollHeight;
+      o.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          if (A.ardop && A.ardop.link.state !== "free") A.ardop.abort();
+          if (A.tx.phase !== "rx") A.tx.emergency();
+        } else if (/^F[1-8]$/.test(e.key)) {
+          e.preventDefault();
+          this.cwMemory(+e.key.slice(1) - 1);
+        }
+      });
+      o.addEventListener("pagehide", () => {
+        if (this.pop !== o) return;
+        this.pop = null;
+        this.root.append(document.adoptNode(w));
+        this.stack.push(w);
+        b.textContent = "OWN WINDOW";
+        w.style.zIndex = ++_Windows.z;
+        const t2 = this.$("cw_text");
+        t2.scrollTop = t2.scrollHeight;
+      });
+      addEventListener("pagehide", () => {
+        if (this.pop === o) {
+          this.pop = null;
+          o.close();
+        }
+      }, { once: true });
     }
     on(id, ev, fn) {
       const e = this.$(id);
@@ -29252,7 +30304,7 @@ registerProcessor('rtty-fsk', RttyFsk);
         <h3>Frequency digits</h3><div class="row">${sel("d_digits", [["font", "Normal (smooth figures)"], ["seg", "Seven-segment LCD"], ["dot", "Dot matrix"]], s.get("digitStyle") || "font")}</div>
         <h3>Graphics quality</h3><div class="row">${sel("d_gfx", [["auto", "Automatic \u2013 lowers itself if the knobs would turn unevenly"], ["high", "High"], ["medium", "Medium (faster)"], ["low", "Low (fastest, for older computers)"]], s.get("gfx") || "auto")}</div>
         <h3>Brightness</h3><div class="grid2">${[["tft", "Main TFT display"], ["digits", "Frequency digits"], ["meter", "Analogue meter"], ["buttons", "Button illumination"], ["leds", "Status LEDs"], ["waterfall", "Waterfall display"]].map(([k, l]) => rng("d_b_" + k, l, 0.1, 1.5, 0.05, s.get("bright")[k])).join("")}</div>
-        <h3>Meter</h3><div class="grid3">${sel("d_ms", [["analogue", "Analogue moving-coil meter"], ["digital", "Digital bar graph"]], s.get("meterStyle"))}${sel("d_mf", METER_FNS.map((f) => [f.id, f.label]), s.get("meterFn"))}</div>
+        <h3>Meter</h3><div class="grid3">${sel("d_ms", [["analogue", "Analogue moving-coil meter"], ["digital", "High-resolution display (dB, dBm, peak, last 20 s)"]], s.get("meterStyle"))}${sel("d_mf", METER_FNS.map((f) => [f.id, f.label]), s.get("meterFn"))}</div>
         <div class="grid2">${rng("d_atk", "Needle attack", 0.05, 1, 0.05, s.get("meterAttack"))}${rng("d_dec", "Needle decay", 0.05, 1, 0.05, s.get("meterDecay"))}</div>
         <h3>Tuning</h3><div class="grid3">${sel("d_step", STEPS.map((v) => [v, v >= 1e3 ? v / 1e3 + " kHz" : v + " Hz"]), s.get("step"))}</div><div class="grid2">${rng("d_acc", "Speed-up when the dial is spun fast (0 = off)", 0, 1.5, 0.05, s.get("accel"))}</div>
         <h3>Last two frequency digits (10 Hz and 1 Hz)</h3><div class="row">${sel("d_low", [["normal", "Normal"], ["dim", "Dimmed"], ["hide", "Hidden"]], s.get("lowDigits") || "normal")}</div>
@@ -29756,6 +30808,10 @@ registerProcessor('rtty-fsk', RttyFsk);
     }
     /* ======================= CW ======================= */
     cw() {
+      if (this.pop && !this.pop.closed) {
+        this.pop.focus();
+        return;
+      }
       const c = this.app.settings.get("cw");
       this.frame("cw", "CW OPERATING PANEL", `<div class="cwtop"><div class="cwi"><span>SPEED</span><b id="cw_wpm">\u2013</b><small>WPM</small></div><div class="cwi"><span>SIGNAL</span><div class="bar"><i id="cw_lvl"></i></div></div><div class="cwi"><span>TUNING</span><div class="tun"><i id="cw_tun"></i></div></div><div class="cwi"><span>CONFIDENCE</span><div class="bar"><i id="cw_conf"></i></div></div><div class="cwi"><span>KEY</span><b id="cw_key" class="keyled"></b></div></div>
       <div class="cwtext" id="cw_text">${esc3(this.cwText)}</div>
@@ -29765,7 +30821,15 @@ registerProcessor('rtty-fsk', RttyFsk);
       <div class="row"><button class="big go" id="cw_send">Send</button><button class="big stop" id="cw_stop">\u25A0 STOP</button>${chk("cw_prac", "Local practice mode (no RF \u2013 plays here only)", this.practice)}</div>
       <div class="mem">${c.mem.map((m, i) => `<button data-i="${i}" title="${esc3(m)}"><b>F${i + 1}</b>${esc3(this.app.rtty.expand(m))}</button>`).join("")}</div>
       <p class="note" id="cw_note"></p>`, "cwwin");
-      const A = this.app, note = this.$("cw_note");
+      const A = this.app, note = this.$("cw_note"), w = this.root.querySelector('.win[data-n="cw"]'), own = document.createElement("button");
+      own.className = "pop";
+      own.textContent = "OWN WINDOW";
+      own.title = "Opens this panel as a window of its own, which can go to a second monitor";
+      own.onclick = () => {
+        if (this.pop) this.pop.close();
+        else this.popOut(w);
+      };
+      w.querySelector(".wh .x").before(own);
       note.textContent = !A.radio.connected ? "No radio connected: practice mode plays on the computer only." : A.radio.supports("cwText") ? `Text is sent by the radio's own keyer (${A.radio.profile.name}), so timing does not depend on the browser.` : "This radio has no documented CAT keyer: CW transmit from text is not available.";
       this.on("cw_auto", "change", () => {
         A.settings.patch("cw", { auto: this.$("cw_auto").checked });
@@ -30439,7 +31503,7 @@ registerProcessor('rtty-fsk', RttyFsk);
     if (ctl.type === "button") return buttonTip(A, id);
     if (ctl.type === "meter") {
       const fn = METER_FNS.find((f) => f.id === s.get("meterFn"));
-      return { title: "METER  \xB7  " + (fn ? fn.label : ""), help: "Click: next meter function (S-meter, power, SWR \u2026). Right-click: analogue needle or digital bar." };
+      return { title: "METER  \xB7  " + (fn ? fn.label : ""), help: "Click: needle or HI-RES display with dB, dBm, peak and the last 20 seconds. The METER key changes the function (S-meter, power, SWR \u2026)." };
     }
     if (ctl.type === "led") return LED_TIPS[id] ? LED_TIPS[id](A) : null;
     if (ctl.type === "tft") {
@@ -30544,7 +31608,7 @@ registerProcessor('rtty-fsk', RttyFsk);
         return { title: "AUDIO  \xB7  " + (A.audio.source !== "none" ? "SOUND CONNECTED" : "NO SOUND"), help: "Chooses the sound card: the radio's sound into the PC, and the PC's sound to the radio for transmitting." };
       case "meter": {
         const fn = METER_FNS.find((f) => f.id === s.get("meterFn"));
-        return { title: "METER  \xB7  " + (fn ? fn.label : ""), help: "Switches the meter to the next function: S-meter, power, SWR \u2026" };
+        return { title: "METER  \xB7  " + (fn ? fn.label : ""), help: "Switches the meter to the next function: S-meter, power, SWR \u2026 On S-METER it shows the power by itself while you transmit." };
       }
       case "scope":
         return { title: "SCOPE", help: "Band scope and waterfall settings: colours, noise floor, zoom, waterfall speed." };
@@ -30568,261 +31632,6 @@ registerProcessor('rtty-fsk', RttyFsk);
     }
     return null;
   }
-
-  // src/voice/commands.js
-  var CALL_WORD = "radio";
-  var UNITS = { zero: 0, oh: 0, o: 0, nought: 0, nil: 0, one: 1, won: 1, two: 2, to: 2, too: 2, three: 3, tree: 3, four: 4, for: 4, fower: 4, five: 5, fife: 5, six: 6, seven: 7, eight: 8, ate: 8, nine: 9, niner: 9 };
-  var TEENS = { ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19 };
-  var TENS = { twenty: 20, thirty: 30, forty: 40, fourty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90 };
-  var BANDS2 = ["160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6"];
-  function normalise(text) {
-    return String(text || "").toLowerCase().replace(/(\d),(\d{3})\b/g, "$1$2").replace(/(\d)\.(?=\d)/g, "$1\xA7").replace(/[^a-z0-9§ \-]/g, " ").replace(/-/g, " ").replace(/§/g, ".").replace(/\s+/g, " ").trim();
-  }
-  var isNumWord = (w) => /^\d+(\.\d+)?$/.test(w) || w in UNITS || w in TEENS || w in TENS || w === "hundred" || w === "thousand" || w === "point" || w === "decimal" || w === "dot" || w === "and" || w === "a";
-  function readNumber(words, i = 0) {
-    let j = i;
-    const toks = [];
-    while (j < words.length && isNumWord(words[j])) {
-      if ((words[j] === "and" || words[j] === "a") && !(toks.length && j + 1 < words.length && isNumWord(words[j + 1]) && words[j + 1] !== "and")) break;
-      toks.push(words[j]);
-      j++;
-    }
-    while (toks.length && (toks[toks.length - 1] === "and" || toks[toks.length - 1] === "a" || ["point", "decimal", "dot"].includes(toks[toks.length - 1]))) {
-      toks.pop();
-      j--;
-    }
-    if (!toks.length || toks.length === 1 && toks[0] === "a") return null;
-    const pi = toks.findIndex((t) => t === "point" || t === "decimal" || t === "dot");
-    const intToks = pi < 0 ? toks : toks.slice(0, pi), decToks = pi < 0 ? [] : toks.slice(pi + 1);
-    const digitsOf = (ts) => {
-      let s = "";
-      for (let k = 0; k < ts.length; k++) {
-        const t = ts[k];
-        if (t === "and" || t === "a") continue;
-        if (/^\d/.test(t)) s += t;
-        else if (t in TENS) {
-          if (k + 1 < ts.length && ts[k + 1] in UNITS && UNITS[ts[k + 1]] > 0) {
-            s += TENS[t] + UNITS[ts[k + 1]];
-            k++;
-          } else s += TENS[t];
-        } else if (t in TEENS) s += TEENS[t];
-        else if (t in UNITS) s += UNITS[t];
-      }
-      return s;
-    };
-    let intText;
-    if (intToks.some((t) => t === "hundred" || t === "thousand")) {
-      let total = 0, cur = 0;
-      for (let k = 0; k < intToks.length; k++) {
-        const t = intToks[k];
-        if (t === "a") {
-          cur = cur || 1;
-          continue;
-        }
-        if (t === "and") continue;
-        if (t === "hundred") {
-          cur = (cur || 1) * 100;
-          continue;
-        }
-        if (t === "thousand") {
-          total += (cur || 1) * 1e3;
-          cur = 0;
-          continue;
-        }
-        if (/^\d/.test(t)) cur += +t;
-        else if (t in TENS) cur += TENS[t];
-        else if (t in TEENS) cur += TEENS[t];
-        else if (t in UNITS) cur += UNITS[t];
-      }
-      intText = String(total + cur);
-    } else intText = digitsOf(intToks);
-    if (intText.includes(".")) return { value: parseFloat(intText), text: intText, end: j, decimal: true };
-    const decText = digitsOf(decToks);
-    if (!intText && !decText) return null;
-    const text = decText ? (intText || "0") + "." + decText : intText;
-    return { value: parseFloat(text), text, end: j, decimal: !!decText };
-  }
-  var UNIT_HZ = { hz: 1, hertz: 1, cycles: 1, k: 1e3, khz: 1e3, kilohertz: 1e3, kilocycles: 1e3, kilo: 1e3, kc: 1e3, mhz: 1e6, megahertz: 1e6, meg: 1e6, megs: 1e6, megacycles: 1e6 };
-  function toHz(num3, unit) {
-    if (!num3) return null;
-    let hz;
-    if (unit && UNIT_HZ[unit]) hz = num3.value * UNIT_HZ[unit];
-    else if (num3.decimal) hz = num3.value < 60 ? num3.value * 1e6 : num3.value * 1e3;
-    else if (num3.value <= 60) hz = num3.value * 1e6;
-    else if (num3.value >= 100 && num3.value <= 6e4) hz = num3.value * 1e3;
-    else hz = num3.value;
-    hz = Math.round(hz);
-    return hz >= 1e5 && hz <= 6e7 ? hz : null;
-  }
-  var MODE_WORDS = [
-    [/\b(upper side ?band|upper|u s b|usb)\b/, "USB"],
-    [/\b(lower side ?band|lower|l s b|lsb)\b/, "LSB"],
-    [/\b(c w r|cw r|cw reverse|reverse c w)\b/, "CW-R"],
-    [/\b(c w|cw|morse|see double you)\b/, "CW"],
-    [/\b(rade|raid|ray dee|freedv|free d v|digital voice)\b/, "RADE"],
-    [/\b(r t t y|rtty|teletype|ritty)\b/, "RTTY"],
-    [/\b(data|digital|ft ?8|f t 8|u s b d|usb d)\b/, "USB-D"],
-    [/\b(a m|am|amplitude modulation)\b/, "AM"],
-    [/\b(f m|fm|frequency modulation)\b/, "FM"]
-  ];
-  var SWITCHES = [
-    [/\b(noise reduction|n r|nr)\b/, "nr", "noise reduction"],
-    [/\b(noise blanker|blanker|n b|nb)\b/, "nb", "noise blanker"],
-    [/\b(auto(matic)? notch|a notch)\b/, "anf", "automatic notch"],
-    [/\b(manual notch|notch)\b/, "notch", "manual notch"],
-    [/\b(attenuator|att)\b/, "att", "attenuator"],
-    [/\b(pre ?amp(lifier)?|preamp)\b/, "pre", "preamplifier"],
-    [/\bsplit\b/, "split", "split"],
-    [/\b(monitor|moni)\b/, "moni", "monitor"],
-    [/\b(tuner|a t u|atu)\b/, "tuner", "tuner"],
-    [/\b(vox|vocks)\b/, "vox", "vox"],
-    [/\b(break in|bk in)\b/, "bkin", "break in"],
-    [/\b(rit)\b/, "rit", "R I T"],
-    [/\b(xit)\b/, "xit", "X I T"]
-  ];
-  function parseCommand(text) {
-    const t = normalise(text);
-    if (!t) return null;
-    const w = t.split(" ");
-    const has = (re) => re.test(t);
-    if (/^(stop|stop stop|emergency stop|stop transmitting)$/.test(t)) return { type: "stop" };
-    if (has(/\b(stop listening|voice off|go to sleep|sleep|that s all)\b/)) return { type: "voiceOff" };
-    if (has(/\b(help|what can i say|commands)\b/)) return { type: "help" };
-    if (has(/^(undo|go back|back|cancel|previous)\b/)) return { type: "undo" };
-    if (has(/\b(what s the time|what is the time|time)\b/) && !has(/\d/)) return { type: "time" };
-    if (has(/\b(what s the frequency|what is the frequency|what frequency|where am i|status|report|read back|frequency please)\b/) || t === "frequency") return { type: "report" };
-    if (has(/^(transmit|send|key up|key|go|talk)$/) || has(/^start (transmitting|transmit|over)$/)) return { type: "tx", on: true };
-    if (has(/^(receive|listen|over|stand ?by|unkey|end over|back to receive|rx)$/)) return { type: "tx", on: false };
-    if (has(/\b(mute|silence|quiet please)\b/) && !has(/\bun ?mute\b/)) return { type: "mute", on: true };
-    if (has(/\b(un ?mute|sound on)\b/)) return { type: "mute", on: false };
-    if (has(/\b(louder|volume up|turn it up|more volume)\b/)) return { type: "volume", delta: 0.1 };
-    if (has(/\b(quieter|softer|volume down|turn it down|less volume)\b/)) return { type: "volume", delta: -0.1 };
-    {
-      const m = t.match(/\bvolume (.*)$/);
-      if (m) {
-        const n = readNumber(m[1].split(" "));
-        if (n && n.value >= 0 && n.value <= 100) return { type: "volume", set: n.value / 100 };
-      }
-    }
-    if (has(/^(vfo|v f o) ?(a|eh|b|bee)$/)) return { type: "vfo", vfo: /(b|bee)$/.test(t) ? "B" : "A" };
-    if (has(/\b(swap|a b swap|exchange)\b/)) return { type: "press", id: "swap", say: "VFOs swapped" };
-    if (has(/\b(a equals b|a to b|copy vfo|equalise)\b/)) return { type: "press", id: "aeqb", say: "A copied to B" };
-    if (has(/\b(un ?lock)\b/) && !has(/\block\b/) || has(/\bunlock\b/)) return { type: "switch", id: "lock", name: "lock", on: false };
-    if (has(/^lock( dial)?( on)?$/)) return { type: "switch", id: "lock", name: "lock", on: true };
-    {
-      const m = t.match(/\ba ?g ?c (fast|medium|slow|off)\b/);
-      if (m) return { type: "agc", speed: m[1] };
-    }
-    {
-      const m = t.match(/^(store|save|write) (memory|this|it)( (.*))?$/) || t.match(/^memory (store|save|write)$/);
-      if (m) return { type: "memStore" };
-    }
-    {
-      const m = t.match(/^(memory|channel|recall memory|recall) (.+)$/);
-      if (m) {
-        const n = readNumber(m[2].split(" "));
-        if (n && n.value >= 1 && n.value <= 500 && !n.decimal) return { type: "memRecall", ch: n.value };
-      }
-    }
-    {
-      const m = t.match(/^step (.+)$/);
-      if (m) {
-        const ws = m[1].split(" "), n = readNumber(ws);
-        if (n) {
-          const u = ws[n.end] || "";
-          const hz = Math.round(n.value * (UNIT_HZ[u] || 1));
-          if (hz >= 1 && hz <= 1e5) return { type: "step", hz };
-        }
-      }
-    }
-    {
-      const m = t.match(/^filter (narrow|wide|normal|medium|(.+))$/);
-      if (m) {
-        if (m[2]) {
-          const ws = m[2].split(" "), n = readNumber(ws);
-          if (n) {
-            const u = ws[n.end] || "";
-            const hz = Math.round(n.value * (UNIT_HZ[u] || 1));
-            if (hz >= 50 && hz <= 4e3) return { type: "filter", hz };
-          }
-        } else return { type: "filter", preset: m[1] };
-      }
-    }
-    {
-      const m = t.match(/^(up|down|higher|lower)( (.*))?$/);
-      if (m && !(m[1] === "lower" && has(/side ?band/))) {
-        const dir = m[1] === "up" || m[1] === "higher" ? 1 : -1;
-        if (!m[3]) return { type: "tune", steps: dir };
-        const ws = m[3].split(" "), n = readNumber(ws);
-        if (n) {
-          const u = ws[n.end] || "", hz = Math.round(n.value * (UNIT_HZ[u] || (n.value < 10 && !n.decimal ? 1e3 : 1)));
-          if (hz >= 1 && hz <= 1e6) return { type: "tune", hz: dir * hz };
-        }
-        if (/^(a bit|a little|one step|step)$/.test(m[3])) return { type: "tune", steps: dir };
-      }
-    }
-    {
-      const m = t.match(/(?:^|\b)(?:band )?(.+?) ?(?:metres|meters|metre|meter|m)(?: band)?$/) || t.match(/^band (.+)$/);
-      if (m) {
-        const n = readNumber(normalise(m[1]).replace(/^the /, "").split(" "));
-        if (n && BANDS2.includes(String(n.value))) return { type: "band", band: String(n.value) };
-      }
-    }
-    {
-      const on = /\b(on|in)$/.test(t) ? true : /\b(off|out)$/.test(t) ? false : null;
-      const core = t.replace(/^(turn|switch|set|put) (the )?/, "").replace(/^the /, "").replace(/ (on|in|off|out)$/, "");
-      for (const [re, id, name] of SWITCHES) if (new RegExp("^(?:" + re.source.replace(/\\b/g, "") + ")$").test(core)) return { type: "switch", id, name, on };
-    }
-    {
-      const core = t.replace(/^(mode|set mode|change mode|switch|switch to|go to|change to)( to)? /, "").replace(/ mode$/, "");
-      for (const [re, mode] of MODE_WORDS) if (new RegExp("^(?:" + re.source.replace(/\\b/g, "") + ")$").test(core)) return { type: "mode", mode };
-    }
-    {
-      const ws = t.replace(/^(frequency|freq|tune to|tune|go to|goto|qsy to|qsy|change to|set)( to)? /, "").split(" "), n = readNumber(ws);
-      if (n && n.end >= ws.length - 1) {
-        const u = ws[n.end];
-        if (n.end === ws.length || UNIT_HZ[u]) {
-          const hz = toHz(n, u);
-          if (hz) return { type: "freq", hz };
-        }
-      }
-    }
-    return null;
-  }
-  function findCommand(text, { armed = false, transmitting = false } = {}) {
-    const t = normalise(text);
-    if (!t) return null;
-    const w = t.split(" "), i = w.findIndex((x) => x === CALL_WORD || x === "radios" || x === "radial");
-    if (i >= 0) {
-      const rest = w.slice(i + 1).join(" ").replace(/^(please|now) /, "").replace(/ please$/, "");
-      if (!rest) return { callOnly: true };
-      return { heard: rest, cmd: parseCommand(rest) };
-    }
-    if (/^(stop|stop stop|emergency stop)$/.test(t)) return { heard: t, cmd: { type: "stop" } };
-    if (transmitting && /^(receive|stop transmitting|end over|over)$/.test(t)) return { heard: t, cmd: { type: "tx", on: false } };
-    if (armed) return { heard: t, cmd: parseCommand(t) };
-    return null;
-  }
-  var MODE_SAY = { USB: "upper sideband", LSB: "lower sideband", CW: "C W", "CW-R": "C W reverse", AM: "A M", FM: "F M", DATA: "data", "USB-D": "data, upper sideband", "LSB-D": "data, lower sideband", RTTY: "R T T Y", RADE: "RADE digital voice" };
-  var modeSay = (m) => MODE_SAY[m] || m;
-  function freqSay(hz) {
-    let s = (hz / 1e6).toFixed(6).replace(/0+$/, "");
-    const [a, b] = s.split(".");
-    return a + "." + (b || "").padEnd(3, "0");
-  }
-  var HELP_LINES = [
-    "Radio, forty metres",
-    "Radio, seven oh seven four",
-    "Radio, upper sideband  \xB7  C W  \xB7  data  \xB7  RADE",
-    "Radio, up five hundred  \xB7  down one k",
-    "Radio, louder  \xB7  quieter  \xB7  mute",
-    "Radio, noise reduction on  \xB7  filter narrow",
-    "Radio, memory three  \xB7  store memory",
-    "Radio, what frequency?  \xB7  time",
-    "Radio, transmit  \xB7  receive",
-    "Radio, undo  \xB7  stop listening",
-    'Stop \u2013 always, without "Radio"'
-  ];
 
   // src/voice/voice.js
   var BAND_SAY = { 160: "One sixty metres", 80: "Eighty metres", 60: "Sixty metres", 40: "Forty metres", 30: "Thirty metres", 20: "Twenty metres", 17: "Seventeen metres", 15: "Fifteen metres", 12: "Twelve metres", 10: "Ten metres", 6: "Six metres" };
@@ -30854,6 +31663,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       }
       b.style.display = "block";
       b.style.borderColor = this.state === "error" ? "#ff6a3a" : "#3cff8a";
+      b.querySelector("#voiceMain").style.cssText = "";
       b.querySelector("#voiceMain").textContent = main;
       b.querySelector("#voiceSub").textContent = sub;
       b.querySelector("#voiceBtns").innerHTML = "";
@@ -30936,8 +31746,11 @@ registerProcessor('rtty-fsk', RttyFsk);
     /** Why the operator may hear his own voice: receive audio taken from a microphone, or the transmit monitor */
     echoWarning() {
       const A = this.app, au = A.audio;
+      if (this.speechToRadio) return "\u26A0 Windows sends the spoken answers to the radio, so you cannot hear them.\nWindows: Settings \u2192 System \u2192 Sound \u2192 Output: choose your loudspeakers.";
+      if (A.micIn) return '\u26A0 You hear the microphone "' + au.deviceLabel + '", not the radio.\nSay "radio sound" to hear the radio.';
+      if (this.noSpeech) return "\u26A0 Windows does not speak. Check the loudspeakers in Windows: Settings \u2192 System \u2192 Sound.";
       if (au && au.source === "audio" && au.deviceLabel && A.radioAudioPattern && !A.radioAudioPattern().test(au.deviceLabel)) return '\u26A0 Receive audio is coming from "' + au.deviceLabel + '", not the radio \u2013 that is the echo you hear.\nSETTINGS \u2192 Audio: choose the QMX as the receive input.';
-      if (A.txAudio && A.txAudio.monitorOn) return "\u26A0 MONI (transmit monitor) is on \u2013 you hear your microphone. Press MONI to switch it off.";
+      if (A.txAudio && A.txAudio.monitorOn) return "MON is on: you hear your microphone while you transmit.";
       return "";
     }
     /** a level bar from the voice microphone: proves the chosen microphone reaches the voice engine. Plays nothing. */
@@ -30989,25 +31802,194 @@ registerProcessor('rtty-fsk', RttyFsk);
       this.button("\u2715 Close", () => this.idleBanner());
     }
     /* ---------------- speaking ---------------- */
-    say(text) {
+    /** always: read aloud even when the spoken confirmations are off (the answer of ASK AI, which has its own QUIET key) */
+    say(text, plain2, always) {
       if (!text) return;
       const ss = typeof speechSynthesis !== "undefined" ? speechSynthesis : null;
       this.lastSaid = text;
-      if (!ss || this.app.settings.get("voiceSpeak") === false) return;
+      if (!ss || !always && this.app.settings.get("voiceSpeak") === false || this.speechToRadio) return;
       try {
         ss.cancel();
         const u = new SpeechSynthesisUtterance(text);
-        const vs = ss.getVoices(), v = vs.find((x) => x.lang === "en-GB" && x.localService) || vs.find((x) => x.lang === "en-GB") || vs.find((x) => /^en/.test(x.lang));
+        const vs = ss.getVoices(), v = plain2 ? null : vs.find((x) => /^en.GB/.test(x.lang) && x.localService) || vs.find((x) => /^en/.test(x.lang) && x.localService) || vs.find((x) => /^en.GB/.test(x.lang)) || vs.find((x) => /^en/.test(x.lang));
         if (v) u.voice = v;
         u.lang = v ? v.lang : "en-GB";
         u.rate = 1.05;
         this.quietUntil = performance.now() + 600 + text.length * 80;
+        this.utt = u;
         u.onend = () => {
-          this.quietUntil = performance.now() + 400;
+          if (this.utt === u) this.quietUntil = performance.now() + 400;
         };
+        u.onstart = () => {
+          this.spoke = true;
+          this.noSpeech = false;
+          clearTimeout(this._sp);
+        };
+        clearTimeout(this._sp);
+        this._sp = setTimeout(() => {
+          if (this.utt !== u) return;
+          if (!plain2) return this.say(text, true, always);
+          this.noSpeech = true;
+          this.quietUntil = 0;
+          this.app.radio.logLine && this.app.radio.logLine("info", null, "Voice: Windows did not speak the answer (" + vs.length + " voices)");
+        }, 2500);
         ss.speak(u);
       } catch {
       }
+    }
+    /* ---------------- 4.19: the radio is quiet while the operator speaks ---------------- */
+    /** quiet until the command is done and answered: as long as one of these holds – waiting for words, words arriving, the AI is thinking, the program is speaking */
+    duck() {
+      const A = this.app, set = (on) => {
+        A.audio.setDuck(on);
+        if (on && this.duckAf == null && A.audio.source === "none" && A.radio.state.af > 0 && A.ctlRoute("af") === "radio") {
+          this.duckAf = A.knobVals.af ?? A.radio.state.af;
+          A.radio.setControl("af", 0);
+        }
+        if (!on && this.duckAf != null) {
+          const v = this.duckAf;
+          this.duckAf = null;
+          A.knobVals.af = v;
+          A.radio.setControl("af", v);
+        }
+        if (A.rade && A.rade.setVolume) try {
+          A.rade.setVolume();
+        } catch {
+        }
+      };
+      set(true);
+      this.duckEnd = performance.now() + 45e3;
+      if (this._dk) return;
+      this._dk = setInterval(() => {
+        const now = performance.now(), busy = this.on && (this.talkWait || now < this.armedUntil || now < (this.wordsUntil || 0) || this.aiBusy || now < this.quietUntil);
+        if (this.talking && (!this.on || !this.talkWait && now >= this.armedUntil)) {
+          const none = this.on && !this.talkHeard;
+          this.talking = false;
+          if (none) {
+            this.banner("Nothing heard", "Press TALK and speak.", 3e3);
+            this.cue(false);
+            this.say("Nothing heard");
+            return;
+          }
+        }
+        if (busy && now < this.duckEnd) return;
+        clearInterval(this._dk);
+        this._dk = null;
+        set(false);
+      }, 120);
+    }
+    /** TALK: the radio goes quiet, then one sentence without the word "Radio". A second press ends it. */
+    async talk() {
+      const A = this.app;
+      if (A.tx.phase !== "rx" || A.rade && A.rade.tx && A.rade.tx.on) return A.toast("TALK works on receive only", "info");
+      if (this.talking) {
+        this.talking = this.talkWait = false;
+        this.armedUntil = this.wordsUntil = 0;
+        this.idleBanner();
+        this.cue(false);
+        return this.say("Cancelled");
+      }
+      this.talking = this.talkWait = true;
+      this.talkHeard = this.aiBusy = false;
+      this.aiRun = (this.aiRun || 0) + 1;
+      this.checkSpeech();
+      this.utt = null;
+      this.quietUntil = 0;
+      try {
+        speechSynthesis.cancel();
+      } catch {
+      }
+      if (!this.on) {
+        if (!await this.start()) {
+          this.talking = this.talkWait = false;
+          return;
+        }
+        if (!this.talking) return;
+      }
+      this.duck();
+      const run = this.talkRun = (this.talkRun || 0) + 1, go = () => {
+        if (run !== this.talkRun || !this.talkWait) return;
+        this.talkWait = false;
+        this.armedUntil = performance.now() + 9e3;
+        this.cue(true);
+        this.shout("\u{1F3A4} Speak now", this.echoWarning() || "Just say what you want. The radio is quiet.");
+      };
+      const rec = this.rec;
+      this.onStarted = go;
+      this.shout("\u{1F3A4} One moment \u2026", "");
+      if (rec) try {
+        rec.abort();
+      } catch {
+      }
+      setTimeout(go, 1500);
+    }
+    /** 4.21: the answer in writing, large, with what was heard small below it. "C W" is for the voice; on the screen it is CW. */
+    result(reply, heard, more = "") {
+      const t = String(reply).replace(/\bV F O /g, "VFO\xA7").replace(/\b([A-Z]) (?=[A-Z]\b)/g, "$1").replace(/\u00a7/g, " "), bad = /\bnot\b|\bnothing\b|cannot|refused|is locked|is off$|is empty|there is no|hear a microphone/i.test(t);
+      this.shout((bad ? "\u2716 " : "\u2714 ") + t.charAt(0).toUpperCase() + t.slice(1), 'You said: "' + heard + '"' + (more ? "\n" + more : ""), 9e3);
+      const m = document.getElementById("voiceMain");
+      if (m) {
+        m.style.fontSize = t.length > 70 ? "24px" : "34px";
+        m.style.color = bad ? "#ffb070" : "#ffffff";
+      }
+    }
+    shout(a, b, ms) {
+      const hid = this.hidden;
+      this.hidden = false;
+      this.banner(a, b, ms);
+      this.hidden = hid;
+    }
+    /** Spoken answers always go to the standard loudspeakers of Windows. If that is the radio's sound card, nobody hears them – and they must not go there. */
+    async checkSpeech() {
+      const A = this.app;
+      try {
+        const d = (await A.audio.devices()).outputs.find((x) => x.deviceId === "default");
+        this.speechToRadio = !!d && A.radioAudioPattern().test(d.label);
+      } catch {
+      }
+      return !this.speechToRadio;
+    }
+    where() {
+      const A = this.app, r = A.radio;
+      return freqSay(r.freq) + ", " + modeSay(A.rade && A.rade.active ? "RADE" : r.state.mode) + (r.connected ? "" : ". But the radio is not connected");
+    }
+    /** 4.22: SPEAK key. Off: the answers come in writing only; the two notes of TALK stay. */
+    speakOn(on = this.app.settings.get("voiceSpeak") === false) {
+      const t = "Spoken answers " + (on ? "on" : "off");
+      this.app.settings.set("voiceSpeak", on);
+      if (!on) {
+        this.utt = null;
+        clearTimeout(this._sp);
+        this.quietUntil = 0;
+        try {
+          speechSynthesis.cancel();
+        } catch {
+        }
+      } else this.say(t);
+      return t;
+    }
+    cue(up) {
+      if (!this.app.audio.cue(up)) this.app.sfx.play(up ? "connect" : "disconnect");
+    }
+    /** "I cannot hear the radio": its sound card as the source, safe loudspeakers, MUTE off, and the volume up if it is down */
+    async rxSound() {
+      const A = this.app;
+      let ok = false;
+      try {
+        ok = await A.quickSound();
+      } catch {
+      }
+      if (!ok) {
+        const t2 = "I cannot find the sound card of the radio. Is the U S B cable in?";
+        this.result(t2, "radio sound");
+        return this.say(t2);
+      }
+      if (A.local.mute) A.press("mute");
+      const v = this.duckAf ?? A.knobVals.af ?? A.knobDef("af").get();
+      if (v < 0.15) this.setKnob("af", 0.4);
+      const t = "Radio sound on, volume " + Math.round((this.duckAf ?? A.knobVals.af ?? A.knobDef("af").get()) * 100);
+      this.result(t, "radio sound", A.audio.deviceLabel);
+      this.say(t);
     }
     /* ---------------- switching on and off ---------------- */
     /** VOICE button: on → shows the box if it was hidden, otherwise stops; off → starts */
@@ -31072,6 +32054,7 @@ registerProcessor('rtty-fsk', RttyFsk);
         this.micFail(err);
         return false;
       }
+      await this.checkSpeech();
       this.listen();
       return true;
     }
@@ -31130,12 +32113,25 @@ registerProcessor('rtty-fsk', RttyFsk);
         }
       }
       rec.onresult = (e) => {
+        if (this.talkWait) return;
         for (let i = e.resultIndex; i < e.results.length; i++) {
-          const r = e.results[i];
+          const r = e.results[i], now = performance.now();
           if (!r.isFinal) {
-            if (performance.now() > this.quietUntil && /radio/i.test(r[0].transcript)) this.banner("\u{1F3A4} " + r[0].transcript.trim() + " \u2026");
+            if (this.talking) {
+              this.talkHeard = true;
+              this.armedUntil = Math.max(this.armedUntil, now + 4e3);
+              this.shout("\u{1F3A4} " + r[0].transcript.trim() + " \u2026", "");
+            } else if (now > this.quietUntil) {
+              if (/radio/i.test(r[0].transcript)) this.banner("\u{1F3A4} " + r[0].transcript.trim() + " \u2026");
+              if (/^\W*((hey|ok|okay) )?radio\b/i.test(r[0].transcript) && this.app.tx.phase === "rx") {
+                this.wordsUntil = now + 2500;
+                this.duck();
+              }
+            }
             continue;
           }
+          this.wordsUntil = 0;
+          if (this.talking) this.talkHeard = true;
           const alts = [];
           for (let k = 0; k < r.length; k++) alts.push(r[k].transcript);
           this.handleText(alts);
@@ -31158,6 +32154,13 @@ registerProcessor('rtty-fsk', RttyFsk);
           this.banner("Voice control lost the internet", this.online ? "Online recognition needs the internet." : "", 9e3);
         } else this.app.radio.logLine && this.app.radio.logLine("info", null, "Voice: " + e.error);
       };
+      rec.onstart = () => {
+        if (this.rec === rec && this.onStarted) {
+          const f = this.onStarted;
+          this.onStarted = null;
+          f();
+        }
+      };
       rec.onend = () => {
         if (this.on && this.rec === rec) setTimeout(() => {
           if (this.on && this.rec === rec) this.startRec(rec);
@@ -31166,6 +32169,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       this.startRec(rec);
       this.state = "listening";
       this.startMeter();
+      if (this.talking) return;
       this.idleBanner();
       this.say("Voice control on");
     }
@@ -31184,6 +32188,8 @@ registerProcessor('rtty-fsk', RttyFsk);
       this.stopMeter();
       this.plain = false;
       this.lastHeard = "";
+      this.talking = this.talkWait = this.aiBusy = false;
+      this.armedUntil = 0;
       this.on = false;
       this.state = "off";
       const rec = this.rec;
@@ -31224,12 +32230,25 @@ registerProcessor('rtty-fsk', RttyFsk);
       if (!found) return null;
       if (found.callOnly) {
         this.armedUntil = now + 5e3;
+        if (!transmitting) this.duck();
         this.banner("\u{1F3A4} Yes?", "Say the command");
         this.say("Yes");
         return { type: "call" };
       }
       this.armedUntil = 0;
+      this.talking = false;
       const cmd2 = found.cmd;
+      this.aiRun = (this.aiRun || 0) + 1;
+      if (!cmd2 && found.forUs && !transmitting && A.panel.ask && A.panel.ask.box) {
+        this.aiBusy = true;
+        const n = this.aiRun;
+        this.duck();
+        this.askAI(found.heard, alts).finally(() => {
+          if (n === this.aiRun) this.aiBusy = false;
+        });
+        return { type: "ai" };
+      }
+      this.aiBusy = false;
       if (!cmd2) {
         this.banner('\u2753 "' + found.heard + '"', 'Not understood. Say "Radio, help" for the list.', 5e3);
         this.say("Say again");
@@ -31242,19 +32261,54 @@ registerProcessor('rtty-fsk', RttyFsk);
       let reply = "";
       try {
         reply = this.run(cmd2);
+        if (reply && ["band", "vfo", "undo"].includes(cmd2.type) && !/not |Nothing|locked/.test(reply)) reply = reply.replace(/^Back to .*/, "Back") + ", " + this.where();
       } catch (e) {
         reply = "That did not work";
         console.error(e);
       }
-      {
-        const hid = this.hidden;
-        this.hidden = false;
-        this.banner("\u{1F3A4} " + found.heard, reply || "", 5e3);
-        this.hidden = hid;
-      }
+      if (reply) this.result(reply, found.heard);
+      else if (!["memRecall", "rxsound"].includes(cmd2.type)) this.shout("\u{1F3A4} " + found.heard, "", 5e3);
       this.say(reply);
       A.radio.logLine && A.radio.logLine("info", null, `Voice: "${found.heard}" \u2192 ${cmd2.type}${reply ? " \u2013 " + reply : ""}`);
       return cmd2;
+    }
+    /** 4.18: a sentence that is not on the list goes to the AI together with the list and the state of the radio. It answers with phrases from the list, and
+        only these are carried out, by the same code as spoken ones. It cannot transmit. */
+    async askAI(heard, alts) {
+      const A = this.app, run = this.aiRun, t0 = performance.now(), show = (a2, b, ms) => {
+        const hid = this.hidden;
+        this.hidden = false;
+        this.banner(a2, b, ms);
+        this.hidden = hid;
+      };
+      show('\u{1F3A4} "' + heard + '"', "Asking the AI \u2026", 15e3);
+      const a = await A.panel.ask.command([.../* @__PURE__ */ new Set([heard, ...alts.map((t) => (findCommand(t) || {}).heard).filter(Boolean)])]);
+      if (run !== this.aiRun) return;
+      if (A.tx.phase !== "rx" || A.rade && A.rade.tx && A.rade.tx.on || performance.now() - t0 > 12e3) return show('\u{1F3A4} "' + heard + '"', "The answer came too late. Please say it again.", 4e3);
+      if (a.error) {
+        show('\u2753 "' + heard + '"', a.error, 6e3);
+        return this.say("Say again");
+      }
+      const list = (Array.isArray(a.do) ? a.do : []).slice(0, 5).filter((p) => typeof p === "string" && /[a-z]/i.test(p)).map((p) => ({ p, c: parseCommand(p) })).filter((q) => aiMay(q.c)), said = typeof a.say === "string" ? a.say.trim().slice(0, 300) : "", out = [];
+      if (!list.length && !said) {
+        show('\u2753 "' + heard + '"', 'Not understood. Say "Radio, help" for the list.', 5e3);
+        return this.say("Say again");
+      }
+      for (const q of list) {
+        if (run !== this.aiRun || A.tx.phase !== "rx") return;
+        try {
+          const r = this.run(q.c);
+          if (r) out.push(r);
+        } catch (e) {
+          out.push("That did not work");
+          console.error(e);
+        }
+        await new Promise((r) => setTimeout(r, 250));
+      }
+      if (list.filter((q) => ["band", "freq", "mode", "tune", "vfo", "undo"].includes(q.c.type)).length && this.app.radio.freq) out.push("Now " + this.where());
+      if (out.length || said) this.result([said, ...out].filter(Boolean).join(". "), heard, list.length ? "The AI chose: " + list.map((q) => q.p).join(", ") : "");
+      if (!list.some((q) => q.c.type === "ask")) this.say([said, ...out].filter(Boolean).join(". "));
+      A.radio.logLine && A.radio.logLine("info", null, `Voice: "${heard}" \u2192 AI: ${list.map((q) => q.p).join(", ") || said}`);
     }
     remember() {
       const r = this.app.radio;
@@ -31269,6 +32323,10 @@ registerProcessor('rtty-fsk', RttyFsk);
     }
     /** a knob set to value v through the same path as turning it */
     setKnob(id, v) {
+      if (id === "af" && this.duckAf != null) {
+        this.duckAf = v;
+        return true;
+      }
       const A = this.app, d = A.knobDef(id);
       if (!d) return false;
       const cur = A.knobVals[id] ?? d.get();
@@ -31278,7 +32336,7 @@ registerProcessor('rtty-fsk', RttyFsk);
     /** does one command; returns the short spoken reply */
     run(c) {
       const A = this.app, r = A.radio, st = r.state;
-      if (!A.powered && !["stop", "voiceOff", "help", "time"].includes(c.type)) return "The radio is switched off";
+      if (!A.powered && !["stop", "voiceOff", "help", "time", "speak"].includes(c.type)) return "The radio is switched off";
       const locked = () => st.lock || A.local.lock;
       switch (c.type) {
         case "stop":
@@ -31292,6 +32350,8 @@ registerProcessor('rtty-fsk', RttyFsk);
         case "voiceOff":
           setTimeout(() => this.stop(), 50);
           return "Voice control off";
+        case "speak":
+          return this.speakOn(c.on);
         case "help":
           setTimeout(() => this.showHelp(), 100);
           return "Here is what you can say";
@@ -31341,14 +32401,16 @@ registerProcessor('rtty-fsk', RttyFsk);
         }
         case "volume": {
           if (c.delta != null || c.set != null) {
+            if (A.micIn) return "You hear a microphone, not the radio. Say: radio sound";
             if (A.local.mute) A.press("mute");
-            const d = A.knobDef("af"), cur = A.knobVals.af ?? d.get(), v = Math.max(0, Math.min(1, c.set != null ? c.set : cur + c.delta));
+            const d = A.knobDef("af"), cur = this.duckAf ?? A.knobVals.af ?? d.get(), v = Math.max(0, Math.min(1, c.set != null ? c.set : cur + c.delta));
             this.setKnob("af", v);
             return c.set != null ? "Volume " + Math.round(v * 100) : c.delta > 0 ? "Louder" : "Quieter";
           }
           return "";
         }
         case "mute":
+          if (A.micIn && !c.on) return "You hear a microphone, not the radio. Say: radio sound";
           if (!!A.local.mute !== c.on) A.press("mute");
           return c.on ? "Muted" : "Sound on";
         case "switch": {
@@ -31374,9 +32436,52 @@ registerProcessor('rtty-fsk', RttyFsk);
           this.setKnob("width", hz);
           return "Filter " + (c.preset || hz + " hertz");
         }
-        case "vfo":
-          if (st.vfo !== c.vfo) A.press("vfoAB");
-          return "V F O " + c.vfo;
+        case "subVolume": {
+          const sub = A.subInfo && A.subInfo(), a = A.settings.get("audio");
+          if (!sub || !sub.dual) return "Dual receive is off";
+          const v = Math.round(Math.max(0, Math.min(1, c.set != null ? c.set : (a.dualVol ?? 0.9) + c.delta)) * 100) / 100;
+          A.settings.patch("audio", { dualVol: v });
+          return "V F O " + sub.vfo + (c.set != null ? " volume " + Math.round(v * 100) : c.delta > 0 ? " louder" : " quieter");
+        }
+        case "knob": {
+          const d = A.knobDef(c.id), NAME = { sql: "Squelch", rf: "R F gain", cwSpeed: "Key speed", cwPitch: "Pitch" }[c.id];
+          if (!d || A.ctlRoute(c.id) === "none") return NAME + " is not available";
+          const cur = A.knobVals[c.id] ?? d.get(), v = Math.max(d.min, Math.min(d.max, c.set != null ? c.set : cur + c.delta * { sql: 0.1, rf: 0.1, cwSpeed: 2, cwPitch: 50 }[c.id]));
+          this.setKnob(c.id, v);
+          return NAME + " " + Math.round(d.max <= 1 ? v * 100 : v);
+        }
+        case "open":
+          A.press(c.id);
+          return ({ log: "Log", cw: "C W window", digi: "Digital window", menu: "Settings", mrcl: "Memories", keypad: "Frequency pad", audio: "Sound settings", scope: "Scope settings", pactor: "Winlink" }[c.id] || c.name) + " open";
+        case "rxsound":
+          this.rxSound();
+          return "";
+        case "close":
+          if (A.win.stack.length) A.win.closeTop();
+          else if (A.panel.ask && A.panel.ask.box && !A.panel.ask.box.hidden) A.press("askclose");
+          else return "Nothing is open";
+          return "Closed";
+        case "zoom": {
+          const z = A.settings.get("spectrum").zoom || 1, n = Math.max(1, Math.min(32, c.dir > 0 ? z * 2 : z / 2));
+          A.settings.patch("spectrum", { zoom: n });
+          return "Zoom " + n;
+        }
+        case "dual": {
+          if (!r.profile.caps.iq) return "Not on this radio";
+          const want = c.on == null ? !A.dual : c.on;
+          if (!!A.dual !== want) A.press("dual");
+          return "Dual receive " + (want ? "on" : "off");
+        }
+        case "ask":
+          if (!A.panel.ask || !A.panel.ask.box) return "Ask A I is not set up";
+          if (A.audio.source === "none") return "There is no sound from the radio yet. Say: radio sound";
+          A.press("askai");
+          return "Listening to the signal";
+        case "vfo": {
+          const to = c.vfo === "other" ? st.vfo === "B" ? "A" : "B" : c.vfo;
+          if (st.vfo !== to) A.press("vfoAB");
+          return "V F O " + to;
+        }
         case "press":
           if (!r.supports(c.id)) return "Not on this radio";
           A.press(c.id);
@@ -31550,6 +32655,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       const ctx = { radio: this.radio, settings: this.settings, spectrum: this.spectrum, tx: this.tx, rade: this.rade, rtty: this.rtty, powered: () => this.powered };
       this.tft = new TFTRenderer2(this.panel.tftCanvas, ctx);
       this.meter = new FlatMeter(this.panel.meterCanvas, ctx);
+      this.meter.app = this;
       this.win = new Windows(this);
       this.radio.driver.onScope = (d) => this.spectrum.nativeFrame(d);
       this.radio.addEventListener("profile", () => {
@@ -31573,13 +32679,17 @@ registerProcessor('rtty-fsk', RttyFsk);
       });
       this.radio.addEventListener("externalTune", () => this.saveBandState());
       this.tx.addEventListener("phase", (e) => {
-        this.audio.setTxMute(e.detail !== "rx");
-        if (e.detail === "tx") this.sfx.play("relay");
-        if (e.detail === "rx") this.sfx.play("relay", 0.7, 1.1);
+        const cw = /^CW/.test(this.radio.state.mode);
+        this.audio.setTxMute(e.detail !== "rx", cw ? 60 : 300);
+        if (e.detail === "tx" && !cw) this.sfx.play("relay");
+        if (e.detail === "rx" && !cw) this.sfx.play("relay", 0.7, 1.1);
         this.txAudio.setActive(e.detail === "tx" && !this.radio.state.mode.startsWith("CW") && !this.rade.active && !this.rtty.active && !this.ardop);
         if (e.detail === "rx" && this.ardop && this.ardop.keyed) this.ardop.txLost();
         if (e.detail === "rx" && this.rade.tx.on && !this.rade.tx.ending) this.rade.abort();
         if (e.detail === "rx" && (this.rtty.tx.on && !this.rtty.tx.ending || this.rtty.tx.tune)) this.rtty.abort();
+      });
+      this.radio.addEventListener("state", () => {
+        if (this.radio.state.tx && /^CW/.test(this.radio.state.mode)) this.audio.keying();
       });
       this.audio.addEventListener("cw", (e) => this.win.cwUpdate(e.detail));
       this.bindPointer();
@@ -32063,6 +33173,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       if (!this.powered) return;
       if (id === "ptt") return this.pttPress();
       this.sfx.play("button");
+      if (id.startsWith("ask")) return this.panel.ask && this.panel.ask.press(id);
       if (id.startsWith("band:")) return this.bandPress(id.slice(5));
       if (id.startsWith("mode:") && this.ardop) {
         if (this.ardop.link.state !== "free") return this.toast("Winlink is connected \u2013 press STOP first", "warn");
@@ -32141,6 +33252,9 @@ registerProcessor('rtty-fsk', RttyFsk);
         case "voice":
           this.voice.toggle();
           return;
+        case "talk":
+          this.voice.talk();
+          return;
         case "tips": {
           const on = this.settings.get("helpTips") === false;
           this.hideTip();
@@ -32150,6 +33264,9 @@ registerProcessor('rtty-fsk', RttyFsk);
           this.toast(on ? "Help tips on" : "Help tips off \u2013 press TIPS to bring them back", "info", 2500);
           return;
         }
+        case "speak":
+          this.showTip("speak", this.voice.speakOn().toUpperCase());
+          return;
         case "clicks": {
           const on = !this.settings.get("encoderClicks");
           this.settings.set("encoderClicks", on);
@@ -32434,12 +33551,20 @@ registerProcessor('rtty-fsk', RttyFsk);
         case "vfoAB":
           on = st.vfo === "B";
           break;
+        case "speak":
+          on = this.settings.get("voiceSpeak") !== false;
+          col = 6029194;
+          break;
         case "clicks":
           on = !!this.settings.get("encoderClicks");
           col = 6029194;
           break;
         case "tips":
           on = this.settings.get("helpTips") !== false;
+          col = 6029194;
+          break;
+        case "talk":
+          on = !!this.voice.talking;
           col = 6029194;
           break;
         case "voice":
@@ -32728,6 +33853,8 @@ registerProcessor('rtty-fsk', RttyFsk);
           e.preventDefault();
           this.win.cwMemory(+k.slice(1) - 1);
         } else if (k === "s" || k === "S") this.press("step");
+        else if ((k === "a" || k === "A") && !e.ctrlKey && !e.altKey && this.panel.ask && this.panel.ask.box) this.press("askai");
+        else if ((k === "t" || k === "T") && !e.ctrlKey && !e.altKey && !e.repeat) this.press("talk");
         else if ((k === "v" || k === "V") && !e.ctrlKey && !e.altKey) this.press("voice");
         else if (k === "l" && e.ctrlKey) {
           e.preventDefault();

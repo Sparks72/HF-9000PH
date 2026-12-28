@@ -98,12 +98,23 @@ const SWITCHES = [
   [/\b(vox|vocks)\b/, 'vox', 'vox'], [/\b(break in|bk in)\b/, 'bkin', 'break in'], [/\b(rit)\b/, 'rit', 'R I T'], [/\b(xit)\b/, 'xit', 'X I T'],
 ];
 
+/** loudness in everyday words: "turn down the volume", "turn the sound up a bit", "too loud", "set the volume to thirty" */
+function VOL(t) {
+  const thing = /\b(volume|sound|audio|loudness|speakers?|loudspeakers?|a f gain|af gain)\b/.test(t), set = t.match(/\b(?:volume|sound|loudness)(?: level)?(?: up| down)?(?: to| at)? (.+)$/) || t.match(/^(?:turn|set|put) it(?: up| down)? to (.+)$/);
+  if (set) { if (/^(full|max|maximum)$/.test(set[1])) return { set: 1 }; if (/^half$/.test(set[1])) return { set: .5 }; const w = set[1].replace(/ ?percent$/, '').split(' '), n = readNumber(w); if (n && n.end === w.length && n.value >= 0 && n.value <= 100) return { set: n.value / 100 }; }
+  const lots = /\b(a lot|lots|much|way)\b/.test(t), bit = /\b(a bit|a little|slightly|a touch)\b/.test(t), step = lots ? .25 : bit ? .05 : .1, it = /^(?:turn|bring) (?:it |that )?(?:right )?(?:up|down)(?: it| that)?\b/.test(t) || /^(?:turn|bring) (?:it|that) (?:right )?(?:up|down)\b/.test(t), sub = /^(?:turn|bring) (?:up|down) |^(?:turn|bring) .* (?:up|down)\b/.test(t) && /\b(receiver|v ?f ?o|b ?f ?o)\b/.test(t);
+  if (/\b(louder|more volume|too quiet|speak up)\b/.test(t) || ((thing || it || sub) && /\b(up|increase|raise|more)\b/.test(t))) return { delta: step };
+  if (/\b(quieter|softer|less volume|too loud)\b/.test(t) || ((thing || it || sub) && /\b(down|decrease|reduce|lower|less)\b/.test(t))) return { delta: -step };
+  return null;
+}
+
 /** One command, from the words after the call word. Returns an object with type, or null. */
 export function parseCommand(text) {
   const t = normalise(text); if (!t) return null;
   const w = t.split(' ');
   const has = re => re.test(t);
   if (/^(stop|stop stop|emergency stop|stop transmitting)$/.test(t)) return { type: 'stop' };
+  { const m = t.match(/^(?:turn |switch )?(?:the )?(?:spoken answers?|voice answers?|voice confirmations?|confirmations?|answers?) (on|off)$/); if (m) return { type: 'speak', on: m[1] === 'on' }; }
   if (has(/\b(stop listening|voice off|go to sleep|sleep|that s all)\b/)) return { type: 'voiceOff' };
   if (has(/\b(help|what can i say|commands)\b/)) return { type: 'help' };
   if (has(/^(undo|go back|back|cancel|previous)\b/)) return { type: 'undo' };
@@ -113,10 +124,23 @@ export function parseCommand(text) {
   if (has(/^(receive|listen|over|stand ?by|unkey|end over|back to receive|rx)$/)) return { type: 'tx', on: false };
   if (has(/\b(mute|silence|quiet please)\b/) && !has(/\bun ?mute\b/)) return { type: 'mute', on: true };
   if (has(/\b(un ?mute|sound on)\b/)) return { type: 'mute', on: false };
-  if (has(/\b(louder|volume up|turn it up|more volume)\b/)) return { type: 'volume', delta: .1 };
-  if (has(/\b(quieter|softer|volume down|turn it down|less volume)\b/)) return { type: 'volume', delta: -.1 };
-  { const m = t.match(/\bvolume (.*)$/); if (m) { const n = readNumber(m[1].split(' ')); if (n && n.value >= 0 && n.value <= 100) return { type: 'volume', set: n.value / 100 }; } }
-  if (has(/^(vfo|v f o) ?(a|eh|b|bee)$/)) return { type: 'vfo', vfo: /(b|bee)$/.test(t) ? 'B' : 'A' };
+  // VFO A / B. The letter alone is easily misheard, so "alpha / bravo", "bee", "be" and the like count too
+  const V = '(?:v ?f ?o|b ?f ?o|v ?f|vio|fio|v ?s ?o)', LET = { a: 'A', eh: 'A', ay: 'A', hey: 'A', alpha: 'A', alfa: 'A', one: 'A', main: 'A', b: 'B', be: 'B', bee: 'B', bea: 'B', bravo: 'B', two: 'B', sub: 'B' }, L_ = Object.keys(LET).join('|');
+  const vfoB = new RegExp('\\b(?:' + V + ' ?(?:b|be|bee|bea|bravo|two|sub)|(?:second|sub|other) (?:receiver|v ?f ?o))\\b');
+  { const vol = VOL(t); if (vol) return vfoB.test(t) ? { type: 'subVolume', ...vol } : { type: 'volume', ...vol }; }
+  { const m = t.match(new RegExp('^(?:(?:switch|change|go|use|select|take|set|turn)(?: over)?(?: to| on)? )?(?:the )?' + V + ' ?(' + L_ + ')$')); if (m) return { type: 'vfo', vfo: LET[m[1]] }; }
+  if (has(new RegExp('^(?:(?:switch|change|go|use|select|swap)(?: over)?(?: to)? )?(?:the )?(?:other|change|switch) ' + V + 's?$')) || has(new RegExp('^(?:change|switch|toggle) (?:the )?' + V + 's?$'))) return { type: 'vfo', vfo: 'other' };
+  if (has(/^(ask|ask (the )?(ai|a i|computer)|what( i| )?s (that|this)( signal| noise| sound)?|what (signal|noise|sound)( is|s) (that|this)|identify( (that|this|it))?( signal)?|what is (that|this)( signal| noise| sound)?)$/)) return { type: 'ask' };
+  // knobs, windows, zoom, second receiver
+  { const m = t.match(/^(squelch|r f gain|rf gain|key speed|keyer speed|speed|side ?tone|pitch)(?: to| at)? (.+)$/); if (m) {
+      const id = /squelch/.test(m[1]) ? 'sql' : /gain/.test(m[1]) ? 'rf' : /speed/.test(m[1]) ? 'cwSpeed' : 'cwPitch', w2 = m[2].replace(/ ?(percent|words per minute|words a minute|w p m|wpm|hertz|hz)$/, '').split(' '), n = readNumber(w2), pc = id === 'sql' || id === 'rf';
+      if (pc && /^(open|off)$/.test(m[2])) return { type: 'knob', id, set: id === 'rf' ? 1 : 0 }; if (/^(up|higher|faster|more)$/.test(m[2])) return { type: 'knob', id, delta: 1 }; if (/^(down|lower|slower|less)$/.test(m[2])) return { type: 'knob', id, delta: -1 };
+      if (n && n.end === w2.length) { const v = n.value; if (pc && v >= 0 && v <= 100) return { type: 'knob', id, set: v / 100 }; if (id === 'cwSpeed' && v >= 5 && v <= 60) return { type: 'knob', id, set: v }; if (id === 'cwPitch' && v >= 300 && v <= 1000) return { type: 'knob', id, set: v }; } } }
+  { const m = t.match(/^(?:open|show)(?: me)?(?: the)? (log|log ?book|c w|cw|morse|digital|settings|memories|memory list|frequency pad|key ?pad|sound|audio|scope settings|pactor|winlink)(?: window| page| list)?$/); if (m) return { type: 'open', id: { log: 'log', logbook: 'log', 'log book': 'log', 'c w': 'cw', cw: 'cw', morse: 'cw', digital: 'digi', settings: 'menu', memories: 'mrcl', 'memory list': 'mrcl', 'frequency pad': 'keypad', keypad: 'keypad', 'key pad': 'keypad', sound: 'audio', audio: 'audio', 'scope settings': 'scope', pactor: 'pactor', winlink: 'pactor' }[m[1]], name: m[1] }; }
+  if (has(/^(?:sound|radio sound|(?:the )?sound (?:of|from) the radio|(?:listen to|hear) the radio|receiver sound|i (?:cannot|can not|can t|don t) hear the radio)$/)) return { type: 'rxsound' };
+  if (has(/^close(?: the)?(?: window| page| that| it)?$/)) return { type: 'close' };
+  { const m = t.match(/^zoom (in|out)$/); if (m) return { type: 'zoom', dir: m[1] === 'in' ? 1 : -1 }; }
+  { const m = t.match(/^(?:turn )?(?:dual|second) (?:receive|receiver|rx|r x)(?: (on|off))?$/); if (m) return { type: 'dual', on: m[1] ? m[1] === 'on' : null }; }
   if (has(/\b(swap|a b swap|exchange)\b/)) return { type: 'press', id: 'swap', say: 'VFOs swapped' };
   if (has(/\b(a equals b|a to b|copy vfo|equalise)\b/)) return { type: 'press', id: 'aeqb', say: 'A copied to B' };
   if (has(/\b(un ?lock)\b/) && !has(/\block\b/) || has(/\bunlock\b/)) return { type: 'switch', id: 'lock', name: 'lock', on: false };
@@ -154,16 +178,17 @@ export function parseCommand(text) {
 /** A whole utterance: the command after the call word "radio". Returns { heard, cmd } or { callOnly: true } or null. */
 export function findCommand(text, { armed = false, transmitting = false } = {}) {
   const t = normalise(text); if (!t) return null;
+  if (armed && !/^(radio|radios|radial)\b/.test(t)) { const c = parseCommand(t); if (c || t.split(' ').length > 3) return { heard: t, cmd: c, forUs: true }; }   // after TALK the whole sentence counts: "I cannot hear the radio"
   const w = t.split(' '), i = w.findIndex(x => x === CALL_WORD || x === 'radios' || x === 'radial');
   if (i >= 0) {
     const rest = w.slice(i + 1).join(' ').replace(/^(please|now) /, '').replace(/ please$/, '');
     if (!rest) return { callOnly: true };
-    return { heard: rest, cmd: parseCommand(rest) };
+    return { heard: rest, cmd: parseCommand(rest), forUs: i === 0 || (i === 1 && /^(hey|ok|okay|hello|hi|dear|and|now|so|please|well)$/.test(w[0])) };   // "my radio is a Kenwood" is talk, not a command
   }
   // without the call word only "stop", "receive" while transmitting, or anything just after a bare "radio"
   if (/^(stop|stop stop|emergency stop)$/.test(t)) return { heard: t, cmd: { type: 'stop' } };
   if (transmitting && /^(receive|stop transmitting|end over|over)$/.test(t)) return { heard: t, cmd: { type: 'tx', on: false } };
-  if (armed) return { heard: t, cmd: parseCommand(t) };
+  if (armed) return { heard: t, cmd: parseCommand(t), forUs: true };
   return null;
 }
 
@@ -172,8 +197,23 @@ export const modeSay = m => MODE_SAY[m] || m;
 /** 7074000 → "7.074", 14230850 → "14.23085": read aloud as "seven point zero seven four" */
 export function freqSay(hz) { let s = (hz / 1e6).toFixed(6).replace(/0+$/, ''); const [a, b] = s.split('.'); return a + '.' + (b || '').padEnd(3, '0'); }
 
+/** What the AI may choose from when a sentence is not understood: [phrase with a place for a value, an example that parseCommand must understand]. Nothing here transmits. */
+export const AI_LIST = [
+  ['<band> metres   (160 80 60 40 30 20 17 15 12 10 6)', '40 metres'], ['frequency <kHz>', 'frequency 7074'], ['upper sideband'], ['lower sideband'], ['CW'], ['CW reverse'], ['AM'], ['FM'], ['data   (FT8 and other digital modes, upper sideband)', 'data'], ['RTTY'], ['RADE   (digital voice)', 'RADE'],
+  ['up <hertz>', 'up 500'], ['down <hertz>', 'down 1000 hertz'], ['step <hertz>', 'step 100'], ['undo   (back to the last frequency and mode)', 'undo'],
+  ['volume <0 to 100>', 'volume 30'], ['volume up'], ['volume down'], ['turn the volume down a bit'], ['turn the volume up a lot'], ['mute'], ['unmute'],
+  ['vfo alpha'], ['vfo bravo'], ['other vfo'], ['swap   (exchange VFO A and B)', 'swap'], ['a to b   (copy A to B)', 'a to b'], ['split on'], ['split off'], ['dual receiver on   (hear both VFOs)', 'dual receiver on'], ['dual receiver off'], ['vfo b volume <0 to 100>', 'vfo b volume 50'],
+  ['filter narrow'], ['filter normal'], ['filter wide'], ['filter <hertz>', 'filter 500'], ['noise reduction on'], ['noise reduction off'], ['noise blanker on   (against clicks and pulses)', 'noise blanker on'], ['noise blanker off'], ['automatic notch on   (against whistles)', 'automatic notch on'], ['automatic notch off'],
+  ['attenuator on'], ['attenuator off'], ['preamp on'], ['preamp off'], ['agc fast'], ['agc medium'], ['agc slow'], ['squelch <0 to 100>', 'squelch 20'], ['squelch open'], ['rf gain <0 to 100>', 'rf gain 80'], ['rit on'], ['rit off'], ['lock'], ['unlock'],
+  ['key speed <words per minute>', 'key speed 18'], ['pitch <300 to 1000>', 'pitch 650'], ['memory <number>', 'memory 3'], ['store memory'], ['zoom in'], ['zoom out'],
+  ['open log'], ['open cw   (Morse reader and keyer)', 'open cw'], ['open digital'], ['open settings'], ['open memories'], ['open frequency pad'], ['open sound'], ['open winlink'], ['open pactor'], ['close window'],
+  ['what frequency   (reads it out)', 'what frequency'], ['time'], ['what is that signal   (listens and says what kind of signal it is)', 'what is that signal'], ['spoken answers on'], ['spoken answers off   (he wants them in writing only)', 'spoken answers off'], ['radio sound   (he cannot hear the radio: chooses its sound card, MUTE off, volume up if it is down)', 'radio sound'], ['help'], ['stop listening'],
+];
+/** kinds of command the AI may give. Transmitting, VOX and the tuner stay with the operator. */
+export const aiMay = c => !!c && ['band', 'freq', 'mode', 'tune', 'step', 'undo', 'volume', 'subVolume', 'mute', 'vfo', 'press', 'switch', 'dual', 'filter', 'agc', 'knob', 'memRecall', 'memStore', 'zoom', 'open', 'close', 'report', 'time', 'ask', 'help', 'voiceOff', 'rxsound', 'speak'].includes(c.type) && !(c.type === 'switch' && ['vox', 'tuner', 'bkin', 'moni'].includes(c.id)) && !(c.type === 'press' && !['swap', 'aeqb'].includes(c.id));
+
 export const HELP_LINES = [
   'Radio, forty metres', 'Radio, seven oh seven four', 'Radio, upper sideband  ·  C W  ·  data  ·  RADE',
-  'Radio, up five hundred  ·  down one k', 'Radio, louder  ·  quieter  ·  mute', 'Radio, noise reduction on  ·  filter narrow',
-  'Radio, memory three  ·  store memory', 'Radio, what frequency?  ·  time', 'Radio, transmit  ·  receive', 'Radio, undo  ·  stop listening', 'Stop – always, without "Radio"',
+  'Radio, up five hundred  ·  down one k', 'Radio, turn down the volume  ·  volume thirty  ·  mute', 'Radio, V F O bravo  ·  V F O alpha', 'Radio, what is that signal?', 'TALK key: the same without "Radio", and the receiver is quiet', 'Radio, open log  ·  zoom in  ·  squelch twenty', 'Radio, noise reduction on  ·  filter narrow',
+  'Radio, memory three  ·  store memory', 'Radio, what frequency?  ·  time  ·  radio sound  ·  spoken answers off / on', 'Radio, transmit  ·  receive', 'Radio, undo  ·  stop listening', 'Stop – always, without "Radio"',
 ];
