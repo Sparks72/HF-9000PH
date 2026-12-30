@@ -153,7 +153,8 @@ export class Windows {
         <div class="row">${chk('p_hc', 'I/Q mode: hide the QMX\'s centre hump (its own oscillator, 12 kHz below the dial – not a signal)', sp.hideCentre !== false)}</div><div class="row">${chk('p_ctr', 'I/Q mode: keep the tuned frequency in the centre: the band moves past it. Off: the band stands still and the yellow triangle moves; zoom in once or twice for plenty of room. (The QMX sends the band from 36 kHz below to 12 kHz above the dial, so at full width the right-hand edge stays dark – zoom in once with the mouse wheel to fill it.)', !!sp.centreDial)}</div>
         <div class="row">${chk('p_peak', 'Peak hold', sp.peakHold)}<button class="big" id="p_frz">${A.spectrum.frozen ? 'Resume' : 'Freeze'}</button><button class="big" id="p_reset">Reset zoom and pan</button></div>
         <p class="note">Mouse wheel over the spectrum zooms, Shift + wheel pans, Ctrl + wheel raises or lowers the noise floor. Click a signal to tune to it (CW: to the carrier; USB-D/DATA: signal placed at ${s.get('digiOffset') ?? 1500} Hz audio; SSB: clicked point becomes the carrier). With audio from a receiver the spectrum covers only the receiver's audio passband.</p>`; },
-      cwset: () => { const c = s.get('cw'); return `<div class="grid2">${rng('w_wpm', 'Speed', 5, 60, 1, c.wpm, ' WPM')}${rng('w_pitch', 'Sidetone / pitch', 300, 1000, 10, c.pitch, ' Hz')}${rng('w_bw', 'CW filter bandwidth', 50, 1000, 10, c.bw, ' Hz')}</div>
+      cwset: () => { const c = s.get('cw'); return `<div class="grid2">${rng('w_wpm', 'Speed', 5, 60, 1, c.wpm, ' WPM')}${rng('w_pitch', 'Sidetone / pitch', 300, 1000, 10, c.pitch, ' Hz')}${rng('w_bw', 'CW filter bandwidth', 50, 1000, 10, c.bw, ' Hz')}${rng('w_sv', 'Sidetone volume', 5, 100, 5, c.sideVol ?? 40, ' %')}</div>
+        <div class="row">${chk('w_side', 'Sidetone from the PC while I send (in I/Q mode)', c.side)}</div>
         <div class="row">${chk('w_auto', 'Automatic speed detection', c.auto)}</div><h3>CW memories</h3>${c.mem.map((m, i) => fld('w_m' + i, 'F' + (i + 1), m)).join('')}<div class="row"><button class="big" id="w_save">Save</button></div>`; },
       ptc: () => { const c = Object.assign({ baud: '57600', start: '', close: '', password: '', gateways: '' }, s.get('ptc') || {}), gw = parseGateways(c.gateways).length;
         const ac = Object.assign({ bw: 2000, drive: 70 }, s.get('ardop') || {});
@@ -278,7 +279,7 @@ export class Windows {
     }
     if (t === 'cwset') {
       const cw = x => { s.patch('cw', x); A.audio.cwConfig(x); A.audio.applyFilters(); };
-      live('w_wpm', x => cw({ wpm: x, wpmFixed: x }), ' WPM'); live('w_pitch', x => cw({ pitch: x }), ' Hz'); live('w_bw', x => cw({ bw: x }), ' Hz'); this.on('w_auto', 'change', () => cw({ auto: c('w_auto') }));
+      live('w_wpm', x => cw({ wpm: x, wpmFixed: x }), ' WPM'); live('w_pitch', x => { cw({ pitch: x }); A.audio.setSide(); }, ' Hz'); live('w_bw', x => cw({ bw: x }), ' Hz'); live('w_sv', x => { cw({ sideVol: x }); A.audio.setSide(); }, ' %'); this.on('w_side', 'change', () => { cw({ side: c('w_side') }); A.audio.setSide(); }); this.on('w_auto', 'change', () => cw({ auto: c('w_auto') }));
       this.on('w_save', 'click', () => { s.patch('cw', { mem: [0, 1, 2, 3, 4, 5, 6, 7].map(i => v('w_m' + i).toUpperCase()) }); A.toast('CW memories saved', 'info', 1200); });
     }
     if (t === 'ptc') {

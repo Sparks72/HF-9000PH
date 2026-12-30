@@ -84,7 +84,7 @@ export class AudioEngine extends EventTarget {
     this.inGain.connect(this.tap);
     this.rxdsp = new AudioWorkletNode(c, 'hf-rxdsp', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit', processorOptions: Object.assign({}, this.dsp) });
     // I/Q mode: the PC receiver demodulates the station on the dial before the normal receive chain
-    this.iqrx = new AudioWorkletNode(c, 'hf-iqrx', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 2, channelCountMode: 'explicit', processorOptions: Object.assign({}, this.iqParams) });
+    this.iqrx = new AudioWorkletNode(c, 'hf-iqrx', { numberOfInputs: 1, numberOfOutputs: 2, outputChannelCount: [1, 1], channelCount: 2, channelCountMode: 'explicit', processorOptions: Object.assign(this.sideNow(), this.iqParams) });
     this.iqrx.port.onmessage = e => { this.brk = !!e.data.own; this.applyFilters(); };   // break-in at work: the receiver mutes the own dots itself
     // 'pre': the receive audio before any of our own processing (RADE listens here)
     this.pre = c.createGain(); this.pre.channelCount = 1; this.pre.channelCountMode = 'explicit';
@@ -96,7 +96,7 @@ export class AudioEngine extends EventTarget {
     let n = this.notch; for (const e of this.eq) { n.connect(e); n = e; }
     // a limiter after the volume: with the volume turned well up for weak signals, a strong one cannot blast the loudspeakers
     this.limiter = c.createDynamicsCompressor(); this.limiter.threshold.value = -6; this.limiter.knee.value = 3; this.limiter.ratio.value = 20; this.limiter.attack.value = .002; this.limiter.release.value = .15;
-    n.connect(this.outGain); this.outGain.connect(this.limiter); this.limiter.connect(this.mute); this.mute.connect(c.destination); this.mute.connect(this.outAnalyser);
+    n.connect(this.outGain); this.outGain.connect(this.limiter); this.limiter.connect(this.mute); this.iqrx.connect(this.mute, 1); /* 4.24: the sidetone: past the volume and all filters, straight to the PC loudspeaker */ this.mute.connect(c.destination); this.mute.connect(this.outAnalyser);
     this.started = true; this.applyFilters();
     if (a.outId) this.setOutput(a.outId).catch(() => { });
     this.levelTimer = setInterval(() => this.outLevel(), 60);
@@ -122,6 +122,9 @@ export class AudioEngine extends EventTarget {
   /** While the radio transmits, its USB "receive" audio is only noise from the transmitter (a user heard a harsh buzz
       when keying a QMX into a dummy load). Muted at once on transmit; back 300 ms after receive, when the receiver has settled.
       The scope and decoders still get the audio – only the PC loudspeaker is muted. */
+  /** 4.24: sidetone of the PC in CW with I/Q */
+  sideNow() { const c = this.settings.get('cw'); return { side: c.side ? .5 * ((c.sideVol ?? 40) / 100) ** 2 : 0, pitch: c.pitch }; }
+  setSide() { if (this.iqrx) this.iqrx.port.postMessage(this.sideNow()); }
   /** 4.23: in CW with I/Q, tell our receiver at every report of the radio that it transmits: it then keeps its gain and mutes only the own dots and dashes */
   keying() { if (this.source !== 'iq' || !this.iqrx) return; this.iqrx.port.postMessage({ own: true }); if (this.sub && this.subWay && this.subWay !== 'off') this.sub.port.postMessage({ own: true }); }
   setTxMute(on, back = 300) {

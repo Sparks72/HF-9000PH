@@ -44,6 +44,10 @@
   second to come back after every dot. The relay sound (a thump at every change to receive) is
   gone in CW. The very first dot may still be heard. *Measured with the keying of a real QMX
   operator, tested with a simulated QMX – reports from the air are welcome!*
+- **No more clicks, and a sidetone** *(new in 4.24)*: a user's recording showed a loud click at the start of every own dot and
+  dash in 4.23. It came from this program, not from the radio, and is gone. If you miss your own Morse in the PC
+  loudspeaker, switch on **SETTINGS → CW → Sidetone from the PC while I send**; it has its own volume. Both work in I/Q mode.
+  The sidetone comes a little late, because the sound travels over USB first. If you send by hand, use the headphones of the radio.
 - **The CW panel in its own window** *(new in 4.23)*: press **OWN WINDOW** in the panel and drag it
   to a second monitor. **BACK TO THE CONSOLE** brings it back. Chrome may ask once to allow
   pop-up windows. ESC stops the transmitter there too.
@@ -140,7 +144,9 @@ frequency digit to tune in that step; **ENT** opens a number pad.
 | QMX split (SP1 / SP0) | a user reports that it seems to work |
 | **CW reader** | **new in 4.15** – tested with simulated signals and real Morse through a microphone; not yet on the air – **reports welcome** |
 | QMX / QMX+ I/Q mode: band scope, waterfall, receiver in the PC | tested on the air (QMX+) |
-| **CW break-in, power on the meter, CW panel in its own window** | **new in 4.23** – tested with a simulated QMX+; not yet on the air – **reports welcome** |
+| **CW break-in** | **4.23**, used on the air by a user; its clicks were removed in **4.24** – tested with his keying and a simulated QMX+ – **reports welcome** |
+| **Power on the meter, CW panel in its own window** | **new in 4.23** – tested with a simulated QMX+ – **reports welcome** |
+| **Sidetone from the PC** | **new in 4.24** – tested with a simulated QMX+; not yet on the air – **reports welcome** |
 | **DUAL RX and TUNE** (QMX / QMX+) | **new in 4.7** – tested with a simulated QMX only; **reports welcome** |
 | Receive audio to the PC loudspeakers, scope, waterfall | tested on the air |
 | IC-7300, FT-710, generic Icom / Yaesu / Kenwood | **written from the manuals, never tried on a real radio** |
@@ -227,7 +233,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The front panel shows the version beside the name; the loading screen shows it
-together with when it was built (for example *VERSION 4.23 BETA*), and so does
+together with when it was built (for example *VERSION 4.24 BETA*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## ASK AI

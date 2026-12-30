@@ -14,7 +14,7 @@ export const DEFAULTS = {
   sCal: {}, meterStyle: 'analogue', meterFn: 'S', meterAttack: 0.25, meterDecay: 0.6, step: 10, accel: 0.6, encoderClicks: true,
   sfx: { on: true, vol: 0.5 }, txTimeout: 180, swrLimit: 3, swrCut: true, useRadioTimeout: true, maxPower: null, txBands: null,
   spectrum: { fft: 8192, avg: 0.55, window: 'blackman', speed: 1, ref: -20, range: 80, palette: 'classic', specHeight: 0.42, peakHold: false, zoom: 1, pan: 0, autoScope: true, floorPos: 0.2 },
-  cw: { wpm: 20, pitch: 700, bw: 250, auto: true,
+  cw: { wpm: 20, pitch: 700, bw: 250, auto: true, side: false, sideVol: 40,
     mem: CW_MEM },
   audio: { inId: '', outId: '', gain: 1, hp: 100, lp: 3200, bp: false, bpCenter: 700, bpWidth: 500, notchOn: false, notchHz: 1000, eq: [0, 0, 0, 0, 0], cwFilter: false },
   radios: {},

@@ -131,8 +131,8 @@ class IqRx extends AudioWorkletProcessor {
   constructor(opt) {
     super();
     this.p = Object.assign({ offset: 12000, lo: 300, hi: 2700, shift: 0, am: false }, (opt && opt.processorOptions) || {});
-    this.n = 0; this.own = false; this.ownT = -1e9; this.catT = -1e9; this.want = -1e9; this.txL = 0; this.f = 0; this.fm = 0; this.gate = true; this.gg = 1; this.calm = 0; this.hist = []; this.er = new Float32Array(16); this.dl = new Float32Array(256); this.dp = 0;   // break-in, see keyed()
-    this.port.onmessage = e => { if ('own' in e.data) { if (e.data.own) { this.catT = this.want = this.n; this.keyed(); } return; } Object.assign(this.p, e.data); this.key = ''; };
+    this.n = 0; this.own = false; this.ownT = -1e9; this.catT = -1e9; this.want = -1e9; this.txL = 0; this.f = 0; this.fm = 0; this.gate = true; this.gg = 1; this.calm = 0; this.hist = []; this.er = new Float32Array(32); this.dl = new Float32Array(1024); this.dp = 0; this.sg = this.p.side || 0; this.sk = 0; this.sp = 0; this.so = new Float32Array(8192); this.hz = this.p.pitch || 700;   // break-in, see keyed()
+    this.port.onmessage = e => { if ('side' in e.data) { this.sg = e.data.side; this.hz = e.data.pitch || 700; return; } if ('own' in e.data) { if (e.data.own) { this.catT = this.want = this.n; this.keyed(); } return; } Object.assign(this.p, e.data); this.key = ''; };
     const B = 1024, M = 2048; this.B = B; this.M = M;
     this.inI = new Float32Array(B); this.inQ = new Float32Array(B); this.fill = 0;
     this.hRe = new Float32Array(M); this.hIm = new Float32Array(M); this.wRe = new Float32Array(M); this.wIm = new Float32Array(M);
@@ -188,24 +188,26 @@ class IqRx extends AudioWorkletProcessor {
       if (p.am) { const a = Math.hypot(yr, yi); this.amDc += (a - this.amDc) * .0005; s = a - this.amDc; } else s = yr * 2;
       const as = Math.abs(s); this.f = as > this.f ? as : this.f * .993; if (this.f > this.fm) this.fm = this.f; this.n++;
       if (this.own) {
-        if (this.gate) { const was = this.er[this.n / 48 + 5 & 15];   /* the gain of 11 ms ago */ if (this.f > Math.max(was * 4, this.txL * .5)) { this.gate = false; this.shut = this.n; this.calm = 0; this.er.fill(was); this.env = was; if (this.n - this.catT < 240000) this.ownT = this.n; } }
-        else { this.txL += (Math.max(this.f, this.txL * .5) - this.txL) * .0002; this.calm = this.f < this.txL * .42 ? this.calm + 1 : 0; if (this.calm > 430) this.gate = true;
+        if (this.gate) { const was = this.er[this.n / 48 + 13 & 31];   /* the gain of 19 ms ago */ if (this.f > Math.max(was * 4, this.txL * .5)) { this.gate = false; this.shut = this.n; this.calm = 0; this.er.fill(was); this.env = was; if (this.n - this.catT < 240000) this.ownT = this.n; } }
+        else { this.txL += (Math.max(this.f, this.txL * .5) - this.txL) * .0002; this.calm = this.calm > 430 || this.f < this.txL * .42 ? this.calm + 1 : 0; if (this.calm > 960) this.gate = true;
           else if (this.n - this.shut > 14400 && this.n - this.catT > 19200) { this.own = false; this.want = -1e9; } }   /* closed for longer than a dash, and the radio is receiving: that is a station, not we */
         if (this.n - this.ownT > 72000) { this.own = false; this.gate = true; }
       } else this.gate = true;
-      if (this.gate) { this.env = as > this.env ? this.env + (as - this.env) * .02 : this.env * .99993; if (this.n % 48 === 0) this.er[this.n / 48 & 15] = this.env; }
+      if (this.gate) { this.env = as > this.env ? this.env + (as - this.env) * .02 : this.env * .99993; if (this.n % 48 === 0) this.er[this.n / 48 & 31] = this.env; }
       let v = s * Math.min(maxG, target / (this.env + 1e-9)); v = v > 1 ? 1 : v < -1 ? -1 : v;
-      this.gg += ((this.gate ? 1 : 0) - this.gg) * (this.gate ? .01 : .05); const old = this.dl[this.dp + 16 & 255]; this.dl[this.dp] = v; this.dp = this.dp + 1 & 255; v = this.gg < 1e-4 ? 0 : old * this.gg;   // 5 ms late, so that the gate closes before the dot comes
+      this.gg += ((this.gate ? 1 : 0) - this.gg) * (this.gate ? .01 : .05); const old = this.dl[this.dp + 352 & 1023]; this.dl[this.dp] = v; this.dp = this.dp + 1 & 1023; v = this.gg < 1e-4 ? 0 : old * this.gg;   /* 14 ms late, so that the gate is closed before the dot comes, and before the crack of the T/R switch ahead of it. It was 5 ms in 4.23: a user recorded a click at every dot */
+      /* sidetone: sounds while the own transmitter is heard, 5 ms soft edges. On its own output: never in the CW reader, the recording or the radio */
+      this.sk += (this.own && !this.gate && this.calm < 48 ? 1 : -1) / 240; this.sk = this.sk < 0 ? 0 : this.sk > 1 ? 1 : this.sk; this.sp += 2 * Math.PI * this.hz / fs; if (this.sp > 6.283185307) this.sp -= 6.283185307; this.so[this.ow] = this.sk && this.sg ? this.sg * (.5 - .5 * Math.cos(Math.PI * this.sk)) * Math.sin(this.sp) : 0;
       this.out[this.ow] = v; this.ow = (this.ow + 1) & 8191; this.on++;
     }
     this.tell(); if (!this.own) { this.hist.push([this.env, this.fm]); if (this.hist.length > 30) this.hist.shift(); }
   }
   process(inputs, outputs) {
-    const inp = inputs[0], y = outputs[0][0]; if (!y) return true;
+    const inp = inputs[0], y = outputs[0][0], z = outputs[1] && outputs[1][0]; if (!y) return true;
     const I = inp && inp[0], Q = inp && (inp[1] || inp[0]);
     for (let i = 0; i < y.length; i++) {
       if (I) { this.inI[this.fill] = I[i]; this.inQ[this.fill] = Q[i]; if (++this.fill === this.B) { this.block(); this.fill = 0; } }
-      if (this.on > 0) { y[i] = this.out[this.or]; this.or = (this.or + 1) & 8191; this.on--; } else y[i] = 0;
+      if (this.on > 0) { y[i] = this.out[this.or]; if (z) z[i] = this.so[this.or]; this.or = (this.or + 1) & 8191; this.on--; } else y[i] = 0;
     }
     return true;
   }
