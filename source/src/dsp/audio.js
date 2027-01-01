@@ -8,6 +8,7 @@
    Received audio is never routed to the radio's USB output, and interface sounds
    use their own path, so nothing can be retransmitted by accident.
    ========================================================================== */
+import { IQCLEAN_WORKLET, COMB_WORKER } from './iqclean.js';
 import { TAP_WORKLET, RXDSP_WORKLET, IQRX_WORKLET, DSP_WORKER } from './worklets.js';
 
 const blobURL = (src, type = 'application/javascript') => URL.createObjectURL(new Blob([src], { type }));
@@ -18,6 +19,12 @@ export const dataURL = src => 'data:application/javascript;base64,' + btoa(unesc
 export function afGain(v) { return v <= .5 ? 4 * v * v : Math.pow(10, (v - .5) / .5 * 30 / 20); }
 export function afDb(v) { return v <= 0 ? -99 : 20 * Math.log10(afGain(v)); }
 
+/** The SSB filter: linear phase, 1025 taps, steep on both sides (about 130 Hz from full level to nothing each way). */
+export function ssbTaps(lo, hi, fs) {
+  const L = 1025, h = new Float32Array(L), m = (L - 1) / 2, s = (f, n) => n === 0 ? 2 * f / fs : Math.sin(2 * Math.PI * f * n / fs) / (Math.PI * n);
+  for (let i = 0; i < L; i++) h[i] = (s(hi, i - m) - s(lo, i - m)) * (.42 - .5 * Math.cos(2 * Math.PI * i / (L - 1)) + .08 * Math.cos(4 * Math.PI * i / (L - 1)));
+  return h;
+}
 export class AudioEngine extends EventTarget {
   static RXDSP_SOURCE = RXDSP_WORKLET;   // used by the self-tests
   static IQRX_SOURCE = IQRX_WORKLET;
@@ -47,18 +54,33 @@ export class AudioEngine extends EventTarget {
     if (p && key !== this.subKey) this.sub.port.postMessage(p); this.subKey = key;
     if (way !== (this.subWay || 'off')) {   // connect the two receivers to the ears
       this.subWay = way; const off = (a, b) => { try { a.disconnect(b); } catch (e) { } };
-      off(this.outGain, this.limiter); off(this.outGain, this.merge); off(this.subGain, this.limiter); off(this.subGain, this.merge); off(this.merge, this.limiter); off(this.inGain, this.sub);
-      if (way !== 'off') this.inGain.connect(this.sub);
+      off(this.outGain, this.limiter); off(this.outGain, this.merge); off(this.subGain, this.limiter); off(this.subGain, this.merge); off(this.merge, this.limiter); off(this.inGain, this.sub); off(this.clean, this.sub);
+      if (way !== 'off') this.iqIn().connect(this.sub);
       if (way === 'split') { this.outGain.connect(this.merge, 0, 0); this.subGain.connect(this.merge, 0, 1); this.merge.connect(this.limiter); }
       else { if (way !== 'b') this.outGain.connect(this.limiter); if (way !== 'off') this.subGain.connect(this.limiter); }
     }
     if (p && vol !== this.subVol) { this.subVol = vol; this.applyFilters(); }
   }
+  /** 4.25: the SSB filter in the computer. v: null = not in LSB / USB; otherwise { on, lo, hi }. With I/Q the PC receiver itself takes this width (setIqParams). */
+  setVoice(v) {
+    const k = JSON.stringify(v) + this.source; if (k === this.voiceKey || !this.started) return; this.voiceKey = k; const was = this.voice; this.voice = v; if (!was !== !v) this.applyFilters();
+    const use = !!v && v.on && this.source !== 'iq';
+    if (use) { const h = ssbTaps(v.lo, v.hi, this.ctx.sampleRate), b = this.ctx.createBuffer(1, h.length, this.ctx.sampleRate); b.copyToChannel(h, 0); this.vf.buffer = b; }
+    if (use !== !!this.vfIn) { this.vfIn = use; if (use) { this.pre.connect(this.vf); this.vf.connect(this.rxdsp); this.pre.disconnect(this.rxdsp); } else { this.pre.connect(this.rxdsp); this.pre.disconnect(this.vf); this.vf.disconnect(this.rxdsp); } }
+  }
+  /** 4.25, I/Q only: lines of LED lamps and supplies (led), pulses (nb: 0 = off, else the threshold, 9 careful … 4.5 strong). */
+  setClean(led, nb) {
+    const c = this.clean; if (!c) return; if (this.source !== 'iq') { led = false; nb = 0; } const k = led + '|' + nb; if (k !== this.cleanKey) { this.cleanKey = k; c.port.postMessage({ led, nb }); if (!led && !nb) this.cleanStat = null; }
+    const use = led || !!nb; if (use === !!this.cleanIn) return; this.cleanIn = use; const sub = !!this.sub && !!this.subWay && this.subWay !== 'off', off = (a, b) => { try { a.disconnect(b); } catch (e) { } };
+    if (this.source === 'iq') { off(this.inGain, this.iqrx); off(c, this.iqrx); this.iqIn().connect(this.iqrx); } if (sub) { off(this.inGain, this.sub); off(c, this.sub); this.iqIn().connect(this.sub); }
+    if (use) this.inGain.connect(c); else off(this.inGain, c);
+  }
+  iqIn() { return this.cleanIn ? this.clean : this.inGain; }
   /** I/Q input goes through the PC receiver; ordinary audio goes straight to the receive chain. */
   routeIq(iq) {
     if (!this.inGain) return;
-    try { this.inGain.disconnect(this.pre); } catch (e) { } try { this.inGain.disconnect(this.iqrx); } catch (e) { }
-    this.inGain.connect(iq ? this.iqrx : this.pre);
+    try { this.inGain.disconnect(this.pre); } catch (e) { } try { this.inGain.disconnect(this.iqrx); } catch (e) { } try { this.clean.disconnect(this.iqrx); } catch (e) { }
+    if (iq) this.iqIn().connect(this.iqrx); else this.inGain.connect(this.pre);
   }
   /** Create the audio graph once (concurrent callers share the same promise), resume it on later calls. */
   start() {
@@ -70,6 +92,7 @@ export class AudioEngine extends EventTarget {
     await this.ctx.audioWorklet.addModule(dataURL(TAP_WORKLET));
     await this.ctx.audioWorklet.addModule(dataURL(RXDSP_WORKLET));
     await this.ctx.audioWorklet.addModule(dataURL(IQRX_WORKLET));
+    await this.ctx.audioWorklet.addModule(dataURL(IQCLEAN_WORKLET));
     const c = this.ctx, a = this.settings.get('audio');
     this.inGain = c.createGain(); this.inGain.gain.value = a.gain;
     this.tap = new AudioWorkletNode(c, 'hf-tap', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2, channelCountMode: 'explicit' });
@@ -89,6 +112,9 @@ export class AudioEngine extends EventTarget {
     // 'pre': the receive audio before any of our own processing (RADE listens here)
     this.pre = c.createGain(); this.pre.channelCount = 1; this.pre.channelCountMode = 'explicit';
     this.iqrx.connect(this.pre); this.pre.connect(this.rxdsp);
+    this.vf = new ConvolverNode(c, { disableNormalization: true });   // the SSB filter, put in only while it is used
+    this.clean = new AudioWorkletNode(c, 'hf-iqclean', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: 'explicit' });
+    this.comb = new Worker(blobURL(COMB_WORKER)); const cc = new MessageChannel(); this.comb.postMessage({ port: cc.port1 }, [cc.port1]); this.clean.port.postMessage({ port: cc.port2 }, [cc.port2]); this.clean.port.onmessage = e => { this.cleanStat = this.cleanIn ? e.data : null; };
     // the received sound itself, for the CW reader, replay and recording in I/Q mode (the first tap carries the raw band there)
     this.tapS = new AudioWorkletNode(c, 'hf-tap', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
     const cs = new MessageChannel(); this.tapS.port.postMessage({ port: cs.port1 }, [cs.port1]); this.worker.postMessage({ aud: cs.port2 }, [cs.port2]); this.pre.connect(this.tapS);
@@ -107,8 +133,10 @@ export class AudioEngine extends EventTarget {
     const a = this.settings.get('audio'), cw = this.settings.get('cw'), t = this.ctx.currentTime;
     this.inGain.gain.setTargetAtTime(a.gain, t, .02);
     const sh = this.ifShift || 0;   // local IF shift moves the whole audio passband
-    this.hp.frequency.setTargetAtTime(Math.max(20, a.hp + sh), t, .02); this.lp.frequency.setTargetAtTime(Math.max(300, a.lp + sh), t, .02);
-    if (a.cwFilter) { this.bp.type = 'bandpass'; this.bp.frequency.value = cw.pitch; this.bp.Q.value = cw.pitch / Math.max(60, cw.bw); }
+    const v = this.voice && this.voice.on ? this.voice : null;   // with the SSB filter on, these two only keep out of its way
+    this.hp.frequency.setTargetAtTime(v ? 40 : Math.max(20, a.hp + sh), t, .02); this.lp.frequency.setTargetAtTime(v ? 6000 : Math.max(300, a.lp + sh), t, .02);
+    if (this.voice) this.bp.type = 'allpass';   // LSB / USB: the steep SSB filter does it; this one is for a single tone
+    else if (a.cwFilter) { this.bp.type = 'bandpass'; this.bp.frequency.value = cw.pitch; this.bp.Q.value = cw.pitch / Math.max(60, cw.bw); }
     else if (a.bp) { this.bp.type = 'bandpass'; this.bp.frequency.value = Math.max(100, a.bpCenter + sh); this.bp.Q.value = a.bpCenter / Math.max(50, a.bpWidth); }
     else { this.bp.type = 'allpass'; }
     this.notch.type = a.notchOn ? 'notch' : 'allpass'; this.notch.frequency.value = a.notchHz;
@@ -228,9 +256,15 @@ export class TxAudio {
     if (this.ctx.setSinkId) await this.ctx.setSinkId(a.txOutId);
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: a.micId }, echoCancellation: false, noiseSuppression: false, autoGainControl: false } });
     const src = this.ctx.createMediaStreamSource(this.stream); this.gain = this.ctx.createGain(); this.gain.gain.value = 0;
-    src.connect(this.gain); this.gain.connect(this.ctx.destination); return true;
+    src.connect(this.gain); this.gain.connect(this.ctx.destination);
+    this.meter = this.ctx.createAnalyser(); this.meter.fftSize = 2048; src.connect(this.meter); this.mbuf = new Float32Array(2048);   // the level bar: listens to the microphone, goes nowhere
+    const tr = this.stream.getAudioTracks()[0]; this.label = tr.label; tr.onended = () => { if (this.stream && this.stream.getAudioTracks()[0] === tr) this.close(); };   // unplugged
+    return true;
   }
-  setActive(on) { this.active = on; if (this.gain) this.gain.gain.setTargetAtTime(on ? this.micGain : 0, this.ctx.currentTime, .01); this.applyMonitor(); }
+  get ready() { return !!this.stream && !!this.gain; }
+  /** loudest sample of the last 43 ms, with the gain of the MIC knob */
+  level() { if (!this.ready) return 0; this.meter.getFloatTimeDomainData(this.mbuf); let p = 0; for (const v of this.mbuf) { const a = Math.abs(v); if (a > p) p = a; } return p * this.micGain; }
+  setActive(on) { this.active = on; if (on && this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => { }); if (this.gain) this.gain.gain.setTargetAtTime(on ? this.micGain : 0, this.ctx.currentTime, .01); this.applyMonitor(); }
   setMicGain(g) { this.micGain = g; if (this.gain && this.active) this.gain.gain.setTargetAtTime(g, this.ctx.currentTime, .02); }
   /** Monitor: hear your own transmit audio on the computer's speakers while transmitting. */
   setMonitor(on, level = this.monitorLevel) { this.monitorOn = on; this.monitorLevel = level; this.applyMonitor(); }

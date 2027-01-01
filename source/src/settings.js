@@ -17,6 +17,7 @@ export const DEFAULTS = {
   cw: { wpm: 20, pitch: 700, bw: 250, auto: true, side: false, sideVol: 40,
     mem: CW_MEM },
   audio: { inId: '', outId: '', gain: 1, hp: 100, lp: 3200, bp: false, bpCenter: 700, bpWidth: 500, notchOn: false, notchHz: 1000, eq: [0, 0, 0, 0, 0], cwFilter: false },
+  ssb: { on: false, lo: 300, hi: 2700, led: false, gain: 1 },
   radios: {},
 };
 const deep = o => JSON.parse(JSON.stringify(o));
@@ -25,7 +26,7 @@ export class SettingsManager extends EventTarget {
     super(); let s = {};
     try { s = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { }
     this.s = Object.assign(deep(DEFAULTS), s);
-    for (const k of ['operator', 'bright', 'sfx', 'spectrum', 'cw', 'audio']) this.s[k] = Object.assign(deep(DEFAULTS[k]), s[k] || {});
+    for (const k of ['operator', 'bright', 'sfx', 'spectrum', 'cw', 'audio', 'ssb']) this.s[k] = Object.assign(deep(DEFAULTS[k]), s[k] || {});
   }
   get(k) { return this.s[k]; }
   set(k, v) { this.s[k] = v; this.save(); this.dispatchEvent(new CustomEvent('change', { detail: k })); }

@@ -83,11 +83,12 @@ class App {
     this.win = new Windows(this);
     this.radio.driver.onScope = d => this.spectrum.nativeFrame(d);
     this.radio.addEventListener('profile', () => { this.radio.driver.onScope = d => this.spectrum.nativeFrame(d); this.syncKnobs(true); });
-    this.radio.addEventListener('connected', () => { this.radio.driver.onScope = d => this.spectrum.nativeFrame(d); this.sfx.play('connect'); this.syncKnobs(true); if (this.rade && this.rade.active) setTimeout(() => this.rade.applySideband(true), 600); });
+    this.radio.addEventListener('connected', () => { this.radio.driver.onScope = d => this.spectrum.nativeFrame(d); this.sfx.play('connect'); this.syncKnobs(true); this.startMic(); if (this.rade && this.rade.active) setTimeout(() => this.rade.applySideband(true), 600); });
     this.radio.addEventListener('disconnected', () => { this.sfx.play('disconnect'); const p = this.radio.serial.port; if (p && p.viaPtc) this.win.pactor.releasePtc(); });   // the radio's way was the modem: its port is free again too
     this.radio.addEventListener('lost', () => { this.sfx.play('warn'); this.toast('Connection to the radio lost', 'danger'); });
     this.radio.addEventListener('externalTune', () => this.saveBandState());
     this.tx.addEventListener('phase', e => { const cw = /^CW/.test(this.radio.state.mode); this.audio.setTxMute(e.detail !== 'rx', cw ? 60 : 300); /* 4.23: no relay sound in CW, it was heard as a thump after every dot */ if (e.detail === 'tx' && !cw) this.sfx.play('relay'); if (e.detail === 'rx' && !cw) this.sfx.play('relay', .7, 1.1);
+      if (e.detail === 'tx' && /^(LSB|USB)$/.test(this.radio.state.mode) && !this.rade.active && !this.rtty.active && !this.ardop && this.settings.get('audio').txRoute && !this.txAudio.ready) this.toast('The PC microphone is not connected – press SSB', 'warn', 5000);
       this.txAudio.setActive(e.detail === 'tx' && !this.radio.state.mode.startsWith('CW') && !this.rade.active && !this.rtty.active && !this.ardop);   // in RADE / RTTY the modem audio goes to the radio, never the raw microphone
       if (e.detail === 'rx' && this.ardop && this.ardop.keyed) this.ardop.txLost();
       if (e.detail === 'rx' && this.rade.tx.on && !this.rade.tx.ending) this.rade.abort();
@@ -162,13 +163,36 @@ class App {
     const base = /^q/.test(r.profileId) ? 12000 + (cw ? pitch : 0) : 0;
     return base - (a.iqOffset || 0);
   }
+  /** 4.25: the SSB filter in the computer, moved by IF SHIFT. null when it is not plain speech in LSB or USB (RADE, RTTY and Winlink need the whole width). */
+  ssbFilter() {
+    const m = this.radio.state.mode; if (m !== 'LSB' && m !== 'USB' || this.rade.active || this.rtty.active || this.ardop) return null;
+    const f = this.settings.get('ssb'), sh = f.on ? this.audio.ifShift || 0 : 0, lo = Math.max(50, f.lo + sh); return { on: f.on, lo, hi: Math.max(lo + 300, f.hi + sh) };
+  }
+  /** width → both edges: up to 2400 Hz the lower edge stays at 300 Hz, wider filters also take more of the bass */
+  ssbWidth(w) { w = Math.max(1000, Math.min(3400, Math.round(w / 50) * 50)); const lo = w <= 2400 ? 300 : Math.round((300 - (w - 2400) * .2) / 10) * 10; this.settings.patch('ssb', { on: true, lo, hi: lo + w }); }
+  /** the PC microphone for SSB: connected again by itself at every start (up to 4.24 only the button "Use these devices" did that) */
+  async startMic() {
+    const a = this.settings.get('audio'); if (!a.txRoute || !a.micId || this.txAudio.ready || this.micBusy) return this.txAudio.ready; this.micBusy = true;
+    try {
+      const out = await this.rigOut(); if (!out) throw new Error('the sound card of the radio was not found');
+      if (out !== a.txOutId) this.settings.patch('audio', { txOutId: out }); await this.txAudio.configure(); this.txAudio.setMicGain(this.settings.get('ssb').gain); return this.txAudio.ready;
+    } catch (e) { this.toast('PC microphone not connected: ' + (e.name === 'OverconstrainedError' || e.name === 'NotFoundError' ? 'it is not plugged in' : e.message) + '. Press SSB to choose it.', 'warn', 8000); return false; }
+    finally { this.micBusy = false; }
+  }
+  /** where speech goes to the radio: the output chosen by the operator if it is still there, otherwise the one named like the radio. Never a loudspeaker by guess. */
+  async rigOut() {
+    const a = this.settings.get('audio'), outs = (await this.audio.devices()).outputs.filter(d => !/^(default|communications)$/.test(d.deviceId)), pat = /^q/.test(this.radio.profileId) ? /QMX|QDX|QRP|Digital Audio Interface/i : /USB Audio CODEC/i;
+    const d = outs.find(x => x.deviceId === a.txOutId) || outs.find(x => pat.test(x.label)) || outs.find(x => this.radioAudioPattern().test(x.label)); this.rigOutName = d ? d.label : ''; return d ? d.deviceId : null;
+  }
   /** Keep the PC receiver on the dial, in the right passband for the mode. */
   updateIq() {
     const note = this.radio.state.cwPitch ?? this.settings.get('cw').pitch ?? 700; if (this.audio.started && this.audio.cwNote !== note) this.audio.cwConfig({ pitch: note });   // the CW reader listens where the radio puts the note
+    this.audio.setVoice(this.ssbFilter()); { const iq = this.audio.source === 'iq', nb = iq && this.local.nb ? 9 - 4.5 * (this.audio.dsp.nbLevel ?? .5) : 0; this.audio.setClean(iq && this.settings.get('ssb').led, nb); const own = this.local.nb && !iq; if (this.audio.dsp.nb !== own) this.audio.setDsp({ nb: own }); }
     if (this.audio.source !== 'iq') { if (this.audio.subWay && this.audio.subWay !== 'off') this.audio.setDual(null); return; }
     const st = this.radio.state, m = st.mode || 'USB', pitch = st.cwPitch ?? this.settings.get('cw').pitch ?? 700;
     let pb;
     if (/^CW/.test(m)) pb = { lo: pitch - 450, hi: pitch + 450, shift: -pitch };
+    else if (this.ssbFilter() && this.ssbFilter().on) { const f = this.ssbFilter(); pb = m === 'LSB' ? { lo: -f.hi, hi: -f.lo, shift: 0 } : { lo: f.lo, hi: f.hi, shift: 0 }; }
     else if (m === 'LSB') pb = { lo: -2700, hi: -300, shift: 0 };
     else if (m === 'LSB-D') pb = { lo: -3000, hi: -100, shift: 0 };
     else if (m === 'AM' || m === 'FM') pb = { lo: -4500, hi: 4500, shift: 0, am: true };
@@ -308,7 +332,7 @@ class App {
       af: Object.assign(lvl('af', true), { get: () => this.audio.source !== 'none' ? (this.settings.get('pcVol') ?? .5) : (st.af ?? this.knobVals.af ?? .5), localFn: v => { this.audio.setLocalAf(v); this.settings.set('pcVol', v); }, localTxt: v => 'PC VOLUME ' + Math.round(v * 100) + ' %  (' + (v <= 0 ? 'off' : (afDb(v) >= 0 ? '+' : '') + Math.round(afDb(v)) + ' dB') + ')', localTag: 'PC LOUDSPEAKERS' }),
       rf: lvl('rf'),
       sql: Object.assign(lvl('sql', true), { get: () => st.sql ?? this.knobVals.sql ?? 0, localFn: v => this.audio.setDsp({ sql: v }), localTxt: v => v < .01 ? 'SQUELCH OPEN' : 'SQL ' + Math.round(v * 100) + ' %' }),
-      mic: Object.assign(lvl('mic', true), { localFn: v => this.txAudio.setMicGain(v * 2) }),
+      mic: Object.assign(lvl('mic', true), { get: () => st.mic ?? this.settings.get('ssb').gain / 2, localFn: v => { this.settings.patch('ssb', { gain: Math.round(v * 200) / 100 }); this.txAudio.setMicGain(v * 2); } }),
       monLevel: Object.assign(lvl('monLevel', true), { localFn: v => this.txAudio.setMonitor(this.local.moni, v) }),
       nrLevel: Object.assign(lvl('nrLevel', true), { localFn: v => this.audio.setDsp({ nrLevel: v, nbLevel: v }) }),
       pwr: { min: caps.qrp ? .5 : 5, max: Math.min(caps.maxPower, this.settings.get('maxPower') || caps.maxPower), get: () => st.pwr ?? this.knobVals.pwr ?? caps.maxPower, fmt: v => v.toFixed(caps.qrp ? 1 : 0) + ' W' },
@@ -316,7 +340,7 @@ class App {
       cwSpeed: { min: caps.straight0 ? 0 : 5, max: 60, get: () => st.cwSpeed ?? cw.wpm, fmt: v => Math.round(v) ? Math.round(v) + ' WPM' : 'STRAIGHT', localFn: v => this.settings.patch('cw', { wpm: Math.round(v) }), local: true },
       cwPitch: { min: 300, max: 1000, get: () => st.cwPitch ?? cw.pitch, fmt: v => Math.round(v / 10) * 10 + ' Hz', localFn: v => { this.settings.patch('cw', { pitch: Math.round(v / 10) * 10 }); this.audio.cwConfig({ pitch: Math.round(v / 10) * 10 }); this.audio.applyFilters(); }, local: true },
       ifShift: { min: -1200, max: 1200, get: () => st.ifShift ?? this.knobVals.ifShift ?? 0, fmt: v => (v > 0 ? '+' : '') + Math.round(v / 20) * 20 + ' Hz', local: true, localFn: v => this.audio.setIfShift(Math.round(v / 20) * 20) },
-      width: { min: 50, max: 4000, get: () => a.bpWidth, fmt: v => Math.round(v / 10) * 10 + ' Hz', localFn: v => { this.settings.patch('audio', { bp: true, bpWidth: Math.round(v), bpCenter: st.mode.startsWith('CW') ? cw.pitch : 1500 }); this.settings.patch('cw', { bw: Math.round(v) }); this.audio.applyFilters(); this.audio.cwConfig({ bw: Math.round(v) }); }, local: true },
+      width: st.mode === 'LSB' || st.mode === 'USB' ? { min: 1000, max: 3400, get: () => { const f = this.settings.get('ssb'); return f.on ? f.hi - f.lo : 2400; }, fmt: v => Math.round(v / 50) * 50 + ' Hz', localFn: v => this.ssbWidth(v), local: true } : { min: 50, max: 4000, get: () => a.bpWidth, fmt: v => Math.round(v / 10) * 10 + ' Hz', localFn: v => { this.settings.patch('audio', { bp: true, bpWidth: Math.round(v), bpCenter: st.mode.startsWith('CW') ? cw.pitch : 1500 }); this.settings.patch('cw', { bw: Math.round(v) }); this.audio.applyFilters(); this.audio.cwConfig({ bw: Math.round(v) }); }, local: true },
       notchFreq: { min: 200, max: 3200, get: () => st.notchFreq ?? a.notchHz, fmt: v => Math.round(v / 10) * 10 + ' Hz', localFn: v => { this.settings.patch('audio', { notchHz: Math.round(v) }); this.audio.applyFilters(); }, local: true },
     };
     return defs[id];

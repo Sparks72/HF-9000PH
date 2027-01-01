@@ -19,9 +19,11 @@ const stepTxt = v => v >= 1000 ? v / 1000 + ' kHz' : v + ' Hz';
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
 
 /* help for the buttons only this panel has */
+const narrow = A => /^(LSB|USB)$/.test(A.radio.state.mode) ? A.settings.get('ssb').on : A.settings.get('audio').bp;
 const TIPS = {
   agc: A => ({ title: 'AGC', help: 'Automatic gain control: evens out loud and quiet signals. Each press: fast, medium, slow.' }),
-  nar: A => ({ title: 'NAR  –  NARROW FILTER  ·  ' + (A.settings.get('audio').bp ? 'ON' : 'OFF'), help: 'Switches the narrow receive filter in the PC. Its width is the WIDTH knob.' }),
+  nar: A => ({ title: 'NAR  –  NARROW FILTER  ·  ' + (narrow(A) ? 'ON' : 'OFF'), help: 'Switches the narrow receive filter in the PC. Its width is the WIDTH knob. In LSB and USB it is the steep SSB filter.' }),
+  ssb: A => ({ title: 'SSB', help: 'Everything for speech in one window: filter width, noise reduction, noise filters, and the microphone for talking.' }),
   listen: A => ({ title: 'LISTEN  ·  ' + (A.audio.source !== 'none' ? 'ON' : 'OFF'), help: 'Starts the radio\'s sound through the PC loudspeakers. While it is running: opens the Sound page.' }),
   iqband: A => ({ title: 'I/Q BAND  ·  ' + (A.settings.get('audio').iq ? 'ON' : 'OFF'), help: 'Shows 48 kHz of the band instead of a few kHz, and the PC demodulates the station on the dial. Needs a radio that sends I/Q, such as the QMX.' }),
   dual: A => ({ title: 'DUAL RX  ·  ' + (A.dual ? 'ON' : 'OFF'), help: 'Hears both VFOs at once: the main one left, the other one right. Uses the I/Q band. Right-click a signal on the scope to put the second VFO there. Volume and ears: SETTINGS, Audio (advanced).' }),
@@ -62,7 +64,7 @@ export class FrontPanel {
     B('meterRow', 'meter', 'METER'); B('meterRow', 'audio', 'AUDIO'); B('meterRow', 'mute', 'MUTE');
     for (const [id, l] of [['att', 'ATT'], ['pre', 'PRE'], ['agc', 'AGC'], ['nb', 'NB'], ['nr', 'NR'], ['anf', 'ANF'], ['moni', 'MON'], ['rit', 'RIT'], ['xit', 'XIT'], ['split', 'SPLIT'], ['vox', 'VOX'], ['bkin', 'BK-IN'], ['tuner', 'TUNER'], ['notch', 'NOTCH'], ['nar', 'NAR'], ['listen', 'LISTEN']]) B('switches', id, l);
     B('txRow', 'txen', 'TX ENABLE', 'gold'); B('txRow', 'ptt', 'PTT').id = 'ptt'; B('txRow', 'stop', 'STOP / RX', 'red').id = 'stop';
-    for (const [id, l] of [['modes', 'MODE'], ['scope', 'SCOPE'], ['cw', 'CW'], ['digi', 'DIGI'], ['pactor', 'WINLINK'], ['mrcl', 'MEM'], ['log', 'LOG'], ['diag', 'CAT']]) B('soft', id, l);
+    for (const [id, l] of [['modes', 'MODE'], ['scope', 'SCOPE'], ['ssb', 'SSB'], ['cw', 'CW'], ['digi', 'DIGI'], ['pactor', 'WINLINK'], ['mrcl', 'MEM'], ['log', 'LOG'], ['diag', 'CAT']]) B('soft', id, l);
     for (const b of ['160', '80', '60', '40', '30', '20', '17', '15', '12', '10', '6']) B('bands', 'band:' + b, b + 'm'); B('bands', 'gen', 'GEN');
     B('vkeys', 'talk', 'TALK', 'gold'); for (const [id, l] of [['vfoAB', 'A / B'], ['aeqb', 'A = B'], ['swap', 'A ↔ B'], ['lock', 'LOCK'], ['step', 'STEP'], ['keypad', 'FREQ']]) B('vkeys', id, l);
     for (const m of ['LSB', 'USB', 'CW', 'CW-R', 'DATA', 'RTTY', 'RADE']) B('tkeys', 'mode:' + m, m);
@@ -205,7 +207,8 @@ export class FrontPanel {
     const s = A.settings, st = A.radio.state;
     switch (id) {
       case 'agc': { const rt = A.ctlRoute('agcF'); if (rt === 'none') return A.flashUnsupported('agcF'); const cur = rt === 'radio' ? st.agc : A.local.agc, next = { F: 'M', M: 'S', S: rt === 'local' ? 'off' : 'F' }[cur] || 'F'; return next === 'off' ? A.localButton('agcS') : rt === 'radio' ? A.radio.setControl('agc' + next, true) : A.localButton('agc' + next); }
-      case 'nar': { const on = !s.get('audio').bp, cw = /^CW/.test(st.mode); s.patch('audio', { bp: on, bpCenter: cw ? s.get('cw').pitch : 1500 }); A.audio.applyFilters(); return A.toast('Narrow filter ' + (on ? 'on: ' + Math.round(s.get('audio').bpWidth) + ' Hz' : 'off'), 'info', 1800); }
+      case 'ssb': return A.win.open('ssb');
+      case 'nar': { if (/^(LSB|USB)$/.test(st.mode)) { const f = s.get('ssb'); s.patch('ssb', { on: !f.on }); A.syncKnobs(true); return A.toast(f.on ? 'SSB filter off: as the radio sends it' : 'SSB filter on: ' + (f.hi - f.lo) + ' Hz', 'info', 1800); } const on = !s.get('audio').bp, cw = /^CW/.test(st.mode); s.patch('audio', { bp: on, bpCenter: cw ? s.get('cw').pitch : 1500 }); A.audio.applyFilters(); return A.toast('Narrow filter ' + (on ? 'on: ' + Math.round(s.get('audio').bpWidth) + ' Hz' : 'off'), 'info', 1800); }
       case 'listen': return A.audio.source === 'none' ? A.quickSound() : A.win.connectDialog('sound');
       case 'iqband': if (!A.radio.profile.caps.iq) return A.toast('The ' + A.radio.profile.name + ' does not send I/Q over USB', 'info'); return A.setIqMode(!s.get('audio').iq);
       case 'expand': return this.expand(A, !this.wide);
@@ -258,7 +261,7 @@ export class FrontPanel {
     // buttons
     for (const [id, o] of Object.entries(this.buttons)) {
       let S = id === 'agc' ? { on: A.ctlRoute('agcF') === 'radio' ? !!st.agc : A.local.agc !== 'off', enabled: A.ctlRoute('agcF') !== 'none' }
-        : id.startsWith('ask') ? this.ask.lamp(id) : id === 'nar' ? { on: au.bp, enabled: true } : id === 'listen' ? { on: A.audio.source !== 'none', enabled: true }
+        : id.startsWith('ask') ? this.ask.lamp(id) : id === 'nar' ? { on: narrow(A), enabled: true } : id === 'listen' ? { on: A.audio.source !== 'none', enabled: true }
         : id === 'iqband' ? { on: au.iq, enabled: !!r.profile.caps.iq } : id === 'expand' ? { on: this.wide, enabled: true }
         : id === 'gen' ? { on: !bandOf(r.freq), enabled: true } : id === 'ptt' ? { on: false, enabled: A.tx.armed } : A.buttonState(id);
       if (!pw && id !== 'power') S = { on: false, enabled: false };
@@ -284,7 +287,7 @@ export class FrontPanel {
     this.put('utc', (s.get('operator').call || '') + '   ' + d.toISOString().slice(11, 19) + ' Z  /  ' + d.toTimeString().slice(0, 5) + ' LT');
     this.put('mainmode', st.vfo + ' • ' + (rade ? 'RADE ' : '') + (rtty ? 'RTTY' : st.mode + (st.filter ? ' ' + st.filter : ''))); this.put('other', (b ? 'A ' : 'B ') + fmt(o));
     const band = bandOf(f); this.put('band', (band ? band.label : 'GEN') + (st.split ? '  SPLIT' : '') + (st.lock || A.local.lock ? '  LOCK' : ''));
-    this.put('filter', au.bp ? 'NAR ' + Math.round(au.bpWidth) + ' Hz' : 'WIDE');
+    this.put('filter', /^(LSB|USB)$/.test(st.mode) ? (s.get('ssb').on ? 'SSB FILTER ' + (s.get('ssb').hi - s.get('ssb').lo) + ' Hz' : 'WIDE') : au.bp ? 'NAR ' + Math.round(au.bpWidth) + ' Hz' : 'WIDE');
     const sub = A.subInfo();
     this.put('offset', A.tx.tuning ? 'TUNE   SWR ' + (tx && st.swr != null ? st.swr.toFixed(2) : '–') + '   ' + (tx && st.po != null ? st.po.toFixed(1) + ' W' : '') : [st.rit ? 'RIT ' + (st.ritOffset > 0 ? '+' : '') + st.ritOffset : '', st.xit ? 'XIT ' + (st.ritOffset > 0 ? '+' : '') + st.ritOffset : '', st.vd != null ? st.vd.toFixed(1) + ' V' : '', A.tx.armed ? 'TX ENABLED' : ''].filter(Boolean).join('   '));
     this.put('step', 'STEP ' + stepTxt(s.get('step')));

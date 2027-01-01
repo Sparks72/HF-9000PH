@@ -39,6 +39,15 @@
 - **Radio control through the SCS modem** *(new in 4.9)*: the radio is wired to the modem's
   control socket and needs no cable of its own to the PC. *Since 4.10* for normal operation too,
   without Winlink: **CONNECT** → *My radio is wired to an SCS modem (PTC)*.
+- **SSB: one window for listening and talking** *(new in 4.25)*: press **SSB**, next to CW. See [SSB](#ssb) below.
+  - **Filter width** 1.8 to 3.0 kHz, or your own low and high cut, with steep edges. The WIDTH knob, NAR, IF SHIFT and the shaded
+    part of the scope follow. Before, WIDTH and NAR used a filter made for Morse in SSB too.
+  - **Noise reduction, auto notch, pulse blanker and AGC** together. With a QMX / QMX+ in I/Q mode there is also a filter against
+    the noise of **LED lamps, dimmers and power supplies**, and a better pulse blanker, both from
+    [Radio Room](https://github.com/Sparks72/QMX-Radio-Room).
+  - **Microphone on the PC**: choose it, see its level, talk. It is now connected by itself at every start; before, it stayed
+    silent until *Use these devices* was pressed again.
+  - *Tested with simulated radios and test tones, not yet on the air – reports are welcome!*
 - **Break-in in CW** *(new in 4.23)*: with the QMX in I/Q mode you hear the band between your own
   dots and dashes. Before, your own transmitter pushed the receiver's gain down, and it needed about a
   second to come back after every dot. The relay sound (a thump at every change to receive) is
@@ -131,6 +140,20 @@ Designed by DJ0CU.
    callsign. **STOP** (or Esc) ends any transmission
    at once.
 
+### SSB
+
+SSB is the mode buttons **LSB** (160, 80, 40 m) and **USB** (60 m and above 10 MHz). Press **SSB** for everything that belongs to it.
+
+- **Microphone on the radio:** use it and its PTT as always. Nothing to set in the program.
+- **Microphone on the PC:** press **MICROPHONE ON THE PC** and choose it. When the window says *Ready*, press **TX ENABLE**, then
+  **PTT** to talk and again to listen. Nothing goes to the radio while you receive.
+  - **QMX / QMX+:** in the radio's menu, SSB → Input must be *Auto* or *USB*. Use LSB or USB, not USB-D.
+  - **Icom, Yaesu and others:** most take the sound of the PC only in the data modes: choose USB-D or LSB-D, and set the radio's
+    data-mode input to USB (IC-7300: *DATA MOD = USB*).
+  - Try it on a dummy load with low power first.
+
+The QDX cannot transmit speech; it is for digital modes only.
+
 Large, simple controls throughout: every knob also turns with the mouse wheel. Click a
 frequency digit to tune in that step; **ENT** opens a number pad.
 
@@ -146,6 +169,7 @@ frequency digit to tune in that step; **ENT** opens a number pad.
 | QMX / QMX+ I/Q mode: band scope, waterfall, receiver in the PC | tested on the air (QMX+) |
 | **CW break-in** | **4.23**, used on the air by a user; its clicks were removed in **4.24** – tested with his keying and a simulated QMX+ – **reports welcome** |
 | **Power on the meter, CW panel in its own window** | **new in 4.23** – tested with a simulated QMX+ – **reports welcome** |
+| **SSB window**: filter, noise filters, PC microphone | **new in 4.25** – tested with simulated radios and test tones; not yet on the air – **reports welcome** |
 | **Sidetone from the PC** | **new in 4.24** – tested with a simulated QMX+; not yet on the air – **reports welcome** |
 | **DUAL RX and TUNE** (QMX / QMX+) | **new in 4.7** – tested with a simulated QMX only; **reports welcome** |
 | Receive audio to the PC loudspeakers, scope, waterfall | tested on the air |
@@ -233,7 +257,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The front panel shows the version beside the name; the loading screen shows it
-together with when it was built (for example *VERSION 4.24 BETA*), and so does
+together with when it was built (for example *VERSION 4.25 BETA*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## ASK AI

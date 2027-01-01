@@ -115,7 +115,7 @@ export class SpectrumAnalyser {
     const st = radio.state, cw = this.settings.get('cw'), side = MODE_SIDE[st.mode] || 1;
     if (st.mode === 'CW' || st.mode === 'CW-R') return [d - cw.bw / 2, d + cw.bw / 2];
     if (st.mode === 'AM' || st.mode === 'FM') return [d - 3000, d + 3000];
-    const a = [150, 2950]; return side > 0 ? [d + a[0], d + a[1]] : [d - a[1], d - a[0]];
+    const f = this.settings.get('ssb'), a = (st.mode === 'LSB' || st.mode === 'USB') && f && f.on ? [f.lo, f.hi] : [150, 2950]; return side > 0 ? [d + a[0], d + a[1]] : [d - a[1], d - a[0]];
   }
   /** A click close to a signal lands on the signal itself: the strongest point within a few pixels, if it stands out from the noise. */
   snapToSignal(radio, f) {

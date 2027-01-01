@@ -30,6 +30,7 @@ import { PactorUI, parseGateways } from './pactor.js';
 import { VERSION } from '../version.js';
 import { RTTY_MACROS, BAUDS as RTTY_BAUDS, SHIFTS as RTTY_SHIFTS } from '../dsp/rtty.js';
 import { openRttyWindow } from './rttywin.js';
+import { openSsb, ssbTick } from './ssbwin.js';
 const BUILD = (() => { try { return document.querySelector('meta[name=hf9000ph-version]').dataset.build || ''; } catch { return ''; } })();
 import { shareableSettings } from '../store.js';
 export class Windows {
@@ -67,7 +68,7 @@ export class Windows {
     const t0 = performance.now(); try { return this.openInner(n, tab); } finally { const ms = performance.now() - t0; window.__hfBusy = (window.__hfBusy || 0) + ms; window.__hfStep && window.__hfStep('window ' + n + ' – opened in ' + Math.round(ms) + ' ms'); }
   }
   openInner(n, tab) {
-    const f = { settings: () => this.settings(tab), cw: () => this.cw(), memories: () => this.memories(), log: () => this.logbook(), keypad: () => this.keypad(), digi: () => this.digi(), pactor: () => this.pactor.open(tab) }[n];
+    const f = { settings: () => this.settings(tab), cw: () => this.cw(), ssb: () => openSsb(this), memories: () => this.memories(), log: () => this.logbook(), keypad: () => this.keypad(), digi: () => this.digi(), pactor: () => this.pactor.open(tab) }[n];
     if (f) f();
   }
   $(id) { return document.getElementById(id) || (this.pop && !this.pop.closed ? this.pop.document.getElementById(id) : null); }
@@ -132,7 +133,7 @@ export class Windows {
         <h3>Levels</h3><div class="lvls"><div>IN <div class="bar"><i id="a_lin"></i></div><b id="a_clip" class="clip">CLIP</b></div><div>OUT <div class="bar"><i id="a_lout"></i></div><b id="a_oclip" class="clip">CLIP</b></div></div>
         <h3>Local audio processing (in this computer, not in the radio)</h3>
         <div class="grid2">${rng('a_gain', 'Input gain', 0, 4, .05, s.get('audio').gain, '×')}${rng('a_hp', 'High-pass', 20, 800, 10, s.get('audio').hp, ' Hz')}${rng('a_lp', 'Low-pass', 1000, 8000, 50, s.get('audio').lp, ' Hz')}${rng('a_bpc', 'Band-pass centre', 300, 3000, 10, s.get('audio').bpCenter, ' Hz')}${rng('a_bpw', 'Band-pass width', 50, 3000, 10, s.get('audio').bpWidth, ' Hz')}${rng('a_nh', 'Notch', 200, 3500, 10, s.get('audio').notchHz, ' Hz')}</div>
-        <div class="row">${chk('a_bp', 'Band-pass filter', s.get('audio').bp)}${chk('a_cwf', 'Narrow CW filter (at the CW pitch)', s.get('audio').cwFilter)}${chk('a_n', 'Notch filter', s.get('audio').notchOn)}</div>
+        <div class="row">${chk('a_bp', 'Band-pass filter (not in LSB and USB: there the SSB window has a better one)', s.get('audio').bp)}${chk('a_cwf', 'Narrow CW filter (at the CW pitch)', s.get('audio').cwFilter)}${chk('a_n', 'Notch filter', s.get('audio').notchOn)}</div>
         <h3>Graphic equaliser</h3><div class="eq">${['120 Hz', '400 Hz', '1 kHz', '2.2 kHz', '3.5 kHz'].map((l, i) => `<label><input type="range" orient="vertical" id="a_eq${i}" min="-12" max="12" step="1" value="${s.get('audio').eq[i]}"><span>${l}</span></label>`).join('')}</div>
         <h3>Recording</h3><div class="row"><button class="big" id="a_rec">${A.audio.recording ? '■ Stop and save WAV' : '● Record to WAV'}</button><button class="big" id="a_rep">⟲ Replay the last 30 seconds</button></div>`,
       display: () => `<h3>Display theme</h3><div class="row">${sel('d_theme', Object.entries(THEMES).map(([k, v]) => [k, v.name]), s.get('theme'))}</div>
@@ -529,7 +530,7 @@ export class Windows {
       <h3 class="step">③ Your PC loudspeakers – press where you want to hear the radio</h3>
       <div class="radios" id="cd_out_list"></div>
       <div class="row"><button class="big" id="cd_tone">Play test sound</button><span class="note">Out</span><div class="bar" style="max-width:300px;height:20px"><i id="cd_olvl"></i></div><span class="stat" id="cd_ostat"></span></div>
-      <div class="row"><button class="big" id="cd_aud">More audio settings (microphone, filters, equaliser)…</button></div>`;
+      <div class="row"><button class="big" id="cd_ssb">SSB: microphone and filter…</button><button class="big" id="cd_aud">More audio settings (microphone, filters, equaliser)…</button></div>`;
     const w = host; host.innerHTML = body();
     const redraw = () => { if (this.curTab !== mode) return; host.innerHTML = body(); wire(); };
     const fillAudio = async () => {
@@ -582,7 +583,7 @@ export class Windows {
       this.on('cd_rel', 'click', async () => { await r.disconnect(); pick = true; redraw(); });
       this.on('cd_change', 'click', () => { pick = true; redraw(); });
       this.on('cd_more', 'click', () => this.showTab('cat'));
-      this.on('cd_aud', 'click', () => this.showTab('audio'));
+      this.on('cd_aud', 'click', () => this.showTab('audio')); this.on('cd_ssb', 'click', () => { this.close('settings'); this.open('ssb'); });
       this.on('cd_tosound', 'click', () => this.showTab('sound'));
     };
     wire();
@@ -641,6 +642,7 @@ export class Windows {
       this.$('a_lin').style.width = db(L.inPeak) * 100 + '%'; this.$('a_lout').style.width = db(L.outPeak) * 100 + '%';
       this.$('a_clip').classList.toggle('on', !!L.clip); this.$('a_oclip').classList.toggle('on', !!L.outClip);
     }
+    if (this.isOpen('ssb')) ssbTick(this);
     if (this.isOpen('cw')) this.cwInput();
     if (this.isOpen('cw') && this.cwStat) {
       const d = this.cwStat; this.$('cw_wpm').textContent = d.wpm ? Math.round(d.wpm) : '–'; this.$('cw_lvl').style.width = d.level * 100 + '%';

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="hf9000ph-version" content="4.24 beta" data-build="2026-12-30 07:43">
+<meta name="hf9000ph-version" content="4.25 beta" data-build="2027-01-01 19:26">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>G4ADF HF-9000PH · Universal HF Transceiver Console</title>
 <!--
@@ -201,7 +201,7 @@ new FontFace('Inter Display', 'url(data:font/otf;base64,T1RUTwAMAIAAAwBAQ0ZGII0J
 </script>
 </head>
 <body>
-<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 4.24 BETA &middot; BUILT 30.12.2026 07:43</div></div>
+<div id="loading"><span>G4ADF</span><b>HF-9000PH</b><div>UNIVERSAL HF TRANSCEIVER CONSOLE</div><div class="ver">VERSION 4.25 BETA &middot; BUILT 01.01.2027 19:26</div></div>
 <div id="stage"></div>
 <div id="tip"><div id="tipTitle"></div><div id="tipHelp"></div></div>
 <div id="windows"></div>
@@ -19633,6 +19633,7 @@ registerProcessor('rade-down8k', Down8k);
       mem: CW_MEM
     },
     audio: { inId: "", outId: "", gain: 1, hp: 100, lp: 3200, bp: false, bpCenter: 700, bpWidth: 500, notchOn: false, notchHz: 1e3, eq: [0, 0, 0, 0, 0], cwFilter: false },
+    ssb: { on: false, lo: 300, hi: 2700, led: false, gain: 1 },
     radios: {}
   };
   var deep = (o) => JSON.parse(JSON.stringify(o));
@@ -19645,7 +19646,7 @@ registerProcessor('rade-down8k', Down8k);
       } catch (e) {
       }
       this.s = Object.assign(deep(DEFAULTS), s);
-      for (const k of ["operator", "bright", "sfx", "spectrum", "cw", "audio"]) this.s[k] = Object.assign(deep(DEFAULTS[k]), s[k] || {});
+      for (const k of ["operator", "bright", "sfx", "spectrum", "cw", "audio", "ssb"]) this.s[k] = Object.assign(deep(DEFAULTS[k]), s[k] || {});
     }
     get(k) {
       return this.s[k];
@@ -22103,9 +22104,9 @@ registerProcessor('rade-down8k', Down8k);
     const hBar = (y, x1, x2) => [P(x1 + g, y), P(x1 + t / 2 + g, y - t / 2), P(x2 - t / 2 - g, y - t / 2), P(x2 - g, y), P(x2 - t / 2 - g, y + t / 2), P(x1 + t / 2 + g, y + t / 2)];
     const vBar = (xx, y1, y2) => [P(xx, y1 + g), P(xx + t / 2, y1 + t / 2 + g), P(xx + t / 2, y2 - t / 2 - g), P(xx, y2 - g), P(xx - t / 2, y2 - t / 2 - g), P(xx - t / 2, y1 + t / 2 + g)];
     const S = { a: hBar(T + t / 2, L, R), g: hBar(M, L, R), d: hBar(B - t / 2, L, R), f: vBar(L + t / 2, T + t / 2, M), b: vBar(R - t / 2, T + t / 2, M), e: vBar(L + t / 2, M, B - t / 2), c: vBar(R - t / 2, M, B - t / 2) };
-    const lit = SEG[ch] || "";
+    const lit2 = SEG[ch] || "";
     for (const k of "abcdefg") {
-      const on = lit.includes(k);
+      const on = lit2.includes(k);
       if (!on && !ghost) continue;
       q.globalAlpha = on ? 1 : ghost;
       q.fillStyle = col;
@@ -22705,8 +22706,8 @@ registerProcessor('rade-down8k', Down8k);
   }
 
   // src/flat/version.js
-  var VERSION = "4.24 beta";
-  var WL_VERSION = "4.24";
+  var VERSION = "4.25 beta";
+  var WL_VERSION = "4.25";
 
   // text:measure.js
   var measure_default = "/* ==========================================================================\n   What can be measured in a short clip of receiver sound: filter, steady lines\n   and their spacing, occupied width, one tone at a time or several, keying,\n   pulses, speech rhythm. The AI gets these as facts, because on its own it is\n   quick to name a mode that only sounds alike (it called local interference\n   with lines 125 Hz apart \"2G ALE\").   Input: mono, 8000 samples per second.\n   ========================================================================== */\nconst RATE = 8000;\nfunction fft(re, im) {\n  const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }\n  for (let l = 2; l <= n; l <<= 1) { const h = l >> 1, a = -2 * Math.PI / l, cr = Math.cos(a), ci = Math.sin(a); for (let i = 0; i < n; i += l) { let wr = 1, wi = 0; for (let k = i; k < i + h; k++) { const x = re[k + h] * wr - im[k + h] * wi, y = re[k + h] * wi + im[k + h] * wr; re[k + h] = re[k] - x; im[k + h] = im[k] - y; re[k] += x; im[k] += y; const t = wr * cr - wi * ci; wi = wr * ci + wi * cr; wr = t; } } }\n}\n/** power spectrum of x[o .. o+len) with a rounded window, zero-padded to n */\nfunction power(x, o, len, n) { const re = new Float64Array(n), im = new Float64Array(n); for (let i = 0; i < len; i++) re[i] = (x[o + i] || 0) * (.5 - .5 * Math.cos(2 * Math.PI * (i + .5) / len)); fft(re, im); const p = new Float64Array(n / 2); for (let k = 0; k < n / 2; k++) p[k] = re[k] * re[k] + im[k] * im[k]; return p; }\nconst med = a => { const s = Float64Array.from(a).sort(); return s.length ? s[s.length >> 1] : 0; }, dB = v => 10 * Math.log10(v + 1e-30), pow2 = v => 2 ** Math.ceil(Math.log2(v));\n\n/** narrow lines that stand out of their neighbourhood in one long look */\nfunction lines(x, o, len, lo, hi, need) {\n  const n = pow2(len), p = power(x, o, len, n), hz = RATE / n, w = Math.round(30 / hz), out = [], step = Math.max(1, w >> 1), a = Math.max(1, Math.floor(lo / hz)), z = Math.min(p.length - 2, Math.ceil(hi / hz));\n  for (let i = a; i < z; i += step) { const e = Math.min(z, i + step), m = med(p.subarray(Math.max(0, i - w), Math.min(p.length, e + w))); let k = i; for (let j = i; j < e; j++) if (p[j] > p[k]) k = j;\n    const d = dB(p[k] / (m || 1e-30)); if (d > need && p[k] >= p[k - 1] && p[k] >= p[k + 1]) { const f = k * hz, q = out[out.length - 1]; if (q && f - q.f < 12) { if (d > q.d) out[out.length - 1] = { f, d }; } else out.push({ f, d }); } }\n  return out;\n}\n/** the common spacing of a row of lines: the widest step that at least 80 % of them fit */\nfunction comb(l) {\n  if (l.length < 4) return 0; const f = l.map(q => q.f), c = new Set(); for (let i = 0; i < f.length; i++) for (let j = i + 1; j < Math.min(f.length, i + 4); j++) if (f[j] - f[i] > 15) c.add(Math.round((f[j] - f[i]) * 10) / 10);\n  for (const d of [...c].sort((a, b) => b - a)) for (const s of f.slice(0, 4)) { const fit = f.filter(v => Math.abs((v - s) / d - Math.round((v - s) / d)) * d < Math.min(2.5, d * .08)); if (fit.length >= Math.max(4, .7 * f.length) && (fit[fit.length - 1] - fit[0]) / d < fit.length * 2.5) { const u = fit[0], v = fit[fit.length - 1]; return (v - u) / Math.round((v - u) / d); } }\n  return 0;\n}\n/** follows the strongest tone in short steps; is there one tone at a time, on how many places, and how long does it stay? */\nfunction hop(x, win, lo, hi) {\n  const n = pow2(win) * 2, st = Math.max(16, win >> 2), hz = RATE / n, a = Math.max(1, Math.ceil(lo / hz)), z = Math.floor(hi / hz), F = [], D = [], r = Math.round(1.6 * RATE / win / hz);\n  for (let o = 0; o + win <= x.length && F.length < 4000; o += st) { const p = power(x, o, win, n); let k = a, t = 0; for (let j = a; j <= z; j++) { t += p[j]; if (p[j] > p[k]) k = j; } let s = 0; for (let j = Math.max(a, k - r); j <= Math.min(z, k + r); j++) s += p[j]; F.push(k * hz); D.push(s / (t || 1)); }\n  const dom = med(D), good = F.filter((f, i) => D[i] > Math.max(.5, dom * .85)), res = RATE / win, bw = res / 3, H = new Map(); for (const f of good) { const b = Math.round(f / bw); H.set(b, (H.get(b) || 0) + 1); }\n  const h = b => (H.get(b - 1) || 0) + (H.get(b) || 0) + (H.get(b + 1) || 0), tones = []; for (const b of [...H.keys()].sort((p, q) => p - q)) { const v = h(b); if (v > .035 * good.length && v >= h(b - 1) && v > h(b + 1) && v >= h(b - 2) && v >= h(b + 2)) { const f = good.filter(q => Math.abs(q / bw - b) <= 1.5); const m = f.reduce((s, q) => s + q, 0) / f.length; if (!tones.length || m - tones[tones.length - 1].f > res * .8) tones.push({ f: m, share: v / good.length }); } }\n  const on = tones.reduce((s, t) => s + t.share, 0); let runs = 0, len = 0, last = -1; F.forEach((f, i) => { if (D[i] < .5) { last = -1; return; } let b = -1; tones.forEach((t, j) => { if (Math.abs(t.f - f) < res * .6) b = j; }); if (b < 0) { last = -1; return; } len++; if (b !== last) runs++; last = b; });\n  return { win: win / RATE, dom, tones, on, hold: runs ? len * st / RATE / runs : 0, share: good.length / Math.max(1, F.length) };\n}\n\nfunction measure(x) {\n  const S = x.length / RATE, r = { seconds: S }; let pk = 0; for (const v of x) pk = Math.max(pk, Math.abs(v)); if (S < 1 || pk < 1e-6) { r.silent = true; return r; }\n  // passband of the receiver: from the quiet moments of the spectrum\n  const N = 1024, hz = RATE / N, T = []; for (let o = 0; o + N <= x.length; o += N >> 1) T.push(power(x, o, N, N));\n  const low = new Float64Array(N / 2), mean = new Float64Array(N / 2); for (let k = 0; k < N / 2; k++) { const c = T.map(p => p[k]).sort((a, b) => a - b); low[k] = c[c.length >> 2]; mean[k] = c.reduce((a, b) => a + b, 0) / c.length; }\n  const sm = low.map((v, k) => med(low.subarray(Math.max(0, k - 5), Math.min(N / 2, k + 6)))), top = [...sm].sort((a, b) => b - a)[Math.round(80 / hz)], ref = med(sm.filter(v => v > top / 300)), in_ = k => sm[k] > ref / 10; let a = 2, z = N / 2 - 1; while (a < z && !in_(a)) a++; while (z > a && !in_(z)) z--;\n  r.lo = a * hz; r.hi = z * hz; const lo = Math.max(60, r.lo), hi = Math.max(lo + 100, r.hi), inside = mean.subarray(a, z + 1), floor = [...inside].sort((p, q) => p - q)[Math.floor(inside.length * .35)] || 1e-30;\n  // where is something clearly above the noise?\n  const reg = []; for (let k = a; k <= z; k++) { const v = (mean[k - 1] + mean[k] * 2 + (mean[k + 1] || 0)) / 4; if (v > floor * 3.2) { const q = reg[reg.length - 1]; if (q && k * hz - q.hi < 45) { q.hi = k * hz; q.p = Math.max(q.p, v); } else reg.push({ lo: k * hz, hi: k * hz, p: v }); } }\n  r.regions = reg.map(q => ({ lo: q.lo - hz, hi: q.hi + hz, db: dB(q.p / floor) })).sort((p, q) => q.db - p.db).slice(0, 5);\n  // steady lines over the whole clip, and whether their spacing changes on the way\n  const L = lines(x, 0, x.length, lo, hi, 17), half = x.length >> 1, h1 = lines(x, 0, half, lo, hi, 12), h2 = lines(x, half, half, lo, hi, 12), near = (l, f) => l.some(q => Math.abs(q.f - f) < 3);\n  const amp = f => { const n = Math.round(.25 * RATE), c = []; for (let o = 0; o + n <= x.length; o += n) { let u = 0, v = 0; for (let i = 0; i < n; i++) { const w = 2 * Math.PI * f * i / RATE; u += x[o + i] * Math.cos(w); v += x[o + i] * Math.sin(w); } c.push(Math.hypot(u, v)); } const m = c.reduce((p, q) => p + q, 0) / c.length; return Math.sqrt(c.reduce((p, q) => p + (q - m) ** 2, 0) / c.length) / m; };\n  r.lines = L.filter(q => near(h1, q.f) || near(h2, q.f)).sort((p, q) => q.d - p.d).slice(0, 24).sort((p, q) => p.f - q.f); r.steady = r.lines.filter(q => near(h1, q.f) && near(h2, q.f) && amp(q.f) < .75).length;\n  const n3 = Math.min(x.length, 3 * RATE), parts = []; for (let o = 0; o + n3 <= x.length; o += n3 >> 1) { const c = comb(lines(x, o, n3, lo, hi, 15)); const q = parts[parts.length - 1]; if (c && q && Math.abs(q.d - c) < Math.max(1, c * .02)) q.to = (o + n3) / RATE; else if (c) parts.push({ d: c, from: o / RATE, to: (o + n3) / RATE }); }\n  r.comb = parts; r.spacing = parts.length ? parts.slice().sort((p, q) => (q.to - q.from) - (p.to - p.from))[0].d : comb(r.lines);\n  // one tone at a time?\n  const q0 = r.regions[0], strong = reg.filter(q => q.p > reg.reduce((m, v) => Math.max(m, v.p), 0) / 30), places = [...strong.map(q => q.lo), ...strong.map(q => q.hi), ...r.lines.map(q => q.f)], span = places.length ? [Math.max(lo, Math.min(...places) - 60), Math.min(hi, Math.max(...places) + 60)] : [lo, hi], cut = x.subarray(0, Math.min(x.length, 12 * RATE)); r.span = span;\n  // in a narrow width even noise has a \"strongest tone\", so each look is compared with noise of the same width\n  let seed = 9; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, hiss = Float32Array.from({ length: 3 * RATE }, () => rnd() + rnd() + rnd() + rnd() - 2);\n  const H = [64, 128, 176, 256, 512, 1280].map(w => Object.assign(hop(cut, w, span[0], span[1]), { base: hop(hiss, w, span[0], span[1]).dom })).filter(h => h.tones.length && h.tones.length < 40), ok = H.filter(h => (h.dom - h.base) / (1 - h.base) > .42 && h.dom > .5 && h.on > .6 && h.share > .25); // a short look always finds \"one tone\" in a narrow signal, so a longer one that separates several tones counts more\n  const best = l => l.sort((p, q) => q.on * q.dom - p.on * p.dom)[0]; r.hop = best(ok.filter(h => h.tones.length > 1)) || best(ok) || null;\n  // Several lines: all at once, or one after the other? A hopping signal also leaves steady lines in a long look, because its tones come back with the\n  // same phase. But then each one is there only part of the time, and its whole power is several times the power of its steady part.\n  if (r.steady >= 3 && !(r.hop && r.hop.tones.length === 1)) {\n    const gaps = r.lines.slice(1).map((q, i) => q.f - r.lines[i].f).filter(v => v > 40).sort((p, q) => p - q), gap = gaps[Math.floor(gaps.length * .2)] || 100;   // narrow enough to keep neighbouring lines apart\n    const wl = Math.round(Math.min(.03, 2 / Math.min(250, gap)) * RATE), hw = Float64Array.from({ length: wl }, (v, i) => .5 - .5 * Math.cos(2 * Math.PI * (i + .5) / wl)), ste = wl >> 1, per = Math.floor(RATE / ste), free = f => r.lines.every(q => Math.abs(q.f - f) > 1.6 * RATE / wl / 2);\n    const look = f => { const u = [], v = []; for (let o = 0; o + wl <= x.length; o += ste) { let c = 0, d = 0; for (let i = 0; i < wl; i++) { const w = 2 * Math.PI * f * (o + i) / RATE, q = x[o + i] * hw[i]; c += q * Math.cos(w); d -= q * Math.sin(w); } u.push(c); v.push(d); } let P = 0, C = 0, n = 0; for (let i = 0; i + per <= u.length; i += per) { let c = 0, d = 0, p = 0; for (let j = i; j < i + per; j++) { c += u[j]; d += v[j]; p += u[j] ** 2 + v[j] ** 2; } P += p / per; C += (c * c + d * d) / per / per; n++; } return [P / n, C / n]; };\n    const B = []; for (let f = lo + 60; f < hi - 60; f += 31) if (free(f)) B.push(look(f)[0]); const hs = floor * hw.reduce((p, q) => p + q * q, 0) / 384, b0 = B.length > 3 ? B.sort((p, q) => p - q)[Math.floor(B.length * .15)] * 1.1 : hs, rho = r.lines.slice().sort((p, q) => q.d - p.d).slice(0, 8).map(q => { const [P, C] = look(q.f), sig = P - b0, coh = C - 1.5 * b0 / per; return coh > 0 && sig > .12 * b0 ? sig / coh : null; }).filter(v => v !== null);\n    r.rho = rho.length >= 3 ? med(rho) : 0; r.together = r.rho > 0 && r.rho < 1.8;\n    if (r.rho > 3.8 && (!r.hop || r.hop.tones.length < r.lines.length)) r.hop = { tones: r.lines.map(q => ({ f: q.f })), hold: r.hop ? r.hop.hold : 0, win: .008 }; else if (r.together) r.hop = null;\n  }\n  if (r.hop && r.hop.tones.length > 1) { const d = r.hop.tones.slice(1).map((t, i) => t.f - r.hop.tones[i].f); r.hop.step = med(d); r.hop.even = d.every(v => Math.abs(v / r.hop.step - Math.round(v / r.hop.step)) < .2); }\n  // loudness inside the passband: on/off keying, pulses, speech rhythm\n  const e = [], hopN = 40, wn = 80; { const Q = 128; for (let o = 0; o + wn <= x.length; o += hopN) { const p = power(x, o, wn, Q); let s = 0; for (let k = Math.max(1, Math.floor(span[0] / 62.5)); k <= Math.min(Q / 2 - 1, Math.ceil(span[1] / 62.5)); k++) s += p[k]; e.push(s); } }\n  const fr = RATE / hopN, mE = e.reduce((p, q) => p + q, 0) / e.length, en = e.map(v => Math.min(v / mE, 8) - 1), P = power(Float64Array.from(en), 0, en.length, pow2(en.length)), ph = fr / pow2(en.length), band = (f, g) => { let s = 0; for (let k = Math.max(1, Math.round(f / ph)); k < Math.min(P.length, g / ph); k++) s += P[k]; return s / Math.max(1, (g - f) / ph); };\n  let k0 = Math.round(8 / ph); for (let k = k0; k < P.length - 1; k++) if (P[k] > P[k0]) k0 = k; const around = med(P.subarray(Math.max(1, k0 - Math.round(4 / ph)), Math.min(P.length, k0 + Math.round(4 / ph)))); r.pulse = dB(P[k0] / around) > 17 ? { rate: k0 * ph, db: dB(P[k0] / around) } : null;\n  const slow = []; for (let i = 0; i + 10 <= e.length; i += 10) { let s = 0; for (let j = 0; j < 10; j++) s += e[i + j]; slow.push(dB(s / 10)); } const so = slow.slice().sort((p, q) => p - q); r.swing = so[Math.floor(so.length * .95)] - so[Math.floor(so.length * .1)];\n  r.syllable = band(2, 7) / (band(12, 40) + 1e-30); const wide = q0 ? r.regions.reduce((s, q) => s + q.hi - q.lo, 0) : 0; r.speech = r.swing > 5 && r.syllable > 2.2 && wide > 350 && !(r.hop && r.hop.on > .85);\n  if (q0 && q0.hi - q0.lo < 160 && r.regions.length < 3) { const th = (Math.max(...so) + so[Math.floor(so.length * .1)]) / 2, b = e.map(v => dB(v) > th); let runs = [], c = 1; for (let i = 1; i < b.length; i++) if (b[i] === b[i - 1]) c++; else { if (b[i - 1] && c > 2) runs.push(c / fr); c = 1; } if (r.swing > 6 && runs.length > 4) { runs.sort((p, q) => p - q); r.keyed = { short: runs[Math.floor(runs.length * .25)], long: runs[Math.floor(runs.length * .9)], duty: b.filter(Boolean).length / b.length }; } }\n  r.nothing = !r.regions.length && r.lines.length < 3 && r.swing < 5 && !r.pulse; return r;\n}\n\nconst q0 = r => r.regions.length ? r.regions[0].hi - r.regions[0].lo : 0;\n/** the measurements in plain words */\nfunction facts(r) {\n  const o = [], f = v => String(Math.round(v)), s1 = v => (Math.round(v * 10) / 10).toString();\n  if (r.silent) return 'The clip is silent.';\n  o.push(`Clip of ${s1(r.seconds)} seconds. The receiver lets through about ${f(r.lo)} to ${f(r.hi)} Hz.`);\n  if (r.nothing) { o.push('Nothing stands out: only even noise. No line, no tone, no keying, no pulses, no speech rhythm. A very faint signal could still be hidden in it.' + (r.lines.length ? ` (Only ${r.lines.length} extremely faint line${r.lines.length > 1 ? 's' : ''} at ${r.lines.map(q => f(q.f)).join(', ')} Hz.)` : '')); return o.join('\\n'); }\n  if (r.regions.length) o.push('Above the noise: ' + r.regions.map(q => `${f(q.lo)} to ${f(q.hi)} Hz (${f(q.hi - q.lo)} Hz wide, up to ${f(q.db)} dB)`).join('; ') + '.');\n  if (r.steady >= 3 && !r.hop) { o.push(`${r.steady} or more steady lines are there all the time${r.together ? ' and AT THE SAME TIME' : ' (it is not clear whether at the same time or one after the other)'}, at ${r.lines.map(q => f(q.f)).join(', ')} Hz.`); if (r.comb.length > 1) o.push('Their spacing changes: ' + r.comb.map(c => `${s1(c.d)} Hz around second ${f(c.from)} to ${f(c.to)}`).join(', then ') + '.'); else if (r.spacing) o.push(`They are ${s1(r.spacing)} Hz apart.`); if (r.together) o.push('So this is NOT a signal that hops from tone to tone.'); }\n  else if (r.steady && !(r.hop && r.hop.tones.length > 1) && !r.keyed) o.push(`Steady carrier${r.steady > 1 ? 's' : ''} at ${r.lines.filter(q => q.d > 17).slice(0, 4).map(q => f(q.f)).join(', ')} Hz.`);\n  if (r.hop && r.hop.tones.length > 1 && r.hop.win > .15) o.push(`One tone at a time, on several places very close together (less than about 15 Hz apart, too close to count), staying about ${f(r.hop.hold * 1000)} ms on each.`);\n  else if (r.hop && r.hop.tones.length > 1) o.push(`One tone at a time, on ${r.hop.tones.length} places: ${r.hop.tones.map(t => f(t.f)).join(', ')} Hz` + (r.hop.step ? `, about ${f(r.hop.step)} Hz apart` : '') + `. ${''}` + (r.hop.hold ? `It stays on one tone for about ${f(r.hop.hold * 1000)} ms on average (it may stay for several symbols).` : ''));\n  else if (r.hop && r.hop.tones.length === 1 && !r.keyed && q0(r) > 55) o.push(`One narrow signal about ${f(q0(r))} Hz wide: several tones very close together, one at a time, or one tone whose phase is keyed.`);\n  else if (r.hop && r.hop.tones.length === 1) o.push(`Only one tone, at ${f(r.hop.tones[0].f)} Hz.`);\n  else if (r.steady < 3) o.push('No single tone stands out at any moment; it does not hop from tone to tone.');\n  if (r.keyed) o.push(`It is switched on and off: short marks about ${f(r.keyed.short * 1000)} ms, long ones about ${f(r.keyed.long * 1000)} ms, on for ${f(r.keyed.duty * 100)} % of the time.`);\n  if (r.pulse && !r.keyed) o.push(`The loudness pulses regularly, ${s1(r.pulse.rate)} times a second.`);\n  o.push(r.speech ? 'The loudness rises and falls in the rhythm of syllables, as in speech or music.' : `The loudness changes by ${f(r.swing)} dB, not in the rhythm of speech.`);\n  return o.join('\\n');\n}\n";
@@ -23418,9 +23419,11 @@ ${AI_LIST.map((q) => q[0]).join("\n")}`;
     t.innerHTML = html.trim();
     return t.content.firstChild;
   };
+  var narrow = (A) => /^(LSB|USB)$/.test(A.radio.state.mode) ? A.settings.get("ssb").on : A.settings.get("audio").bp;
   var TIPS = {
     agc: (A) => ({ title: "AGC", help: "Automatic gain control: evens out loud and quiet signals. Each press: fast, medium, slow." }),
-    nar: (A) => ({ title: "NAR  \u2013  NARROW FILTER  \xB7  " + (A.settings.get("audio").bp ? "ON" : "OFF"), help: "Switches the narrow receive filter in the PC. Its width is the WIDTH knob." }),
+    nar: (A) => ({ title: "NAR  \u2013  NARROW FILTER  \xB7  " + (narrow(A) ? "ON" : "OFF"), help: "Switches the narrow receive filter in the PC. Its width is the WIDTH knob. In LSB and USB it is the steep SSB filter." }),
+    ssb: (A) => ({ title: "SSB", help: "Everything for speech in one window: filter width, noise reduction, noise filters, and the microphone for talking." }),
     listen: (A) => ({ title: "LISTEN  \xB7  " + (A.audio.source !== "none" ? "ON" : "OFF"), help: "Starts the radio's sound through the PC loudspeakers. While it is running: opens the Sound page." }),
     iqband: (A) => ({ title: "I/Q BAND  \xB7  " + (A.settings.get("audio").iq ? "ON" : "OFF"), help: "Shows 48 kHz of the band instead of a few kHz, and the PC demodulates the station on the dial. Needs a radio that sends I/Q, such as the QMX." }),
     dual: (A) => ({ title: "DUAL RX  \xB7  " + (A.dual ? "ON" : "OFF"), help: "Hears both VFOs at once: the main one left, the other one right. Uses the I/Q band. Right-click a signal on the scope to put the second VFO there. Volume and ears: SETTINGS, Audio (advanced)." }),
@@ -23490,7 +23493,7 @@ ${AI_LIST.map((q) => q[0]).join("\n")}`;
       B("txRow", "txen", "TX ENABLE", "gold");
       B("txRow", "ptt", "PTT").id = "ptt";
       B("txRow", "stop", "STOP / RX", "red").id = "stop";
-      for (const [id, l] of [["modes", "MODE"], ["scope", "SCOPE"], ["cw", "CW"], ["digi", "DIGI"], ["pactor", "WINLINK"], ["mrcl", "MEM"], ["log", "LOG"], ["diag", "CAT"]]) B("soft", id, l);
+      for (const [id, l] of [["modes", "MODE"], ["scope", "SCOPE"], ["ssb", "SSB"], ["cw", "CW"], ["digi", "DIGI"], ["pactor", "WINLINK"], ["mrcl", "MEM"], ["log", "LOG"], ["diag", "CAT"]]) B("soft", id, l);
       for (const b of ["160", "80", "60", "40", "30", "20", "17", "15", "12", "10", "6"]) B("bands", "band:" + b, b + "m");
       B("bands", "gen", "GEN");
       B("vkeys", "talk", "TALK", "gold");
@@ -23805,7 +23808,15 @@ ${AI_LIST.map((q) => q[0]).join("\n")}`;
           const cur = rt === "radio" ? st.agc : A.local.agc, next = { F: "M", M: "S", S: rt === "local" ? "off" : "F" }[cur] || "F";
           return next === "off" ? A.localButton("agcS") : rt === "radio" ? A.radio.setControl("agc" + next, true) : A.localButton("agc" + next);
         }
+        case "ssb":
+          return A.win.open("ssb");
         case "nar": {
+          if (/^(LSB|USB)$/.test(st.mode)) {
+            const f = s.get("ssb");
+            s.patch("ssb", { on: !f.on });
+            A.syncKnobs(true);
+            return A.toast(f.on ? "SSB filter off: as the radio sends it" : "SSB filter on: " + (f.hi - f.lo) + " Hz", "info", 1800);
+          }
           const on = !s.get("audio").bp, cw = /^CW/.test(st.mode);
           s.patch("audio", { bp: on, bpCenter: cw ? s.get("cw").pitch : 1500 });
           A.audio.applyFilters();
@@ -23956,7 +23967,7 @@ ${AI_LIST.map((q) => q[0]).join("\n")}`;
       const r = A.radio, st = r.state, s = A.settings, ph = A.tx.phase, pw = A.powered, au = s.get("audio"), rade = A.rade.active, rtty = A.rtty.active;
       this.look(s);
       for (const [id, o2] of Object.entries(this.buttons)) {
-        let S = id === "agc" ? { on: A.ctlRoute("agcF") === "radio" ? !!st.agc : A.local.agc !== "off", enabled: A.ctlRoute("agcF") !== "none" } : id.startsWith("ask") ? this.ask.lamp(id) : id === "nar" ? { on: au.bp, enabled: true } : id === "listen" ? { on: A.audio.source !== "none", enabled: true } : id === "iqband" ? { on: au.iq, enabled: !!r.profile.caps.iq } : id === "expand" ? { on: this.wide, enabled: true } : id === "gen" ? { on: !bandOf(r.freq), enabled: true } : id === "ptt" ? { on: false, enabled: A.tx.armed } : A.buttonState(id);
+        let S = id === "agc" ? { on: A.ctlRoute("agcF") === "radio" ? !!st.agc : A.local.agc !== "off", enabled: A.ctlRoute("agcF") !== "none" } : id.startsWith("ask") ? this.ask.lamp(id) : id === "nar" ? { on: narrow(A), enabled: true } : id === "listen" ? { on: A.audio.source !== "none", enabled: true } : id === "iqband" ? { on: au.iq, enabled: !!r.profile.caps.iq } : id === "expand" ? { on: this.wide, enabled: true } : id === "gen" ? { on: !bandOf(r.freq), enabled: true } : id === "ptt" ? { on: false, enabled: A.tx.armed } : A.buttonState(id);
         if (!pw && id !== "power") S = { on: false, enabled: false };
         const cls = (S.on ? "on " : "") + (S.enabled ? "" : "off ") + (S.on && ["mute", "lock", "stop", "tuner"].includes(id) ? "hot " : "") + (S.on && id === "txen" ? "arm " : "") + (id === "ptt" ? ph === "tx" || ph === "tx-ext" ? "tx " : ph !== "rx" ? "pending " : S.enabled ? "ready " : "" : "");
         if (cls !== o2.cls) {
@@ -24006,7 +24017,7 @@ ${AI_LIST.map((q) => q[0]).join("\n")}`;
       this.put("other", (b ? "A " : "B ") + fmt(o));
       const band = bandOf(f);
       this.put("band", (band ? band.label : "GEN") + (st.split ? "  SPLIT" : "") + (st.lock || A.local.lock ? "  LOCK" : ""));
-      this.put("filter", au.bp ? "NAR " + Math.round(au.bpWidth) + " Hz" : "WIDE");
+      this.put("filter", /^(LSB|USB)$/.test(st.mode) ? s.get("ssb").on ? "SSB FILTER " + (s.get("ssb").hi - s.get("ssb").lo) + " Hz" : "WIDE" : au.bp ? "NAR " + Math.round(au.bpWidth) + " Hz" : "WIDE");
       const sub = A.subInfo();
       this.put("offset", A.tx.tuning ? "TUNE   SWR " + (tx2 && st.swr != null ? st.swr.toFixed(2) : "\u2013") + "   " + (tx2 && st.po != null ? st.po.toFixed(1) + " W" : "") : [st.rit ? "RIT " + (st.ritOffset > 0 ? "+" : "") + st.ritOffset : "", st.xit ? "XIT " + (st.ritOffset > 0 ? "+" : "") + st.ritOffset : "", st.vd != null ? st.vd.toFixed(1) + " V" : "", A.tx.armed ? "TX ENABLED" : ""].filter(Boolean).join("   "));
       this.put("step", "STEP " + stepTxt(s.get("step")));
@@ -24709,6 +24720,322 @@ ${AI_LIST.map((q) => q[0]).join("\n")}`;
     }
   };
 
+  // src/dsp/iqclean.js
+  var COMB_SEARCH = `
+class ComplexFFT {
+constructor(size) {
+    this.size = size;
+    this.rev = new Uint32Array(size);
+    this.sin = new Float32Array(size / 2);
+    this.cos = new Float32Array(size / 2);
+    
+    // Precompute tables
+    for (let i = 0; i < size; i++) {
+        let j = i, k = 0, n = size >> 1;
+        while (n > 0) {
+            if (j & 1) k += n;
+            j >>= 1; n >>= 1;
+        }
+        this.rev[i] = k;
+    }
+    
+    for (let i = 0; i < size / 2; i++) {
+        const angle = -2 * Math.PI * i / size;
+        this.cos[i] = Math.cos(angle);
+        this.sin[i] = Math.sin(angle);
+    }
+}
+
+// Input: real[] and imag[] arrays of 'size' length
+// Output: overwrites real/imag with FFT results
+transform(real, imag) {
+    const n = this.size;
+    
+    // Bit-reverse permutation
+    for (let i = 0; i < n; i++) {
+        if (i < this.rev[i]) {
+            [real[i], real[this.rev[i]]] = [real[this.rev[i]], real[i]];
+            [imag[i], imag[this.rev[i]]] = [imag[this.rev[i]], imag[i]];
+        }
+    }
+    
+    // Cooley-Tukey
+    let step = 1;
+    while (step < n) {
+        const jump = step << 1;
+        let wStep = n / jump;
+        for (let i = 0; i < step; i++) {
+            const wIndex = i * wStep;
+            const wRe = this.cos[wIndex]; // Using precomputed trig
+            const wIm = this.sin[wIndex];
+            
+            for (let j = i; j < n; j += jump) {
+                const k = j + step;
+                const tRe = wRe * real[k] - wIm * imag[k];
+                const tIm = wRe * imag[k] + wIm * real[k];
+                
+                real[k] = real[j] - tRe;
+                imag[k] = imag[j] - tIm;
+                real[j] += tRe;
+                imag[j] += tIm;
+            }
+        }
+        step = jump;
+    }
+}
+}
+class CombSearch {
+    constructor(fs) { this.fs = fs; this.M = 16384; this.fft = new ComplexFFT(this.M); this.hr = this.hi = null;
+        this.win = new Float64Array(this.M); for (let n = 0; n < this.M; n++) this.win[n] = 0.5 - 0.5 * Math.cos(2 * Math.PI * n / this.M); }
+    search() {
+        const { M, fs, win, hr, hi } = this, bin = fs / M;
+        const re = new Float32Array(M), im = new Float32Array(M);
+        for (let n = 0; n < M; n++) { re[n] = hr[n] * win[n]; im[n] = hi[n] * win[n]; }
+        this.fft.transform(re, im);
+        const db = new Float32Array(M);                              // -fs/2 .. +fs/2
+        for (let n = 0; n < M; n++) { const k = (n + M / 2) % M; db[n] = 10 * Math.log10(re[k] * re[k] + im[k] * im[k] + 1e-30); }
+        // height above the local noise level (median of about 750 Hz around)
+        const up = new Float32Array(M), B = 32, nb = M / B, med = new Float32Array(nb);
+        for (let b = 0; b < nb; b++) { const a = Math.max(0, Math.min(M - 256, b * B + B / 2 - 128)); med[b] = db.slice(a, a + 256).sort()[128]; }
+        for (let n = 0; n < M; n++) up[n] = db[n] - med[n >> 5];
+        // peaks only: local maxima at least 9 dB up, all counted alike
+        const pk = [], mark = new Uint8Array(M), edge = Math.ceil(300 / bin);
+        for (let n = edge; n < M - edge; n++) if (up[n] > 9 && up[n] >= up[n - 1] && up[n] > up[n + 1] && up[n] >= up[n - 2] && up[n] >= up[n + 2] && up[n] >= up[n - 4] && up[n] >= up[n + 4]) {
+            const d = db[n - 1] - 2 * db[n] + db[n + 1];
+            pk.push({ f: (n - M / 2 + (d ? 0.5 * (db[n - 1] - db[n + 1]) / d : 0)) * bin, db: db[n] }); mark[n] = 1;
+        }
+        if (pk.length < 6 || pk.length > 900) return null;
+        // commonest distance between peaks
+        const lo = Math.round(300 / bin), top = Math.round(7000 / bin), hist = new Float32Array(top + 4);
+        for (let a = 0; a < pk.length; a++) for (let b = a + 1; b < pk.length; b++) {
+            const d = Math.round((pk[b].f - pk[a].f) / bin); if (d > top + 1) break; hist[d]++;
+        }
+        const tries = [];
+        for (let d = lo; d <= top; d++) { const v = hist[d - 1] + hist[d] + hist[d + 1]; tries.push([v, d * bin]); }
+        tries.sort((a, b) => b[0] - a[0]);
+        let best = null; const done = [], from = pk.length > 60 ? pk.slice().sort((a, b) => b.db - a.db).slice(0, 60) : pk;
+        for (const [, g] of tries) {
+            if (done.some(x => Math.abs(x - g) < 2.5 * bin)) continue;
+            done.push(g); if (done.length > 12) break;
+            for (const p of from) {
+                const r = this.fitComb(pk, g, p.f, bin);
+                if (r && (!best || r.score > best.score)) best = r;
+            }
+        }
+        return best;
+    }
+    // grow a comb outwards from one peak, refining spacing and offset by least squares
+    fitComb(pk, f0, off, bin) {
+        const half = this.fs / 2 - 300, near = f => { let a = 0, b = pk.length - 1; while (a < b) { const m = (a + b) >> 1; if (pk[m].f < f) a = m + 1; else b = m; } return a && f - pk[a - 1].f < pk[a].f - f ? pk[a - 1] : pk[a]; };
+        let hit = [];
+        for (const reach of [2, 4, 8, 16, 200]) {
+            hit = []; let s = 0, sk = 0, skk = 0, sf = 0, skf = 0;
+            for (let k = -reach; k <= reach; k++) {
+                const f = off + k * f0; if (f < -half || f > half) continue;
+                const p = near(f); if (Math.abs(p.f - f) > 1.6 * bin) continue;
+                hit.push({ k, db: p.db }); s++; sk += k; skk += k * k; sf += p.f; skf += k * p.f;
+            }
+            if (hit.length < 3) return null;
+            const q = s * skk - sk * sk; f0 = (s * skf - sk * sf) / q; off = (sf - f0 * sk) / s;
+        }
+        const kmin = Math.ceil((-half - off) / f0), kmax = Math.floor((half - off) / f0), all = kmax - kmin + 1;
+        const share = hit.length / all, chance = Math.min(1, pk.length * 3.2 * bin / this.fs);
+        // far more lines in place than chance would give (probability below about 1 in 10^11)
+        if (hit.length < 7 || share < 0.7) return null;
+        const odds = hit.length * Math.log10(share / chance) + (share < 1 ? (all - hit.length) * Math.log10((1 - share) / (1 - chance)) : 0);
+        if (odds < 11) return null;
+        return { f0, off, hit, score: hit.length * share };
+    }
+}
+`;
+  var COMB_WORKER = COMB_SEARCH + `
+let s = null; onmessage = e => { const p = e.data.port; p.onmessage = m => { const d = m.data; if (!s || s.fs !== d.fs) s = new CombSearch(d.fs); s.hr = d.re; s.hi = d.im; p.postMessage({ r: s.search() }); }; };
+`;
+  var IQCLEAN_WORKLET = `
+class ImpulseBlanker {
+    constructor(block) {
+        this.N = block; this.H = 256; this.D = 512; this.P = 32;
+        const L = this.L = this.H + block + this.D;
+        this.re = new Float64Array(L); this.im = new Float64Array(L);
+        this.er = new Float32Array(L); this.srt = new Float32Array(L >> 2);
+        this.cr = new Float64Array(L); this.ci = new Float64Array(L);
+        this.ar = new Float64Array(this.P + 1); this.ai = new Float64Array(this.P + 1);
+        this.ref = 0; this.duty = 0; this.blocks = 0;
+        this.pulses = 0;            // pulses removed in the last block
+        this.suspended = false;     // too much would be blanked: that is not pulse noise
+    }
+    median(src, from, step) {
+        const s = this.srt; let n = 0;
+        for (let i = from; i < this.L && n < s.length; i += step) s[n++] = src[i];
+        const v = s.subarray(0, n).sort();
+        return v[n >> 1];
+    }
+    // Prediction-error filter from the block itself, pulses limited first.
+    fit() {
+        const { L, P, re, im, cr, ci, er, ar, ai } = this;
+        for (let i = 0; i < L; i++) er[i] = Math.hypot(re[i], im[i]);
+        const lim = 3 * this.median(er, 0, 4) + 1e-12;
+        for (let i = 0; i < L; i++) { const g = er[i] > lim ? lim / er[i] : 1; cr[i] = re[i] * g; ci[i] = im[i] * g; }
+        const rr = new Float64Array(P + 1), ri = new Float64Array(P + 1);
+        for (let k = 0; k <= P; k++) {
+            let a = 0, b = 0;
+            for (let i = k; i < L; i++) { a += cr[i] * cr[i - k] + ci[i] * ci[i - k]; b += ci[i] * cr[i - k] - cr[i] * ci[i - k]; }
+            rr[k] = a; ri[k] = b;
+        }
+        ar.fill(0); ai.fill(0); ar[0] = 1;
+        let e = rr[0] * 1.00001 + 1e-20;
+        const tr = new Float64Array(P + 1), ti = new Float64Array(P + 1);
+        for (let m = 1; m <= P; m++) {
+            let xr = rr[m], xi = ri[m];
+            for (let j = 1; j < m; j++) { xr += ar[j] * rr[m - j] - ai[j] * ri[m - j]; xi += ar[j] * ri[m - j] + ai[j] * rr[m - j]; }
+            const kr = -xr / e, ki = -xi / e;
+            for (let j = 1; j < m; j++) { tr[j] = ar[j] + kr * ar[m - j] + ki * ai[m - j]; ti[j] = ai[j] + ki * ar[m - j] - kr * ai[m - j]; }
+            for (let j = 1; j < m; j++) { ar[j] = tr[j]; ai[j] = ti[j]; }
+            ar[m] = kr; ai[m] = ki;
+            e *= 1 - (kr * kr + ki * ki);
+            if (!(e > 0)) { e = 1e-20; break; }
+        }
+    }
+    fill(a, b) {                       // replace samples a..b-1
+        const { re, im, ar, ai, P, L } = this, n = b - a;
+        const fr = new Float64Array(n), fi = new Float64Array(n), br = new Float64Array(n), bi = new Float64Array(n);
+        for (let k = 0; k < n; k++) {  // forwards: x[n] = -sum a[j] x[n-j]
+            let x = 0, y = 0;
+            for (let j = 1; j <= P; j++) {
+                const q = k - j, u = q >= 0 ? fr[q] : re[a + q], v = q >= 0 ? fi[q] : im[a + q];
+                x -= ar[j] * u - ai[j] * v; y -= ar[j] * v + ai[j] * u;
+            }
+            fr[k] = x; fi[k] = y;
+        }
+        const back = b + P <= L;
+        if (back) for (let k = n - 1; k >= 0; k--) {   // backwards: conjugate coefficients
+            let x = 0, y = 0;
+            for (let j = 1; j <= P; j++) {
+                const q = k + j, u = q < n ? br[q] : re[a + q], v = q < n ? bi[q] : im[a + q];
+                x -= ar[j] * u + ai[j] * v; y -= ar[j] * v - ai[j] * u;
+            }
+            br[k] = x; bi[k] = y;
+        }
+        for (let k = 0; k < n; k++) {
+            const w = back ? 0.5 + 0.5 * Math.cos(Math.PI * (k + 1) / (n + 1)) : 1;
+            re[a + k] = fr[k] * w + br[k] * (1 - w); im[a + k] = fi[k] * w + bi[k] * (1 - w);
+        }
+    }
+    // In place: i[], q[] come back cleaned, 512 samples late. k = threshold.
+    process(i, q, k) {
+        const { N, H, D, P, L, re, im, er, ar, ai } = this;
+        re.copyWithin(0, N); im.copyWithin(0, N);
+        for (let n = 0; n < N; n++) { re[L - N + n] = i[n]; im[L - N + n] = q[n]; }
+        this.pulses = 0;
+        if (++this.blocks > 1) {
+            this.fit();
+            const from = H - 32;
+            for (let n = from; n < L; n++) {
+                let x = re[n], y = im[n];
+                for (let j = 1; j <= P; j++) { x += ar[j] * re[n - j] - ai[j] * im[n - j]; y += ar[j] * im[n - j] + ai[j] * re[n - j]; }
+                er[n] = Math.hypot(x, y);
+            }
+            const med = this.median(er, from, 4);
+            this.ref = !this.ref || med < this.ref ? med : this.ref + (med - this.ref) * 0.2;
+            const hi = k * this.ref, lo = Math.max(2.2, k * 0.5) * this.ref;
+            const PRE = 10, POST = 24, HOLD = 48, MAX = D - P - 8;
+            const gaps = []; let lost = 0;
+            for (let n = H; n < L; n++) {
+                if (!(er[n] > hi)) continue;
+                const a = Math.max(P, n - PRE);
+                if (a >= H + N) break;                   // starts in the look-ahead: next round
+                let last = n;                            // the pulse lasts until it has been quiet for 1 ms
+                for (let m = n + 1; m < L && m - last <= HOLD && m - a < MAX; m++) if (er[m] > lo) last = m;
+                const b = Math.min(L, last + POST, a + MAX);
+                gaps.push([a, b]); lost += b - a; n = b;
+            }
+            this.duty += (Math.min(1, lost / N) - this.duty) * 0.05;      // about 1 second
+            this.suspended = this.duty > 0.3;
+            if (!this.suspended) { for (const [a, b] of gaps) this.fill(a, b); this.pulses = gaps.length; }
+        }
+        for (let n = 0; n < N; n++) { i[n] = re[H + n]; q[n] = im[H + n]; }
+    }
+   }
+class CombCanceller {
+    constructor(fs) { this.fs = fs; this.M = 16384; this.hr = new Float32Array(this.M); this.hi = new Float32Array(this.M); this.at = 0; this.fed = 0; this.have = 0;
+        this.lines = []; this.f0 = 0; this.off = 0; this.miss = 0; this.cand = 0; this.seen = 0; this.odd = 0; this.searches = 0; this.mu = 2 * Math.PI * 8 / fs; this.run = null; this.cnt = 0; this.sum = 0; this.lim = 0; }
+    setLines(r) {
+        const fsBin = this.fs / this.M;
+        const keep = [];
+        // already following this comb: keep the finer running values, only refresh the list of lines
+        if (this.lines.length && this.f0) {
+            const sh = Math.round((this.off - r.off) / r.f0), far = Math.max(...r.hit.map(h => Math.abs((this.off + (h.k - sh) * this.f0) - (r.off + h.k * r.f0))));
+            if (far < 1.5 * fsBin) { r = { f0: this.f0, off: this.off, hit: r.hit.map(h => ({ k: h.k - sh, db: h.db })), score: r.score }; }
+        }
+        const lv = r.hit.map(h => h.db), old = new Map(this.lines.map(l => [Math.round((l.f - r.off) / r.f0), l]));
+        r.hit.forEach((h, i) => {
+            const nb = []; for (let j = i - 4; j <= i + 4; j++) if (j !== i && j >= 0 && j < lv.length) nb.push(lv[j]);
+            nb.sort((a, b) => a - b);
+            if (h.db > nb[nb.length >> 1] + 15) return;                // a station, not the comb
+            const l = old.get(h.k) || { zr: 0, zi: 0, c: 1, s: 0 };
+            l.k = h.k; l.f = r.off + h.k * r.f0; keep.push(l);
+        });
+        this.lines = keep; this.f0 = r.f0; this.off = r.off;
+    }
+    result(r) {
+        this.searches++;
+        if (r) {   // seen three times in a row (about 2 s) before anything is cancelled
+            this.seen = this.cand && Math.abs(this.cand - r.f0) < 2 ? this.seen + 1 : 1; this.cand = r.f0; this.miss = 0;
+            if (this.seen >= 3) { this.finish(); this.setLines(r); } else if (this.lines.length && ++this.odd >= 3) { this.run = null; this.lines = []; }
+            if (this.seen >= 3) this.odd = 0;
+        } else if (++this.miss >= 4) { this.run = null; this.lines = []; this.cand = this.f0 = this.seen = 0; }
+    }
+    begin() {
+        const L = this.lines, n = L.length, fs = this.fs, a = () => new Float64Array(n), q = this.run = { n, C: a(), S: a(), dc: a(), ds: a(), zr: a(), zi: a() };
+        for (let j = 0; j < n; j++) { const w = 2 * Math.PI * L[j].f / fs, g = 1 / Math.hypot(L[j].c, L[j].s); q.C[j] = L[j].c * g; q.S[j] = L[j].s * g; q.dc[j] = Math.cos(w); q.ds[j] = Math.sin(w); q.zr[j] = L[j].zr; q.zi[j] = L[j].zi; }
+        this.cnt = 0;
+    }
+    /* how far the copies turned since begin() = frequency error; one spacing and offset for all lines */
+    finish() {
+        const q = this.run, L = this.lines, N = this.cnt, fs = this.fs; this.run = null; if (!q || !N || q.n !== L.length) return;
+        const cap = 1.5 * Array.from(q.zr, (v, j) => Math.hypot(v, q.zi[j])).sort((a, b) => a - b)[q.n >> 1]; let s = 0, sk = 0, skk = 0, sf = 0, skf = 0;
+        for (let j = 0; j < q.n; j++) { const l = L[j], zr = q.zr[j], zi = q.zi[j], p = Math.atan2(zi * l.zr - zr * l.zi, zr * l.zr + zi * l.zi), w = Math.min(cap, Math.hypot(zr, zi));
+            if (l.zr || l.zi) { const e = p * fs / (2 * Math.PI * N); s += w; sk += w * l.k; skk += w * l.k * l.k; sf += w * e; skf += w * l.k * e; } l.zr = zr; l.zi = zi; l.c = q.C[j]; l.s = q.S[j]; }
+        const d = s * skk - sk * sk; if (d > 0 && N > 1500) { const b = (s * skf - sk * sf) / d, a = (sf - b * sk) / s; this.f0 += .3 * b; this.off += .3 * a; for (const l of L) l.f = this.off + l.k * this.f0; }
+    }
+    /* in place, n samples; ask(re, im) hands the last 16384 samples to the search */
+    process(x, y, n, ask) {
+        const M = this.M; for (let i = 0; i < n; i++) { this.hr[this.at] = x[i]; this.hi[this.at] = y[i]; this.at = this.at + 1 & M - 1; }
+        this.have = Math.min(M, this.have + n); this.fed += n;
+        if (this.have === M && this.fed >= 2 * M) { this.fed = 0; const re = new Float32Array(M), im = new Float32Array(M); re.set(this.hr.subarray(this.at)); re.set(this.hr.subarray(0, this.at), M - this.at); im.set(this.hi.subarray(this.at)); im.set(this.hi.subarray(0, this.at), M - this.at); ask(re, im); }
+        for (let i = 0; i < n; i += 4) this.sum += Math.abs(x[i]) + Math.abs(y[i]); this.sumN = (this.sumN || 0) + n / 4;
+        if (this.sumN >= 512) { this.lim = 6 * this.sum / this.sumN + 1e-12; this.sum = this.sumN = 0; }   // strong clicks must not shake the copies
+        if (!this.lines.length || !this.lim) return; if (!this.run) this.begin();
+        const { n: m, C, S, dc, ds, zr, zi } = this.run, mu = this.mu, lim = this.lim;
+        for (let i = 0; i < n; i++) {
+            let a = x[i], b = y[i]; for (let j = 0; j < m; j++) { a -= zr[j] * C[j] - zi[j] * S[j]; b -= zr[j] * S[j] + zi[j] * C[j]; } x[i] = a; y[i] = b;
+            const v = Math.abs(a) + Math.abs(b), g = v > lim ? mu * lim / v : mu; a *= g; b *= g;
+            for (let j = 0; j < m; j++) { const c = C[j], s = S[j]; zr[j] += a * c + b * s; zi[j] += b * c - a * s; C[j] = c * dc[j] - s * ds[j]; S[j] = c * ds[j] + s * dc[j]; }
+        }
+        this.cnt += n; if (this.cnt >= 2048) this.finish();
+    }
+}
+class IqClean extends AudioWorkletProcessor {
+    constructor(opt) {
+        super(); this.p = Object.assign({ led: false, nb: 0 }, (opt && opt.processorOptions) || {}); this.B = 1024; this.bi = new Float32Array(this.B); this.bq = new Float32Array(this.B); this.oi = new Float32Array(this.B); this.oq = new Float32Array(this.B); this.k = 0; this.x = new Float32Array(128); this.y = new Float32Array(128); this.t = 0;
+        this.port.onmessage = e => { if (e.data.port) { this.w = e.data.port; this.w.onmessage = m => { if (this.comb) this.comb.result(m.data.r); }; } else Object.assign(this.p, e.data); };
+    }
+    process(inputs, outputs) {
+        const i = inputs[0], o = outputs[0]; if (!o || !o[0]) return true; const n = o[0].length, x = this.x, y = this.y; if (!i || !i[0]) { o[0].fill(0); if (o[1]) o[1].fill(0); return true; }
+        x.set(i[0]); y.set(i[1] || i[0]);
+        if (this.p.led) { if (!this.comb) this.comb = new CombCanceller(sampleRate); this.comb.process(x, y, n, (re, im) => { if (this.w) this.w.postMessage({ re, im, fs: sampleRate }, [re.buffer, im.buffer]); }); } else this.comb = null;
+        if (this.p.nb) {
+            if (!this.blank) { this.blank = new ImpulseBlanker(this.B); this.k = 0; this.oi.fill(0); this.oq.fill(0); }
+            for (let s = 0; s < n; s++) { const k = this.k; this.bi[k] = x[s]; this.bq[k] = y[s]; x[s] = this.oi[k]; y[s] = this.oq[k]; if (++this.k === this.B) { this.k = 0; this.blank.process(this.bi, this.bq, this.p.nb); this.pulses = (this.pulses || 0) + this.blank.pulses; this.oi.set(this.bi); this.oq.set(this.bq); } }
+        } else this.blank = null;
+        o[0].set(x); if (o[1]) o[1].set(y);
+        if ((this.t += n) >= 24000) { this.t = 0; this.port.postMessage({ lines: this.comb ? this.comb.lines.length : 0, f0: this.comb ? this.comb.f0 : 0, pulses: this.pulses || 0 }); this.pulses = 0; }
+        return true;
+    }
+}
+registerProcessor('hf-iqclean', IqClean);
+`;
+
   // src/dsp/worklets.js
   var TAP_WORKLET = `
 class HfTap extends AudioWorkletProcessor {
@@ -25078,6 +25405,11 @@ function pcm(m) {
   function afDb(v) {
     return v <= 0 ? -99 : 20 * Math.log10(afGain(v));
   }
+  function ssbTaps(lo, hi, fs) {
+    const L = 1025, h = new Float32Array(L), m = (L - 1) / 2, s = (f, n) => n === 0 ? 2 * f / fs : Math.sin(2 * Math.PI * f * n / fs) / (Math.PI * n);
+    for (let i = 0; i < L; i++) h[i] = (s(hi, i - m) - s(lo, i - m)) * (0.42 - 0.5 * Math.cos(2 * Math.PI * i / (L - 1)) + 0.08 * Math.cos(4 * Math.PI * i / (L - 1)));
+    return h;
+  }
   var AudioEngine = class extends EventTarget {
     constructor(settings) {
       super();
@@ -25145,7 +25477,8 @@ function pcm(m) {
         off(this.subGain, this.merge);
         off(this.merge, this.limiter);
         off(this.inGain, this.sub);
-        if (way !== "off") this.inGain.connect(this.sub);
+        off(this.clean, this.sub);
+        if (way !== "off") this.iqIn().connect(this.sub);
         if (way === "split") {
           this.outGain.connect(this.merge, 0, 0);
           this.subGain.connect(this.merge, 0, 1);
@@ -25160,6 +25493,72 @@ function pcm(m) {
         this.applyFilters();
       }
     }
+    /** 4.25: the SSB filter in the computer. v: null = not in LSB / USB; otherwise { on, lo, hi }. With I/Q the PC receiver itself takes this width (setIqParams). */
+    setVoice(v) {
+      const k = JSON.stringify(v) + this.source;
+      if (k === this.voiceKey || !this.started) return;
+      this.voiceKey = k;
+      const was = this.voice;
+      this.voice = v;
+      if (!was !== !v) this.applyFilters();
+      const use = !!v && v.on && this.source !== "iq";
+      if (use) {
+        const h = ssbTaps(v.lo, v.hi, this.ctx.sampleRate), b = this.ctx.createBuffer(1, h.length, this.ctx.sampleRate);
+        b.copyToChannel(h, 0);
+        this.vf.buffer = b;
+      }
+      if (use !== !!this.vfIn) {
+        this.vfIn = use;
+        if (use) {
+          this.pre.connect(this.vf);
+          this.vf.connect(this.rxdsp);
+          this.pre.disconnect(this.rxdsp);
+        } else {
+          this.pre.connect(this.rxdsp);
+          this.pre.disconnect(this.vf);
+          this.vf.disconnect(this.rxdsp);
+        }
+      }
+    }
+    /** 4.25, I/Q only: lines of LED lamps and supplies (led), pulses (nb: 0 = off, else the threshold, 9 careful … 4.5 strong). */
+    setClean(led, nb) {
+      const c = this.clean;
+      if (!c) return;
+      if (this.source !== "iq") {
+        led = false;
+        nb = 0;
+      }
+      const k = led + "|" + nb;
+      if (k !== this.cleanKey) {
+        this.cleanKey = k;
+        c.port.postMessage({ led, nb });
+        if (!led && !nb) this.cleanStat = null;
+      }
+      const use = led || !!nb;
+      if (use === !!this.cleanIn) return;
+      this.cleanIn = use;
+      const sub = !!this.sub && !!this.subWay && this.subWay !== "off", off = (a, b) => {
+        try {
+          a.disconnect(b);
+        } catch (e) {
+        }
+      };
+      if (this.source === "iq") {
+        off(this.inGain, this.iqrx);
+        off(c, this.iqrx);
+        this.iqIn().connect(this.iqrx);
+      }
+      if (sub) {
+        off(this.inGain, this.sub);
+        off(c, this.sub);
+        this.iqIn().connect(this.sub);
+      }
+      if (use) this.inGain.connect(c);
+      else off(this.inGain, c);
+    }
+    iqIn() {
+      return this.cleanIn ? this.clean : this.inGain;
+    }
     /** I/Q input goes through the PC receiver; ordinary audio goes straight to the receive chain. */
     routeIq(iq) {
       if (!this.inGain) return;
@@ -25171,7 +25570,12 @@ function pcm(m) {
         this.inGain.disconnect(this.iqrx);
       } catch (e) {
       }
-      this.inGain.connect(iq ? this.iqrx : this.pre);
+      try {
+        this.clean.disconnect(this.iqrx);
+      } catch (e) {
+      }
+      if (iq) this.iqIn().connect(this.iqrx);
+      else this.inGain.connect(this.pre);
     }
     /** Create the audio graph once (concurrent callers share the same promise), resume it on later calls. */
     start() {
@@ -25186,6 +25590,7 @@ function pcm(m) {
       await this.ctx.audioWorklet.addModule(dataURL(TAP_WORKLET));
       await this.ctx.audioWorklet.addModule(dataURL(RXDSP_WORKLET));
       await this.ctx.audioWorklet.addModule(dataURL(IQRX_WORKLET));
+      await this.ctx.audioWorklet.addModule(dataURL(IQCLEAN_WORKLET));
       const c = this.ctx, a = this.settings.get("audio");
       this.inGain = c.createGain();
       this.inGain.gain.value = a.gain;
@@ -25226,6 +25631,15 @@ function pcm(m) {
       this.pre.channelCountMode = "explicit";
       this.iqrx.connect(this.pre);
       this.pre.connect(this.rxdsp);
+      this.vf = new ConvolverNode(c, { disableNormalization: true });
+      this.clean = new AudioWorkletNode(c, "hf-iqclean", { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [2], channelCount: 2, channelCountMode: "explicit" });
+      this.comb = new Worker(blobURL(COMB_WORKER));
+      const cc = new MessageChannel();
+      this.comb.postMessage({ port: cc.port1 }, [cc.port1]);
+      this.clean.port.postMessage({ port: cc.port2 }, [cc.port2]);
+      this.clean.port.onmessage = (e) => {
+        this.cleanStat = this.cleanIn ? e.data : null;
+      };
       this.tapS = new AudioWorkletNode(c, "hf-tap", { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 1, channelCountMode: "explicit" });
       const cs = new MessageChannel();
       this.tapS.port.postMessage({ port: cs.port1 }, [cs.port1]);
@@ -25265,9 +25679,11 @@ function pcm(m) {
       const a = this.settings.get("audio"), cw = this.settings.get("cw"), t = this.ctx.currentTime;
       this.inGain.gain.setTargetAtTime(a.gain, t, 0.02);
       const sh = this.ifShift || 0;
-      this.hp.frequency.setTargetAtTime(Math.max(20, a.hp + sh), t, 0.02);
-      this.lp.frequency.setTargetAtTime(Math.max(300, a.lp + sh), t, 0.02);
-      if (a.cwFilter) {
+      const v = this.voice && this.voice.on ? this.voice : null;
+      this.hp.frequency.setTargetAtTime(v ? 40 : Math.max(20, a.hp + sh), t, 0.02);
+      this.lp.frequency.setTargetAtTime(v ? 6e3 : Math.max(300, a.lp + sh), t, 0.02);
+      if (this.voice) this.bp.type = "allpass";
+      else if (a.cwFilter) {
         this.bp.type = "bandpass";
         this.bp.frequency.value = cw.pitch;
         this.bp.Q.value = cw.pitch / Math.max(60, cw.bw);
@@ -25563,10 +25979,35 @@ function pcm(m) {
       this.gain.gain.value = 0;
       src.connect(this.gain);
       this.gain.connect(this.ctx.destination);
+      this.meter = this.ctx.createAnalyser();
+      this.meter.fftSize = 2048;
+      src.connect(this.meter);
+      this.mbuf = new Float32Array(2048);
+      const tr = this.stream.getAudioTracks()[0];
+      this.label = tr.label;
+      tr.onended = () => {
+        if (this.stream && this.stream.getAudioTracks()[0] === tr) this.close();
+      };
       return true;
+    }
+    get ready() {
+      return !!this.stream && !!this.gain;
+    }
+    /** loudest sample of the last 43 ms, with the gain of the MIC knob */
+    level() {
+      if (!this.ready) return 0;
+      this.meter.getFloatTimeDomainData(this.mbuf);
+      let p = 0;
+      for (const v of this.mbuf) {
+        const a = Math.abs(v);
+        if (a > p) p = a;
+      }
+      return p * this.micGain;
     }
     setActive(on) {
       this.active = on;
+      if (on && this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {
+      });
       if (this.gain) this.gain.gain.setTargetAtTime(on ? this.micGain : 0, this.ctx.currentTime, 0.01);
       this.applyMonitor();
     }
@@ -25790,7 +26231,7 @@ function pcm(m) {
       const st = radio.state, cw = this.settings.get("cw"), side = MODE_SIDE[st.mode] || 1;
       if (st.mode === "CW" || st.mode === "CW-R") return [d - cw.bw / 2, d + cw.bw / 2];
       if (st.mode === "AM" || st.mode === "FM") return [d - 3e3, d + 3e3];
-      const a = [150, 2950];
+      const f = this.settings.get("ssb"), a = (st.mode === "LSB" || st.mode === "USB") && f && f.on ? [f.lo, f.hi] : [150, 2950];
       return side > 0 ? [d + a[0], d + a[1]] : [d - a[1], d - a[0]];
     }
     /** A click close to a signal lands on the signal itself: the strongest point within a few pixels, if it stands out from the noise. */
@@ -25998,11 +26439,11 @@ function pcm(m) {
       return n;
     }
     async toCSV() {
-      const rows = await this.list(), esc5 = (v) => {
+      const rows = await this.list(), esc6 = (v) => {
         const s = v == null ? "" : String(v);
         return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
       };
-      return [LOG_FIELDS.join(","), ...rows.map((q) => LOG_FIELDS.map((k) => esc5(q[k])).join(","))].join("\r\n");
+      return [LOG_FIELDS.join(","), ...rows.map((q) => LOG_FIELDS.map((k) => esc6(q[k])).join(","))].join("\r\n");
     }
     async fromCSV(text) {
       const rows = parseCSV(text);
@@ -29965,7 +30406,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       if (rx.childNodes.length > 24) render();
       rx.scrollTop = rx.scrollHeight;
     };
-    const put = (id, k, val) => {
+    const put2 = (id, k, val) => {
       const e = $2(id);
       if (e && e["_" + k] !== val) {
         e["_" + k] = val;
@@ -29981,15 +30422,15 @@ registerProcessor('rtty-fsk', RttyFsk);
         return;
       }
       const on = R.tx.on || R.tx.tune;
-      put("rt_state", "t", R.tx.tune ? "TUNE" : R.tx.on ? R.tx.ending ? "TX \u2192 RX" : "TX" : R.active ? "RX" : "OFF");
-      put("rt_state", "c", ["tx", on]);
-      put("rt_tx", "t", R.tx.on ? "\u25A0 RECEIVE" : "\u25CF TRANSMIT");
-      put("rt_tx", "c", ["on", R.tx.on]);
-      put("rt_tune", "c", ["on", R.tx.tune]);
-      put("rt_q", "t", R.queue.length ? R.queue.length + " characters waiting" : "");
-      put("rt_lvl", "w", Math.round(Math.max(0, Math.min(100, R.snr * 4)) / 5) * 5 + "%");
-      put("rt_snr", "t", R.active && R.level > 1e-5 ? Math.max(0, Math.round(R.snr)) + " dB" : "\u2013");
-      put("rt_heard", "t", R.heard && R.heard !== fields().call ? "heard: " + R.heard : "");
+      put2("rt_state", "t", R.tx.tune ? "TUNE" : R.tx.on ? R.tx.ending ? "TX \u2192 RX" : "TX" : R.active ? "RX" : "OFF");
+      put2("rt_state", "c", ["tx", on]);
+      put2("rt_tx", "t", R.tx.on ? "\u25A0 RECEIVE" : "\u25CF TRANSMIT");
+      put2("rt_tx", "c", ["on", R.tx.on]);
+      put2("rt_tune", "c", ["on", R.tx.tune]);
+      put2("rt_q", "t", R.queue.length ? R.queue.length + " characters waiting" : "");
+      put2("rt_lvl", "w", Math.round(Math.max(0, Math.min(100, R.snr * 4)) / 5) * 5 + "%");
+      put2("rt_snr", "t", R.active && R.level > 1e-5 ? Math.max(0, Math.round(R.snr)) + " dB" : "\u2013");
+      put2("rt_heard", "t", R.heard && R.heard !== fields().call ? "heard: " + R.heard : "");
     };
     R.addEventListener("text", onText);
     R.addEventListener("change", upd);
@@ -30049,13 +30490,174 @@ registerProcessor('rtty-fsk', RttyFsk);
     return w;
   }
 
-  // src/ui/windows.js
+  // src/ui/ssbwin.js
   var esc3 = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  var WIDTHS = [1800, 2100, 2400, 2700, 3e3];
+  function openSsb(win) {
+    const A = win.app, S = A.settings, w = win.frame("ssb", "SSB \u2013 LISTEN AND TALK", `
+    <h3>Listen</h3>
+    <div class="row"><button class="big" data-side="LSB">LSB<br><small>160, 80, 40 m</small></button><button class="big" data-side="USB">USB<br><small>60 m and above 10 MHz</small></button><span class="stat" id="sb_state"></span></div>
+    <div class="row"><span class="note" style="min-width:90px">Filter width</span><button class="big" data-w="0">OFF</button>${WIDTHS.map((x) => `<button class="big" data-w="${x}">${(x / 1e3).toFixed(1)} kHz</button>`).join("")}</div>
+    <div class="grid2"><label class="rng"><span>Low cut</span><input type="range" id="sb_lo" min="50" max="1000" step="10"><b id="sb_lo_v"></b></label><label class="rng"><span>High cut</span><input type="range" id="sb_hi" min="1300" max="3600" step="50"><b id="sb_hi_v"></b></label></div>
+    <div class="row"><button class="big" data-b="nr">NOISE REDUCTION</button><button class="big" data-b="anf">AUTO NOTCH</button><button class="big" data-b="nb">PULSES (NB)</button><button class="big" id="sb_led">LED NOISE</button><button class="big" id="sb_agc">AGC</button></div>
+    <label class="rng"><span>Noise reduction / blanker strength</span><input type="range" id="sb_nr" min="0" max="1" step="0.05"><b id="sb_nr_v"></b></label>
+    <p class="note" id="sb_noise"></p>
+    <h3>Talk</h3>
+    <div class="row"><button class="big" data-mic="radio">MICROPHONE ON THE RADIO</button><button class="big" data-mic="pc">MICROPHONE ON THE PC</button></div>
+    <div id="sb_pc"><div class="row"><label class="fld" style="flex:1"><span>Your microphone</span><select id="sb_mic"></select></label></div>
+      <div class="row"><span class="note">Level</span><div class="bar" style="flex:1;height:20px"><i id="sb_lvl"></i></div><b id="sb_clip" class="clip">TOO LOUD</b></div>
+      <label class="rng"><span>Microphone gain</span><input type="range" id="sb_gain" min="0" max="2" step="0.05"><b id="sb_gain_v"></b></label><div class="row"><span class="stat" id="sb_ready"></span></div></div>
+    <p class="note" id="sb_hint"></p>`, "wide2");
+    w.style.width = "790px";
+    w.style.maxWidth = "96vw";
+    const $2 = (id) => w.querySelector("#" + id), filter = (p) => {
+      S.patch("ssb", p);
+      A.syncKnobs(true);
+      win.ssbShow();
+    };
+    const audio = () => S.get("audio");
+    let want = audio().txRoute ? "pc" : "radio";
+    w.querySelectorAll("[data-side]").forEach((b) => b.onclick = () => A.press("mode:" + b.dataset.side));
+    w.querySelectorAll("[data-w]").forEach((b) => b.onclick = () => {
+      const x = +b.dataset.w;
+      if (x) {
+        A.ssbWidth(x);
+        filter({});
+      } else filter({ on: false });
+    });
+    $2("sb_lo").oninput = (e) => filter({ on: true, lo: Math.min(+e.target.value, S.get("ssb").hi - 300) });
+    $2("sb_hi").oninput = (e) => filter({ on: true, hi: +e.target.value });
+    w.querySelectorAll("[data-b]").forEach((b) => b.onclick = () => A.press(b.dataset.b));
+    $2("sb_agc").onclick = () => A.press("agc");
+    $2("sb_led").onclick = () => {
+      if (A.audio.source !== "iq") return A.toast("The LED noise filter needs the I/Q BAND (QMX, QMX+): it has to see the whole band. Press I/Q BAND first.", "info", 6e3);
+      filter({ led: !S.get("ssb").led });
+    };
+    $2("sb_nr").oninput = (e) => {
+      const v = +e.target.value;
+      if (A.ctlRoute("nrLevel") === "radio") A.radio.setControl("nrLevel", v);
+      else {
+        A.knobVals.nrLevel = v;
+        A.audio.setDsp({ nrLevel: v, nbLevel: v });
+        A.syncKnobs(true);
+      }
+    };
+    $2("sb_gain").oninput = (e) => {
+      const g = +e.target.value;
+      S.patch("ssb", { gain: g });
+      A.txAudio.setMicGain(g);
+      A.syncKnobs(true);
+    };
+    const list = async () => {
+      const pat = A.radioAudioPattern(), ins = (await A.audio.devices()).inputs.filter((d) => !/^(default|communications)$/.test(d.deviceId)), mine = ins.filter((d) => d.label && !pat.test(d.label));
+      if (!$2("sb_mic")) return;
+      $2("sb_mic").innerHTML = (mine.length ? '<option value="">Choose\u2026</option>' : '<option value="">No microphone found</option>') + mine.map((d) => `<option value="${esc3(d.deviceId)}"${d.deviceId === audio().micId ? " selected" : ""}>${esc3(d.label)}</option>`).join("");
+      return { ins, mine };
+    };
+    const connect = async () => {
+      A.txAudio.close();
+      await A.startMic();
+      win.ssbShow();
+    };
+    w.querySelectorAll("[data-mic]").forEach((b) => b.onclick = async () => {
+      want = b.dataset.mic;
+      w.dataset.mic = want;
+      if (want === "radio") {
+        S.patch("audio", { txRoute: false });
+        A.txAudio.close();
+        return win.ssbShow();
+      }
+      win.ssbShow();
+      let l = await list();
+      if (l && !l.ins.some((d) => d.label)) {
+        if (!await A.allowAudioNames()) return;
+        l = await list();
+      }
+      S.patch("audio", { txRoute: true });
+      if (l && l.mine.length === 1 && !l.mine.some((d) => d.deviceId === audio().micId)) {
+        S.patch("audio", { micId: l.mine[0].deviceId });
+        await list();
+      }
+      if (audio().micId) await connect();
+      win.ssbShow();
+    });
+    $2("sb_mic").onchange = async (e) => {
+      S.patch("audio", { micId: e.target.value, txRoute: true });
+      if (e.target.value) await connect();
+      else A.txAudio.close();
+      win.ssbShow();
+    };
+    w.dataset.mic = want;
+    win.ssbShow = () => show(win);
+    win.ssbShow();
+    if (want === "pc") {
+      list();
+      if (!A.txAudio.ready) connect();
+    }
+    A.rigOut().then(() => win.ssbShow());
+  }
+  var put = (e, t) => {
+    if (e && e.textContent !== t) e.textContent = t;
+  };
+  var lit = (e, on) => {
+    if (e) e.classList.toggle("go", !!on);
+  };
+  function show(win) {
+    const w = win.root.querySelector('.win[data-n="ssb"]');
+    if (!w) return;
+    const A = win.app, S = A.settings, f = S.get("ssb"), st = A.radio.state, $2 = (id) => w.querySelector("#" + id), iq = A.audio.source === "iq", q = /^qmx/.test(A.radio.profileId), qdx = A.radio.profileId === "qdx", pc = w.dataset.mic === "pc", live = document.activeElement;
+    w.querySelectorAll("[data-side]").forEach((b) => lit(b, st.mode === b.dataset.side));
+    w.querySelectorAll("[data-w]").forEach((b) => {
+      const x = +b.dataset.w;
+      lit(b, x ? f.on && f.hi - f.lo === x : !f.on);
+    });
+    const set = (id, v, t) => {
+      const e = $2(id);
+      if (e !== live && +e.value !== v) e.value = v;
+      put($2(id + "_v"), t);
+    };
+    set("sb_lo", f.lo, f.lo + " Hz");
+    set("sb_hi", f.hi, f.hi + " Hz");
+    put($2("sb_state"), !/^(LSB|USB)$/.test(st.mode) ? "Now: " + st.mode + " \u2013 press LSB or USB" : A.audio.source === "none" ? "No sound yet: press LISTEN" : f.on ? `You hear ${f.lo} to ${f.hi} Hz` : "As wide as the radio sends it");
+    w.querySelectorAll("[data-b]").forEach((b) => lit(b, A.buttonState(b.dataset.b).on));
+    lit($2("sb_led"), f.led && iq);
+    const agc = A.ctlRoute("agcF") === "radio" ? st.agc : A.local.agc;
+    lit($2("sb_agc"), agc && agc !== "off");
+    put($2("sb_agc"), "AGC " + ({ F: "FAST", M: "MEDIUM", S: "SLOW" }[agc] || "OFF"));
+    const nr = A.knobDef("nrLevel").get();
+    set("sb_nr", Math.round(nr * 20) / 20, Math.round(nr * 100) + " %");
+    set("sb_gain", f.gain, Math.round(f.gain * 50) + " %");
+    const c = A.audio.cleanStat;
+    put($2("sb_noise"), f.led && iq ? c && c.lines ? `LED noise found: ${c.lines} lines, ${Math.round(c.f0)} Hz apart \u2013 removed.` : "LED noise filter: looking for evenly spaced lines. None found at the moment." : iq ? "LED noise filter: against lamps, dimmers and power supplies that make evenly spaced lines on the scope." : "With a QMX or QMX+ and the I/Q BAND, the pulse blanker works better and the LED noise filter can be used.");
+    w.querySelectorAll("[data-mic]").forEach((b) => lit(b, b.dataset.mic === w.dataset.mic));
+    $2("sb_pc").style.display = pc ? "" : "none";
+    put($2("sb_ready"), A.txAudio.ready ? `Ready: ${A.txAudio.label} \u2192 ${A.rigOutName || "radio"}. ${A.tx.armed ? "Click PTT and talk." : "Press TX ENABLE, then PTT."}` : !A.radio.connected ? "Connect the radio first (CONNECT)." : !S.get("audio").micId ? "Choose your microphone." : A.rigOutName ? "The microphone is not connected." : 'The sound card of the radio was not found. Choose it in SETTINGS, Audio (advanced), "Transceiver USB audio output".');
+    put($2("sb_hint"), qdx ? "The QDX cannot transmit speech: it is for digital modes only." : !pc ? "Use the microphone and the PTT of the radio as always. Nothing else to set here." + (q ? ' In the menu of the QMX, SSB, Input must be "Ext. mic" or "Auto".' : "") : q ? 'In the menu of the QMX, SSB, Input must be "Auto" or "USB" (firmware 1_03 or newer for "Auto"). Use LSB or USB, not USB-D. Try it on a dummy load first.' : "Most radios take the sound of the PC only in the data modes: choose USB-D or LSB-D, and in the menu of the radio set the data-mode input to USB (IC-7300: DATA MOD = USB). Try it on a dummy load first and watch the ALC.");
+  }
+  function ssbTick(win) {
+    const w = win.root.querySelector('.win[data-n="ssb"]');
+    if (!w) return;
+    const A = win.app, t = performance.now();
+    if (t - (win.ssbT || 0) > 250) {
+      win.ssbT = t;
+      show(win);
+    }
+    if (w.dataset.mic !== "pc") return;
+    const p = A.txAudio.level();
+    win.ssbPk = Math.max(p, (win.ssbPk || 0) * 0.93);
+    if (p > 0.97) win.ssbClip = t;
+    const i = w.querySelector("#sb_lvl");
+    i.style.width = Math.max(0, Math.min(1, (20 * Math.log10(win.ssbPk + 1e-6) + 50) / 50)) * 100 + "%";
+    w.querySelector("#sb_clip").classList.toggle("on", t - (win.ssbClip || -9e9) < 1200);
+  }
+
+  // src/ui/windows.js
+  var esc4 = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   var fmtMHz = (hz) => hz ? (hz / 1e6).toFixed(6) : "";
-  var sel = (id, opts, val) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${esc3(v)}"${String(v) === String(val) ? " selected" : ""}>${esc3(l)}</option>`).join("")}</select>`;
+  var sel = (id, opts, val) => `<select id="${id}">${opts.map(([v, l]) => `<option value="${esc4(v)}"${String(v) === String(val) ? " selected" : ""}>${esc4(l)}</option>`).join("")}</select>`;
   var chk = (id, label, on) => `<label class="chk"><input type="checkbox" id="${id}"${on ? " checked" : ""}> ${label}</label>`;
   var rng = (id, label, min, max, step, val, unit = "") => `<label class="rng"><span>${label}</span><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}"><b id="${id}_v">${val}${unit}</b></label>`;
-  var fld = (id, label, val, type = "text", extra = "") => `<label class="fld"><span>${label}</span><input id="${id}" type="button" data-tx="${type}" value="${esc3(val)}" ${extra}></label>`;
+  var fld = (id, label, val, type = "text", extra = "") => `<label class="fld"><span>${label}</span><input id="${id}" type="button" data-tx="${type}" value="${esc4(val)}" ${extra}></label>`;
   var waking = false;
   var wake = (el2, all2) => {
     if (el2.type !== "button" || !el2.isConnected) return;
@@ -30183,7 +30785,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       }
     }
     openInner(n, tab) {
-      const f = { settings: () => this.settings(tab), cw: () => this.cw(), memories: () => this.memories(), log: () => this.logbook(), keypad: () => this.keypad(), digi: () => this.digi(), pactor: () => this.pactor.open(tab) }[n];
+      const f = { settings: () => this.settings(tab), cw: () => this.cw(), ssb: () => openSsb(this), memories: () => this.memories(), log: () => this.logbook(), keypad: () => this.keypad(), digi: () => this.digi(), pactor: () => this.pactor.open(tab) }[n];
       if (f) f();
     }
     $(id) {
@@ -30278,7 +30880,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       }
       const op = s.get("operator");
       const H = {
-        radio: () => `<h3>Radio model</h3><div class="row">${sel("s_prof", PROFILE_ORDER.map((k) => [k, PROFILES[k].name]), r.profileId)}</div><p class="note">${esc3(p.notes)}</p>
+        radio: () => `<h3>Radio model</h3><div class="row">${sel("s_prof", PROFILE_ORDER.map((k) => [k, PROFILES[k].name]), r.profileId)}</div><p class="note">${esc4(p.notes)}</p>
         <h3>Bands fitted to this radio</h3><div class="row wrap">${BANDS.map((b) => chk("s_band_" + b.id, b.label, (rc.bands || p.caps.bands).includes(b.id))).join("")}</div>
         ${p.civ ? `<h3>CI-V</h3><div class="row">${fld("s_civ", "Radio address (hex)", rc.civAddr || p.civ.addr)}${fld("s_ctrl", "Controller address (hex)", rc.ctrlAddr || "E0")}</div>` : ""}
         ${p.kw && p.kw.smToDb && r.profileId.startsWith("q") ? `<h3>S-meter calibration</h3><div class="row">${fld("s_s9", "SM reading that equals S9 (dB)", rc.s9Ref ?? 73, "number")}</div>` : ""}
@@ -30287,15 +30889,15 @@ registerProcessor('rtty-fsk', RttyFsk);
         <div class="row"><button class="big" id="s_save_radio">Save</button></div>`,
         cat: () => {
           const ser = Object.assign({}, p.serial, rc.serial || {});
-          return `<h3>Serial port \u2013 ${esc3(p.name)}</h3>
-        <div class="row"><button class="big ${r.connected ? "" : "go"}" id="c_conn">${r.connected ? "Reconnect" : "Choose port and connect"}</button><button class="big" id="c_rel" ${r.connected ? "" : "disabled"}>Release CAT port</button><span class="stat">${esc3(r.status)}</span></div>
+          return `<h3>Serial port \u2013 ${esc4(p.name)}</h3>
+        <div class="row"><button class="big ${r.connected ? "" : "go"}" id="c_conn">${r.connected ? "Reconnect" : "Choose port and connect"}</button><button class="big" id="c_rel" ${r.connected ? "" : "disabled"}>Release CAT port</button><span class="stat">${esc4(r.status)}</span></div>
         <p class="note">Web Serial needs Chrome or Edge. The port is opened with DTR and RTS set to the levels below <b>immediately</b>, so nothing is keyed by accident. "Release CAT port" closes it so WSJT-X, JTDX, JS8Call, fldigi or HRD can use it \u2013 only one program can own a serial port at a time.</p>
         <div class="grid3">${sel("c_baud", [4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800].map((b) => [b, b + " baud"]), ser.baudRate)}${sel("c_bits", [[8, "8 data bits"], [7, "7 data bits"]], ser.dataBits)}${sel("c_stop", [[1, "1 stop bit"], [2, "2 stop bits"]], ser.stopBits)}
           ${sel("c_par", [["none", "No parity"], ["even", "Even parity"], ["odd", "Odd parity"]], ser.parity)}${sel("c_flow", [["none", "No flow control"], ["hardware", "RTS/CTS flow control"]], ser.flowControl)}
           ${sel("c_dtr", [[0, "DTR OFF"], [1, "DTR ON"]], ser.dtr ? 1 : 0)}${sel("c_rts", [[0, "RTS OFF"], [1, "RTS ON"]], ser.rts ? 1 : 0)}</div>
         <div class="grid3">${fld("c_poll", "Polling interval (ms)", rc.poll || 200, "number", "min=50 max=5000")}${fld("c_to", "Command timeout (ms)", rc.timeout || 600, "number", "min=100 max=5000")}${chk("c_auto", "Reconnect automatically when the radio reappears", rc.autoReconnect)}</div>
         ${chk("c_log", "Log CAT traffic in the diagnostic terminal", r.terminalOn !== false)}
-        ${r.profileId === "custom" ? `<h3>Command templates (JSON)</h3><textarea id="c_tpl" rows="9">${esc3(JSON.stringify(rc.templates || DEFAULT_TEMPLATES, null, 1))}</textarea>` : ""}
+        ${r.profileId === "custom" ? `<h3>Command templates (JSON)</h3><textarea id="c_tpl" rows="9">${esc4(JSON.stringify(rc.templates || DEFAULT_TEMPLATES, null, 1))}</textarea>` : ""}
         <div class="row"><button class="big" id="c_save">Save CAT settings</button></div>`;
         },
         audio: () => `<div class="row"><button class="big go huge" id="a_simple">Simple set-up: radio sound card and PC loudspeakers</button></div>
@@ -30310,7 +30912,7 @@ registerProcessor('rtty-fsk', RttyFsk);
         <h3>Levels</h3><div class="lvls"><div>IN <div class="bar"><i id="a_lin"></i></div><b id="a_clip" class="clip">CLIP</b></div><div>OUT <div class="bar"><i id="a_lout"></i></div><b id="a_oclip" class="clip">CLIP</b></div></div>
         <h3>Local audio processing (in this computer, not in the radio)</h3>
         <div class="grid2">${rng("a_gain", "Input gain", 0, 4, 0.05, s.get("audio").gain, "\xD7")}${rng("a_hp", "High-pass", 20, 800, 10, s.get("audio").hp, " Hz")}${rng("a_lp", "Low-pass", 1e3, 8e3, 50, s.get("audio").lp, " Hz")}${rng("a_bpc", "Band-pass centre", 300, 3e3, 10, s.get("audio").bpCenter, " Hz")}${rng("a_bpw", "Band-pass width", 50, 3e3, 10, s.get("audio").bpWidth, " Hz")}${rng("a_nh", "Notch", 200, 3500, 10, s.get("audio").notchHz, " Hz")}</div>
-        <div class="row">${chk("a_bp", "Band-pass filter", s.get("audio").bp)}${chk("a_cwf", "Narrow CW filter (at the CW pitch)", s.get("audio").cwFilter)}${chk("a_n", "Notch filter", s.get("audio").notchOn)}</div>
+        <div class="row">${chk("a_bp", "Band-pass filter (not in LSB and USB: there the SSB window has a better one)", s.get("audio").bp)}${chk("a_cwf", "Narrow CW filter (at the CW pitch)", s.get("audio").cwFilter)}${chk("a_n", "Notch filter", s.get("audio").notchOn)}</div>
         <h3>Graphic equaliser</h3><div class="eq">${["120 Hz", "400 Hz", "1 kHz", "2.2 kHz", "3.5 kHz"].map((l, i) => `<label><input type="range" orient="vertical" id="a_eq${i}" min="-12" max="12" step="1" value="${s.get("audio").eq[i]}"><span>${l}</span></label>`).join("")}</div>
         <h3>Recording</h3><div class="row"><button class="big" id="a_rec">${A.audio.recording ? "\u25A0 Stop and save WAV" : "\u25CF Record to WAV"}</button><button class="big" id="a_rep">\u27F2 Replay the last 30 seconds</button></div>`,
         display: () => `<h3>Display theme</h3><div class="row">${sel("d_theme", Object.entries(THEMES).map(([k, v]) => [k, v.name]), s.get("theme"))}</div>
@@ -30325,7 +30927,7 @@ registerProcessor('rtty-fsk', RttyFsk);
         <h3>Sound effects</h3><div class="row">${chk("d_sfx", "Sound effects", s.get("sfx").on)}${chk("d_enc", "Encoder clicks", s.get("encoderClicks"))}</div><div class="grid2">${rng("d_sv", "Effects volume", 0, 1, 0.05, s.get("sfx").vol)}</div>`,
         spectrum: () => {
           const sp = s.get("spectrum");
-          return `<h3>Source: ${esc3(A.spectrum.sourceLabel)}</h3>
+          return `<h3>Source: ${esc4(A.spectrum.sourceLabel)}</h3>
         ${r.profile.caps.scope ? `<div class="row">${chk("p_nat", "Use the radio's own scope data (IC-7300 27 00) \u2013 experimental, not yet checked on a real IC-7300", A.spectrum.nativeOn)}</div>` : ""}
         <div class="grid3">${sel("p_fft", [1024, 2048, 4096, 8192, 16384, 32768].map((n) => [n, "FFT " + n]), sp.fft)}${sel("p_win", [["blackman", "Blackman-Harris window"], ["hann", "Hann window"]], sp.window)}${sel("p_pal", [["classic", "Traditional blue\u2013yellow\u2013red"], ["rainbow", "Rainbow"], ["ice", "Ice blue"], ["phosphor", "Green phosphor"], ["mono", "Monochrome"], ["contrast", "High contrast"]], sp.palette)}</div>
         <div class="grid2">${rng("p_avg", "Averaging", 0, 0.95, 0.05, sp.avg)}${rng("p_spd", "Waterfall speed", 0.1, 2, 0.05, sp.speed)}${rng("p_fpos", "Noise floor height (automatic level)", 0, 60, 5, Math.round((sp.floorPos ?? 0.2) * 100), " %")}${rng("p_rng", "Range \u2013 fewer dB shows the noise in more detail", 30, 140, 1, sp.range, " dB")}${rng("p_ref", "Reference level (when the automatic level is off)", -80, 20, 1, sp.ref, " dB")}${rng("p_h", "Spectrum height vs waterfall", 0.15, 0.85, 0.01, sp.specHeight)}${rng("p_zoom", "Zoom", 1, 32, 0.25, sp.zoom || 1, "\xD7")}</div>
@@ -30343,7 +30945,7 @@ registerProcessor('rtty-fsk', RttyFsk);
         ptc: () => {
           const c = Object.assign({ baud: "57600", start: "", close: "", password: "", gateways: "" }, s.get("ptc") || {}), gw = parseGateways(c.gateways).length;
           const ac = Object.assign({ bw: 2e3, drive: 70 }, s.get("ardop") || {});
-          return `<h3>Winlink</h3><div class="row"><label>Winlink password <input type="password" id="pc_pw" value="${esc3(c.password)}" autocomplete="off"></label><button class="big" id="pc_openwl">Open the Winlink window</button></div>
+          return `<h3>Winlink</h3><div class="row"><label>Winlink password <input type="password" id="pc_pw" value="${esc4(c.password)}" autocomplete="off"></label><button class="big" id="pc_openwl">Open the Winlink window</button></div>
         <p class="note">Leave the password empty only for your very first connection: Winlink then creates your account and sends your password to your inbox. It is kept only in this browser. Your callsign and locator come from <b>Radio &amp; operator</b>.</p>
         <h3>ARDOP \u2013 with the connected radio over USB</h3><div class="grid2">${rng("ar_drive", "Transmit drive", 10, 100, 5, ac.drive, " %")}</div>
         <p class="note">Set the drive so that the radio shows little or no ALC. The bandwidth follows the chosen gateway. ARDOP uses upper sideband; speech processor and compression off.</p>
@@ -30353,9 +30955,9 @@ registerProcessor('rtty-fsk', RttyFsk);
         <div class="row"><label>Speed to the radio <select id="pc_trxb"><option value="">as stored in the modem</option>${["1200", "4800", "9600", "19200", "38400", "57600", "115200"].map((b) => `<option ${b === String(c.trxBaud) ? "selected" : ""}>${b}</option>`).join("")}</select></label><label>Level <select id="pc_trxl"><option value="V">RS-232 (V24)</option><option value="T" ${c.trxLevel === "T" ? "selected" : ""}>TTL</option></select></label></div>
         <p class="note">Through the modem: choose the radio under CONNECT and press <b>CONNECT THROUGH THE MODEM</b> there, or choose it here and connect the PTC \u2013 the radio follows by itself. Speed and level are sent to the modem only if you choose a speed here. <i>New and not yet tried with a real modem.</i></p>
         <div class="row"><label><input type="checkbox" id="pc_trace" ${c.trace ? "checked" : ""}> Show in the log what the program and the modem say to each other</label></div>
-        <div class="row two"><label class="col">PTCStart \u2013 PTC commands sent after host mode is entered, one per line<textarea id="pc_start" rows="5" spellcheck="false" class="mono">${esc3(c.start)}</textarea></label>
-          <label class="col">PTCClose \u2013 PTC commands sent before leaving host mode<textarea id="pc_close" rows="5" spellcheck="false" class="mono">${esc3(c.close)}</textarea></label></div>
-        <label class="col">Winlink Pactor gateways \u2013 one per line: callsign, <b>dial</b> frequency (MHz or kHz), a note (${gw} understood)<textarea id="pc_gw" rows="6" spellcheck="false" class="mono" placeholder="DL0XYZ 14.1080 Hamburg">${esc3(c.gateways)}</textarea></label>
+        <div class="row two"><label class="col">PTCStart \u2013 PTC commands sent after host mode is entered, one per line<textarea id="pc_start" rows="5" spellcheck="false" class="mono">${esc4(c.start)}</textarea></label>
+          <label class="col">PTCClose \u2013 PTC commands sent before leaving host mode<textarea id="pc_close" rows="5" spellcheck="false" class="mono">${esc4(c.close)}</textarea></label></div>
+        <label class="col">Winlink Pactor gateways \u2013 one per line: callsign, <b>dial</b> frequency (MHz or kHz), a note (${gw} understood)<textarea id="pc_gw" rows="6" spellcheck="false" class="mono" placeholder="DL0XYZ 14.1080 Hamburg">${esc4(c.gateways)}</textarea></label>
         <p class="note">Winlink's channel list gives the <b>centre</b> frequency of a Pactor gateway; the dial is 1.5 kHz lower (USB). Check mail tunes the radio there over CAT and connects.</p>`;
         },
         rtty: () => {
@@ -30376,7 +30978,7 @@ registerProcessor('rtty-fsk', RttyFsk);
         rade: () => {
           const R = A.rade, rc2 = R.cfg;
           return `<p class="note">RADE V1 is FreeDV's digital voice. Press <b>START RADE V1</b> below, or <b>RADE</b> among the mode buttons: the HF-9000PH sets FreeDV's sideband (LSB below 10 MHz except 60 m, USB above), listens, and plays decoded speech on your PC loudspeakers. <b>PTT</b> sends a RADE over through the normal transmit protection (TX ENABLE first); PTT again ends it with RADE's end-of-over. In RADE mode the band buttons go to the usual FreeDV frequencies. The engines are G4ADF's rade-tx (FreeDV's rade_c, Opus and FARGAN as WebAssembly).</p>
-        <h3>Status</h3><div class="row"><button class="big huge ${R.active ? "" : "go"}" id="rd_go">${R.active ? "LEAVE RADE" : "START RADE V1"}</button><span class="stat" id="rd_stat">${R.loaded ? "Engines running (started in " + R.loadMs + " ms)" : R.error ? "Failed: " + esc3(R.error) : "Not running. The engines load when RADE starts and are unloaded again when you leave it."}</span></div>
+        <h3>Status</h3><div class="row"><button class="big huge ${R.active ? "" : "go"}" id="rd_go">${R.active ? "LEAVE RADE" : "START RADE V1"}</button><span class="stat" id="rd_stat">${R.loaded ? "Engines running (started in " + R.loadMs + " ms)" : R.error ? "Failed: " + esc4(R.error) : "Not running. The engines load when RADE starts and are unloaded again when you leave it."}</span></div>
         <h3>Receive</h3><div class="row">${chk("rd_hear", "Hear the band when no RADE is decoded", rc2.hearBand)}</div>
         <div class="row">${rng("rd_boost", "Speech boost", 0, 12, 1, rc2.boost, " dB")}</div>
         <h3>Transmit</h3>${R.active ? `<div class="row rd-txrow"><button class="big huge" id="rd_txen"></button><button class="big huge" id="rd_ptt"></button><span class="stat" id="rd_txstat"></span></div>` : ""}
@@ -30396,7 +30998,7 @@ registerProcessor('rtty-fsk', RttyFsk);
         <p class="note warn">A browser cannot guarantee to end a transmission after a USB disconnection, crash or computer failure. Keep the radio's own timeout (time-out timer) switched on.</p><div class="row"><button class="big" id="t_save">Save</button></div>`,
         keys: () => `<table class="keys">${[["\u2191 / \u2192", "Tune up one step (Shift: ten steps)"], ["\u2193 / \u2190", "Tune down one step (Shift: ten steps)"], ["Page Up / Down", "Tune 100 steps"], ["S", "Next tuning step"], ["V", 'Voice control on / off (say "Radio" and a command)'], ["Ctrl + Enter", "Frequency keypad"], ["Ctrl + L", "Logbook"], ["F1 \u2026 F8", "CW memories (CW window open)"], ["Esc", "Emergency receive while transmitting; close window"], ["F11", "Full screen"], ["Space", "PTT (if enabled under Transmit protection)"], ["Mouse wheel on a digit", "Change that digit"], ["Double-click the frequency", "Keypad"], ["Mouse wheel on the spectrum", "Zoom (Shift: pan)"], ["Right-click the meter", "Analogue / digital meter"]].map(([k, v]) => `<tr><td><kbd>${k}</kbd></td><td>${v}</td></tr>`).join("")}</table>`,
         bandplan: () => `<p class="note">IARU Region 1 by default. Edit the edges for your licence; only bands ticked for transmit can be used.</p><table class="bp"><tr><th>Band</th><th>Lower edge (Hz)</th><th>Upper edge (Hz)</th><th>Transmit</th></tr>${BANDS.map((b) => `<tr><td>${b.label}</td><td><input id="b_lo_${b.id}" type="button" data-tx="number" value="${b.lo}"></td><td><input id="b_hi_${b.id}" type="button" data-tx="number" value="${b.hi}"></td><td><input type="checkbox" id="b_tx_${b.id}" ${!s.get("txBands") || s.get("txBands").includes(b.id) ? "checked" : ""}></td></tr>`).join("")}</table><div class="row"><button class="big" id="b_save">Save band plan</button></div>`,
-        diag: () => `<div class="row"><span class="stat">${esc3(r.profile.name)} \xB7 ${esc3(r.status)} \xB7 sent ${r.queue.sent} \xB7 missed replies ${r.queue.misses}</span><button class="big go" id="g_rep" title="Version, browser, radio, sound, recent errors and the CAT log in one file \u2013 without your Winlink password">Save problem report</button> <button id="g_clear">Clear</button><button id="g_dl">Save log</button></div>
+        diag: () => `<div class="row"><span class="stat">${esc4(r.profile.name)} \xB7 ${esc4(r.status)} \xB7 sent ${r.queue.sent} \xB7 missed replies ${r.queue.misses}</span><button class="big go" id="g_rep" title="Version, browser, radio, sound, recent errors and the CAT log in one file \u2013 without your Winlink password">Save problem report</button> <button id="g_clear">Clear</button><button id="g_dl">Save log</button></div>
         <div class="term" id="term"></div><div class="row">${sel("g_kind", [["ascii", "ASCII"], ["hex", "Hex bytes"]], "ascii")}<input id="g_cmd" placeholder="Raw command (experts only \u2013 can change radio settings)" style="flex:1"><button id="g_send" ${r.connected ? "" : "disabled"}>Send</button></div>`,
         backup: () => `<div class="row"><button class="big" id="k_b">Save complete backup (settings, memories, logbook)</button></div><div class="row"><label class="big file">Restore a backup\u2026<input type="file" id="k_r" accept=".json"></label></div><p class="note">Everything is stored in this browser (localStorage and IndexedDB). Keep a backup before clearing browser data.</p>`
       };
@@ -30634,8 +31236,8 @@ registerProcessor('rtty-fsk', RttyFsk);
           const st = this.pactor.ar;
           if (st && st.running) st.t.cmd("DRIVELEVEL " + x);
         }, " %");
-        const put = () => s.set("ptc", Object.assign({}, s.get("ptc") || {}, { baud: this.$("pc_baud").value, password: this.$("pc_pw").value, start: this.$("pc_start").value, close: this.$("pc_close").value, gateways: this.$("pc_gw").value, trx: this.$("pc_trx").value, trxBaud: this.$("pc_trxb").value, trxLevel: this.$("pc_trxl").value, trace: this.$("pc_trace").checked }));
-        for (const id of ["pc_baud", "pc_pw", "pc_start", "pc_close", "pc_gw", "pc_trx", "pc_trxb", "pc_trxl", "pc_trace"]) this.on(id, "change", put);
+        const put2 = () => s.set("ptc", Object.assign({}, s.get("ptc") || {}, { baud: this.$("pc_baud").value, password: this.$("pc_pw").value, start: this.$("pc_start").value, close: this.$("pc_close").value, gateways: this.$("pc_gw").value, trx: this.$("pc_trx").value, trxBaud: this.$("pc_trxb").value, trxLevel: this.$("pc_trxl").value, trace: this.$("pc_trace").checked }));
+        for (const id of ["pc_baud", "pc_pw", "pc_start", "pc_close", "pc_gw", "pc_trx", "pc_trxb", "pc_trxl", "pc_trace"]) this.on(id, "change", put2);
       }
       if (t === "rtty") {
         this.on("rt_go", "click", async () => {
@@ -30686,12 +31288,12 @@ registerProcessor('rtty-fsk', RttyFsk);
         }
       }
       if (t === "rade") {
-        const put = (p) => {
+        const put2 = (p) => {
           s.set("rade", Object.assign({}, A.rade.cfg, p));
           A.rade.lastGain = null;
         };
-        this.on("rd_hear", "change", () => put({ hearBand: c("rd_hear") }));
-        this.on("rd_bpf", "change", () => put({ bpf: c("rd_bpf") }));
+        this.on("rd_hear", "change", () => put2({ hearBand: c("rd_hear") }));
+        this.on("rd_bpf", "change", () => put2({ bpf: c("rd_bpf") }));
         this.on("rd_go", "click", async () => {
           const b = this.$("rd_go");
           b.disabled = true;
@@ -30743,8 +31345,8 @@ registerProcessor('rtty-fsk', RttyFsk);
             }
           });
         }
-        live("rd_drive", (x) => put({ drive: x }), " dB");
-        live("rd_boost", (x) => put({ boost: x }), " dB");
+        live("rd_drive", (x) => put2({ drive: x }), " dB");
+        live("rd_boost", (x) => put2({ boost: x }), " dB");
         this.on("rd_lic", "click", () => {
           const p = this.$("rd_lictext");
           p.textContent = (globalThis.__hfText || {})["rade-licences"] || "Licence text missing";
@@ -30828,7 +31430,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       if (!el2 || !this.termDirty) return;
       this.termDirty = false;
       const lines = this.app.radio.terminal.slice(-300);
-      el2.innerHTML = lines.map((l) => `<div class="t ${l.kind}"><span>${l.ts}</span><b>${l.kind === "tx" ? "\u2192" : l.kind === "rx" ? "\u2190" : l.kind.toUpperCase()}</b><i>${esc3(l.label)}</i>${l.hex && l.kind !== "info" ? `<em>${esc3(l.ascii)}  \u2502  ${l.hex}</em>` : ""}</div>`).join("");
+      el2.innerHTML = lines.map((l) => `<div class="t ${l.kind}"><span>${l.ts}</span><b>${l.kind === "tx" ? "\u2192" : l.kind === "rx" ? "\u2190" : l.kind.toUpperCase()}</b><i>${esc4(l.label)}</i>${l.hex && l.kind !== "info" ? `<em>${esc4(l.ascii)}  \u2502  ${l.hex}</em>` : ""}</div>`).join("");
       el2.scrollTop = el2.scrollHeight;
     }
     /* ======================= CW ======================= */
@@ -30839,12 +31441,12 @@ registerProcessor('rtty-fsk', RttyFsk);
       }
       const c = this.app.settings.get("cw");
       this.frame("cw", "CW OPERATING PANEL", `<div class="cwtop"><div class="cwi"><span>SPEED</span><b id="cw_wpm">\u2013</b><small>WPM</small></div><div class="cwi"><span>SIGNAL</span><div class="bar"><i id="cw_lvl"></i></div></div><div class="cwi"><span>TUNING</span><div class="tun"><i id="cw_tun"></i></div></div><div class="cwi"><span>CONFIDENCE</span><div class="bar"><i id="cw_conf"></i></div></div><div class="cwi"><span>KEY</span><b id="cw_key" class="keyled"></b></div></div>
-      <div class="cwtext" id="cw_text">${esc3(this.cwText)}</div>
+      <div class="cwtext" id="cw_text">${esc4(this.cwText)}</div>
       <div class="row">${chk("cw_auto", "Automatic speed", c.auto)}<label class="rng"><span>Pitch</span><input type="range" id="cw_p" min="300" max="1000" step="10" value="${c.pitch}"><b id="cw_p_v">${c.pitch} Hz</b></label><button id="cw_clr">Clear</button></div>
       <div class="row"><span class="stat" id="cw_src"></span><button class="big" id="cw_tone" disabled>NOTE HEARD: \u2013</button></div>
       <h3>Transmit</h3><textarea id="cw_buf" rows="2" placeholder="Type text to send\u2026"></textarea>
       <div class="row"><button class="big go" id="cw_send">Send</button><button class="big stop" id="cw_stop">\u25A0 STOP</button>${chk("cw_prac", "Local practice mode (no RF \u2013 plays here only)", this.practice)}</div>
-      <div class="mem">${c.mem.map((m, i) => `<button data-i="${i}" title="${esc3(m)}"><b>F${i + 1}</b>${esc3(this.app.rtty.expand(m))}</button>`).join("")}</div>
+      <div class="mem">${c.mem.map((m, i) => `<button data-i="${i}" title="${esc4(m)}"><b>F${i + 1}</b>${esc4(this.app.rtty.expand(m))}</button>`).join("")}</div>
       <p class="note" id="cw_note"></p>`, "cwwin");
       const A = this.app, note = this.$("cw_note"), w = this.root.querySelector('.win[data-n="cw"]'), own = document.createElement("button");
       own.className = "pop";
@@ -30895,11 +31497,11 @@ registerProcessor('rtty-fsk', RttyFsk);
       const A = this.app, t = performance.now(), au = A.audio, S = A.spectrum;
       if (t - (this.cwInT || 0) < 300) return;
       this.cwInT = t;
-      const put = (id, x) => {
+      const put2 = (id, x) => {
         const e = this.$(id);
         if (e && e.textContent !== x) e.textContent = x;
       };
-      put("cw_src", au.source === "none" ? "No sound: press LISTEN" : au.source === "iq" ? "Listening to the radio (I/Q)" : "Listening to: " + au.deviceLabel);
+      put2("cw_src", au.source === "none" ? "No sound: press LISTEN" : au.source === "iq" ? "Listening to the radio (I/Q)" : "Listening to: " + au.deviceLabel);
       const b = this.$("cw_tone");
       let f = 0;
       if (au.source === "audio" && S.raw && !S.iq && A.radio.state.cwPitch == null) {
@@ -30915,7 +31517,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       else if (!f && t - (this.cwToneT || 0) > 6e3) this.cwTone = 0;
       const p = A.settings.get("cw").pitch, off = this.cwTone && Math.abs(this.cwTone - p) > 40;
       if (b.disabled === !!off) b.disabled = !off;
-      put("cw_tone", !this.cwTone ? "NOTE HEARD: \u2013" : off ? `NOTE HEARD: ${this.cwTone} Hz \u2013 PRESS TO USE IT` : `NOTE HEARD: ${this.cwTone} Hz \u2013 OK`);
+      put2("cw_tone", !this.cwTone ? "NOTE HEARD: \u2013" : off ? `NOTE HEARD: ${this.cwTone} Hz \u2013 PRESS TO USE IT` : `NOTE HEARD: ${this.cwTone} Hz \u2013 OK`);
     }
     cwMemory(i) {
       const A = this.app, t = A.settings.get("cw").mem[i];
@@ -30961,7 +31563,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       const cols = [["ch", "Ch"], ["freq", "Frequency"], ["mode", "Mode"], ["call", "Callsign"], ["name", "Station"], ["loc", "Location"], ["band", "Band"], ["filter", "Filter"], ["notes", "Notes"], ["date", "Saved"]];
       const draw = () => {
         const q = (this.$("m_q").value || "").toLowerCase(), list = rows.filter((m) => !q || JSON.stringify(m).toLowerCase().includes(q)).sort((a, b) => (a[sort] > b[sort] ? 1 : a[sort] < b[sort] ? -1 : 0) * dir);
-        this.$("m_tab").innerHTML = `<tr>${cols.map(([k, l]) => `<th data-k="${k}">${l}${sort === k ? dir > 0 ? " \u25B2" : " \u25BC" : ""}</th>`).join("")}<th></th></tr>` + list.map((m) => `<tr data-ch="${m.ch}">${cols.map(([k]) => `<td>${k === "freq" ? fmtMHz(m.freq) : k === "date" ? esc3((m.date || "").slice(0, 16).replace("T", " ")) : esc3(m[k])}</td>`).join("")}<td><button class="del" data-ch="${m.ch}">\u2715</button></td></tr>`).join("");
+        this.$("m_tab").innerHTML = `<tr>${cols.map(([k, l]) => `<th data-k="${k}">${l}${sort === k ? dir > 0 ? " \u25B2" : " \u25BC" : ""}</th>`).join("")}<th></th></tr>` + list.map((m) => `<tr data-ch="${m.ch}">${cols.map(([k]) => `<td>${k === "freq" ? fmtMHz(m.freq) : k === "date" ? esc4((m.date || "").slice(0, 16).replace("T", " ")) : esc4(m[k])}</td>`).join("")}<td><button class="del" data-ch="${m.ch}">\u2715</button></td></tr>`).join("");
         this.$("m_tab").querySelectorAll("th").forEach((th) => th.onclick = () => {
           if (sort === th.dataset.k) dir = -dir;
           else {
@@ -31031,7 +31633,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       let rows = await A.log.list(), sort = "id", dir = -1;
       const draw = () => {
         const q = (this.$("l_q").value || "").toLowerCase(), list = rows.filter((x) => !q || JSON.stringify(x).toLowerCase().includes(q)).sort((a, b) => (a[sort] > b[sort] ? 1 : a[sort] < b[sort] ? -1 : 0) * dir);
-        this.$("l_tab").innerHTML = `<tr>${LOG_FIELDS.map((k) => `<th data-k="${k}">${L[k]}${sort === k ? dir > 0 ? " \u25B2" : " \u25BC" : ""}</th>`).join("")}<th></th></tr>` + list.map((x) => `<tr>${LOG_FIELDS.map((k) => `<td>${k === "freq" ? fmtMHz(x.freq) : esc3(x[k])}</td>`).join("")}<td><button class="del" data-id="${x.id}">\u2715</button></td></tr>`).join("");
+        this.$("l_tab").innerHTML = `<tr>${LOG_FIELDS.map((k) => `<th data-k="${k}">${L[k]}${sort === k ? dir > 0 ? " \u25B2" : " \u25BC" : ""}</th>`).join("")}<th></th></tr>` + list.map((x) => `<tr>${LOG_FIELDS.map((k) => `<td>${k === "freq" ? fmtMHz(x.freq) : esc4(x[k])}</td>`).join("")}<td><button class="del" data-id="${x.id}">\u2715</button></td></tr>`).join("");
         this.$("l_tab").querySelectorAll("th").forEach((th) => th.onclick = () => {
           if (sort === th.dataset.k) dir = -dir;
           else {
@@ -31153,7 +31755,7 @@ registerProcessor('rtty-fsk', RttyFsk);
     digi() {
       const A = this.app, r = A.radio, b = bandOf(r.freq), caps = r.profile.caps;
       const compat = caps.singleTone ? "QDX transmits one tone at a time (FSK from the USB audio): FT8, FT4, WSPR, JS8 and RTTY work; PSK31 (phase modulation) and multi-tone or voice modes do not." : r.profileId.startsWith("qm") ? "QMX digital mode (DIGI) also transmits single-tone FSK from the USB audio: PSK31 is not supported in DIGI mode." : "Use USB-D (data mode) with the radio's USB audio for all of these modes.";
-      this.frame("digi", "DIGITAL MODES", `<p class="note">${esc3(compat)}</p><table class="list digi"><tr><th>Mode</th><th>${b ? b.label : "Band"} dial frequency</th><th></th></tr>${Object.entries(DIGI_PRESETS).map(([m, t]) => {
+      this.frame("digi", "DIGITAL MODES", `<p class="note">${esc4(compat)}</p><table class="list digi"><tr><th>Mode</th><th>${b ? b.label : "Band"} dial frequency</th><th></th></tr>${Object.entries(DIGI_PRESETS).map(([m, t]) => {
         const f = b && t[b.id];
         const ok = !(caps.singleTone && m === "PSK31") && !(r.profileId.startsWith("qm") && m === "PSK31");
         return `<tr><td>${m}</td><td>${f ? fmtMHz(f) + " MHz" : "\u2013"}</td><td>${f ? `<button class="go" data-f="${f}" ${ok ? "" : 'disabled title="Not supported by this radio"'}>Tune (USB-D)</button>` : ""}</td></tr>`;
@@ -31194,15 +31796,15 @@ registerProcessor('rtty-fsk', RttyFsk);
       const radioPart = () => {
         const pt = A.settings.get("ptc") || {};
         return soundOnly ? "" : pick ? `<h3 class="step">\u2460 Your radio \u2013 press it, then CONNECT</h3>
-      <div class="radios">${PROFILE_ORDER.map((id) => `<button class="big radio ${id === r.profileId ? "sel" : ""}" data-p="${id}">${esc3(PROFILES[id].name)}</button>`).join("")}</div>
-      <div class="row"><button class="big go huge" id="cd_conn">CONNECT</button><span class="stat" id="cd_stat">${esc3(r.status)}</span></div>
+      <div class="radios">${PROFILE_ORDER.map((id) => `<button class="big radio ${id === r.profileId ? "sel" : ""}" data-p="${id}">${esc4(PROFILES[id].name)}</button>`).join("")}</div>
+      <div class="row"><button class="big go huge" id="cd_conn">CONNECT</button><span class="stat" id="cd_stat">${esc4(r.status)}</span></div>
       <details class="viamodem" ${pt.trx === "ptc" ? "open" : ""}><summary>My radio is wired to an SCS modem (PTC)</summary>
         <p class="note">For a radio on the modem's control socket. Works for normal operation and for Winlink: no plug to change. In Chrome's list choose the <b>modem's</b> port.</p>
         <div class="row"><label>Modem port <select id="cm_baud">${["9600", "19200", "38400", "57600", "115200"].map((b) => `<option ${b === String(pt.baud || "57600") ? "selected" : ""}>${b}</option>`).join("")}</select></label>
           <label>Radio <select id="cm_trxb"><option value="">as stored in the modem</option>${["1200", "4800", "9600", "19200", "38400", "57600", "115200"].map((b) => `<option ${b === String(pt.trxBaud) ? "selected" : ""}>${b}</option>`).join("")}</select></label>
           <label>Level <select id="cm_trxl"><option value="V">RS-232 (V24)</option><option value="T" ${pt.trxLevel === "T" ? "selected" : ""}>TTL</option></select></label></div>
         <div class="row"><button class="big go" id="cm_go">CONNECT THROUGH THE MODEM</button></div></details>
-      <p class="note">The first time, Chrome shows a list of COM ports: pick the radio's. Connecting never transmits.</p>` : `<h3 class="step">\u2460 Your radio</h3><div class="row"><span class="stat big1">${esc3(r.profile.name)} \u2013 ${esc3(r.status)}</span><button class="big" id="cd_change">Change radio</button><button class="big" id="cd_rel">Release port</button></div>`;
+      <p class="note">The first time, Chrome shows a list of COM ports: pick the radio's. Connecting never transmits.</p>` : `<h3 class="step">\u2460 Your radio</h3><div class="row"><span class="stat big1">${esc4(r.profile.name)} \u2013 ${esc4(r.status)}</span><button class="big" id="cd_change">Change radio</button><button class="big" id="cd_rel">Release port</button></div>`;
       };
       const body = () => radioOnly ? `${radioPart()}
       <p class="note">After connecting, the radio's sound card and your PC loudspeakers are chosen automatically. To check or change them, open the <b>Sound</b> tab.</p>
@@ -31214,7 +31816,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       <h3 class="step">\u2462 Your PC loudspeakers \u2013 press where you want to hear the radio</h3>
       <div class="radios" id="cd_out_list"></div>
       <div class="row"><button class="big" id="cd_tone">Play test sound</button><span class="note">Out</span><div class="bar" style="max-width:300px;height:20px"><i id="cd_olvl"></i></div><span class="stat" id="cd_ostat"></span></div>
-      <div class="row"><button class="big" id="cd_aud">More audio settings (microphone, filters, equaliser)\u2026</button></div>`;
+      <div class="row"><button class="big" id="cd_ssb">SSB: microphone and filter\u2026</button><button class="big" id="cd_aud">More audio settings (microphone, filters, equaliser)\u2026</button></div>`;
       const w = host;
       host.innerHTML = body();
       const redraw = () => {
@@ -31252,7 +31854,7 @@ registerProcessor('rtty-fsk', RttyFsk);
           return;
         }
         inputs = inputs.filter((d) => !/^(default|communications)$/.test(d.deviceId));
-        box.innerHTML = inputs.map((d) => `<button class="big radio aud ${A.audio.source !== "none" && A.audio.deviceId === d.deviceId ? "sel" : ""}" data-d="${esc3(d.deviceId)}">${esc3(d.label || "Sound card")}</button>`).join("") || `<span class="note">No sound card inputs found. Is the radio's USB cable plugged in?</span>`;
+        box.innerHTML = inputs.map((d) => `<button class="big radio aud ${A.audio.source !== "none" && A.audio.deviceId === d.deviceId ? "sel" : ""}" data-d="${esc4(d.deviceId)}">${esc4(d.label || "Sound card")}</button>`).join("") || `<span class="note">No sound card inputs found. Is the radio's USB cable plugged in?</span>`;
         box.querySelectorAll("button.aud").forEach((b) => b.onclick = async () => {
           try {
             await A.audio.start();
@@ -31271,7 +31873,7 @@ registerProcessor('rtty-fsk', RttyFsk);
           const { outputs } = await A.audio.devices(), pat = A.radioAudioPattern(), cur = A.audio.outId || "";
           const list = outputs.filter((d) => !/^(default|communications)$/.test(d.deviceId));
           const def = outputs.find((d) => d.deviceId === "default");
-          ob.innerHTML = `<button class="big radio out ${cur === "" ? "sel" : ""}" data-o="" ${def && pat.test(def.label) ? 'disabled title="The Windows default is the radio"' : ""}>Windows default${def ? " (" + esc3(def.label.replace(/^Default - /, "")) + ")" : ""}</button>` + list.map((d) => pat.test(d.label) ? `<button class="big radio out" disabled title="This is the radio's own sound card">${esc3(d.label)} \u2013 radio, not used</button>` : `<button class="big radio out ${cur === d.deviceId ? "sel" : ""}" data-o="${esc3(d.deviceId)}">${esc3(d.label)}</button>`).join("");
+          ob.innerHTML = `<button class="big radio out ${cur === "" ? "sel" : ""}" data-o="" ${def && pat.test(def.label) ? 'disabled title="The Windows default is the radio"' : ""}>Windows default${def ? " (" + esc4(def.label.replace(/^Default - /, "")) + ")" : ""}</button>` + list.map((d) => pat.test(d.label) ? `<button class="big radio out" disabled title="This is the radio's own sound card">${esc4(d.label)} \u2013 radio, not used</button>` : `<button class="big radio out ${cur === d.deviceId ? "sel" : ""}" data-o="${esc4(d.deviceId)}">${esc4(d.label)}</button>`).join("");
           ob.querySelectorAll("button.out:not([disabled])").forEach((b) => b.onclick = async () => {
             try {
               await A.audio.start();
@@ -31334,6 +31936,10 @@ registerProcessor('rtty-fsk', RttyFsk);
         });
         this.on("cd_more", "click", () => this.showTab("cat"));
         this.on("cd_aud", "click", () => this.showTab("audio"));
+        this.on("cd_ssb", "click", () => {
+          this.close("settings");
+          this.open("ssb");
+        });
         this.on("cd_tosound", "click", () => this.showTab("sound"));
       };
       wire();
@@ -31342,7 +31948,7 @@ registerProcessor('rtty-fsk', RttyFsk);
     ownCall(then) {
       const A = this.app, have = ((A.settings.get("operator") || {}).call || "").toUpperCase();
       this.frame("owncall", "YOUR CALLSIGN", `<p>${have ? "This program is set to the callsign below. <b>Is it yours?</b> If not, type your own." : "Enter your own callsign. It is sent in Winlink, RTTY and the CW memories."}</p>
-      <div class="row ptcall"><label class="big">My callsign <input id="oc_call" spellcheck="false" autocomplete="off" maxlength="12" value="${esc3(have)}"></label></div>
+      <div class="row ptcall"><label class="big">My callsign <input id="oc_call" spellcheck="false" autocomplete="off" maxlength="12" value="${esc4(have)}"></label></div>
       <div class="row"><button class="big go" id="oc_ok">Yes, this is my callsign</button><button class="big" id="oc_x">Cancel</button></div>`, "dlg");
       const ok = () => {
         const c = v("oc_call").trim().toUpperCase();
@@ -31366,8 +31972,8 @@ registerProcessor('rtty-fsk', RttyFsk);
       const A = this.app, r = A.radio;
       if (!r.connected) return A.toast("Connect a radio first \u2013 press CONNECT", "info");
       if (!A.settings.callConfirmed) return this.ownCall(() => this.confirmArm(then));
-      const w = this.frame("arm", "ENABLE TRANSMITTER", `<p>Transmission will be allowed on the <b>${esc3(r.profile.name)}</b> until you press TX ENABLE again, change profile or disconnect.</p>
-      <ul class="checks"><li>Antenna or dummy load connected</li><li>Frequency ${(r.freq / 1e6).toFixed(6)} MHz in ${esc3((bandOf(r.freq) || {}).label || "no amateur band")}</li><li>Timeout ${A.settings.get("txTimeout")} s${A.settings.get("useRadioTimeout") && r.driver.armTimeout ? " (radio timeout armed as well)" : ""}</li><li>Maximum power ${A.settings.get("maxPower") ?? r.profile.caps.maxPower} W</li></ul>
+      const w = this.frame("arm", "ENABLE TRANSMITTER", `<p>Transmission will be allowed on the <b>${esc4(r.profile.name)}</b> until you press TX ENABLE again, change profile or disconnect.</p>
+      <ul class="checks"><li>Antenna or dummy load connected</li><li>Frequency ${(r.freq / 1e6).toFixed(6)} MHz in ${esc4((bandOf(r.freq) || {}).label || "no amateur band")}</li><li>Timeout ${A.settings.get("txTimeout")} s${A.settings.get("useRadioTimeout") && r.driver.armTimeout ? " (radio timeout armed as well)" : ""}</li><li>Maximum power ${A.settings.get("maxPower") ?? r.profile.caps.maxPower} W</li></ul>
       <div class="row"><button class="big danger" id="arm_ok">Enable transmitter</button><button class="big" id="arm_x">Cancel</button></div>`, "dlg");
       this.on("arm_ok", "click", () => {
         const ok = A.tx.arm();
@@ -31425,6 +32031,7 @@ registerProcessor('rtty-fsk', RttyFsk);
         this.$("a_clip").classList.toggle("on", !!L.clip);
         this.$("a_oclip").classList.toggle("on", !!L.outClip);
       }
+      if (this.isOpen("ssb")) ssbTick(this);
       if (this.isOpen("cw")) this.cwInput();
       if (this.isOpen("cw") && this.cwStat) {
         const d = this.cwStat;
@@ -31660,7 +32267,7 @@ registerProcessor('rtty-fsk', RttyFsk);
 
   // src/voice/voice.js
   var BAND_SAY = { 160: "One sixty metres", 80: "Eighty metres", 60: "Sixty metres", 40: "Forty metres", 30: "Thirty metres", 20: "Twenty metres", 17: "Seventeen metres", 15: "Fifteen metres", 12: "Twelve metres", 10: "Ten metres", 6: "Six metres" };
-  var esc4 = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+  var esc5 = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
   var LANG = "en-US";
   var LOCAL = { langs: [LANG], processLocally: true };
   var VoiceControl = class {
@@ -31704,11 +32311,11 @@ registerProcessor('rtty-fsk', RttyFsk);
       }
       if (this.state !== "listening") return;
       const b = this.banner("\u{1F3A4} Listening", 'Say "Radio" and a command'), x = b.querySelector("#voiceBtns");
-      x.innerHTML = `<div style="font:400 15px system-ui;color:#9fd8b0">Voice microphone: <select id="voiceMicSel" title="The microphone you speak commands into. The radio's receive audio is set separately in SETTINGS \u2192 Audio." style="font:600 17px system-ui;padding:4px 8px;max-width:460px;cursor:pointer"><option>${esc4(this.micName || "Windows default microphone")}</option></select></div>
+      x.innerHTML = `<div style="font:400 15px system-ui;color:#9fd8b0">Voice microphone: <select id="voiceMicSel" title="The microphone you speak commands into. The radio's receive audio is set separately in SETTINGS \u2192 Audio." style="font:600 17px system-ui;padding:4px 8px;max-width:460px;cursor:pointer"><option>${esc5(this.micName || "Windows default microphone")}</option></select></div>
       ${this.plain ? '<div style="font:400 14px system-ui;color:#ffb070">Chrome is using the Windows default recording device \u2013 set your desk microphone as default in Windows, or update Chrome.</div>' : ""}
       <div style="margin:5px auto 2px;width:260px;height:10px;background:#123;border-radius:5px;overflow:hidden"><div id="voiceLvl" style="height:100%;width:0;background:#3cff8a;transition:width .1s"></div></div>
-      <div id="voiceHeard" style="font:400 15px system-ui;color:#c8e8d0;min-height:19px">${this.lastHeard ? 'Heard: "' + esc4(this.lastHeard) + '"' : "Nothing heard yet \u2013 speak and watch the bar move"}</div>
-      ${this.echoWarning() ? '<div style="font:600 15px system-ui;color:#ffb070;margin-top:4px;white-space:pre-line">' + esc4(this.echoWarning()) + "</div>" : ""}`;
+      <div id="voiceHeard" style="font:400 15px system-ui;color:#c8e8d0;min-height:19px">${this.lastHeard ? 'Heard: "' + esc5(this.lastHeard) + '"' : "Nothing heard yet \u2013 speak and watch the bar move"}</div>
+      ${this.echoWarning() ? '<div style="font:600 15px system-ui;color:#ffb070;margin-top:4px;white-space:pre-line">' + esc5(this.echoWarning()) + "</div>" : ""}`;
       const row2 = document.createElement("div");
       row2.style.marginTop = "6px";
       x.appendChild(row2);
@@ -31743,7 +32350,7 @@ registerProcessor('rtty-fsk', RttyFsk);
       }
       if (!ins.length || !document.body.contains(sel2)) return;
       const cur = this.track && this.track.getSettings ? this.track.getSettings().deviceId : null;
-      sel2.innerHTML = ins.map((d) => `<option value="${esc4(d.deviceId)}"${d.deviceId === cur ? " selected" : ""}>${esc4(d.label || "Microphone")}${pat.test(d.label) ? "  (the radio \u2013 not for voice)" : ""}</option>`).join("");
+      sel2.innerHTML = ins.map((d) => `<option value="${esc5(d.deviceId)}"${d.deviceId === cur ? " selected" : ""}>${esc5(d.label || "Microphone")}${pat.test(d.label) ? "  (the radio \u2013 not for voice)" : ""}</option>`).join("");
       sel2.onclick = (e) => e.stopPropagation();
       sel2.onchange = () => {
         A.settings.set("voiceMic", sel2.value);
@@ -32300,23 +32907,23 @@ registerProcessor('rtty-fsk', RttyFsk);
     /** 4.18: a sentence that is not on the list goes to the AI together with the list and the state of the radio. It answers with phrases from the list, and
         only these are carried out, by the same code as spoken ones. It cannot transmit. */
     async askAI(heard, alts) {
-      const A = this.app, run = this.aiRun, t0 = performance.now(), show = (a2, b, ms) => {
+      const A = this.app, run = this.aiRun, t0 = performance.now(), show2 = (a2, b, ms) => {
         const hid = this.hidden;
         this.hidden = false;
         this.banner(a2, b, ms);
         this.hidden = hid;
       };
-      show('\u{1F3A4} "' + heard + '"', "Asking the AI \u2026", 15e3);
+      show2('\u{1F3A4} "' + heard + '"', "Asking the AI \u2026", 15e3);
       const a = await A.panel.ask.command([.../* @__PURE__ */ new Set([heard, ...alts.map((t) => (findCommand(t) || {}).heard).filter(Boolean)])]);
       if (run !== this.aiRun) return;
-      if (A.tx.phase !== "rx" || A.rade && A.rade.tx && A.rade.tx.on || performance.now() - t0 > 12e3) return show('\u{1F3A4} "' + heard + '"', "The answer came too late. Please say it again.", 4e3);
+      if (A.tx.phase !== "rx" || A.rade && A.rade.tx && A.rade.tx.on || performance.now() - t0 > 12e3) return show2('\u{1F3A4} "' + heard + '"', "The answer came too late. Please say it again.", 4e3);
       if (a.error) {
-        show('\u2753 "' + heard + '"', a.error, 6e3);
+        show2('\u2753 "' + heard + '"', a.error, 6e3);
         return this.say("Say again");
       }
       const list = (Array.isArray(a.do) ? a.do : []).slice(0, 5).filter((p) => typeof p === "string" && /[a-z]/i.test(p)).map((p) => ({ p, c: parseCommand(p) })).filter((q) => aiMay(q.c)), said = typeof a.say === "string" ? a.say.trim().slice(0, 300) : "", out = [];
       if (!list.length && !said) {
-        show('\u2753 "' + heard + '"', 'Not understood. Say "Radio, help" for the list.', 5e3);
+        show2('\u2753 "' + heard + '"', 'Not understood. Say "Radio, help" for the list.', 5e3);
         return this.say("Say again");
       }
       for (const q of list) {
@@ -32691,6 +33298,7 @@ registerProcessor('rtty-fsk', RttyFsk);
         this.radio.driver.onScope = (d) => this.spectrum.nativeFrame(d);
         this.sfx.play("connect");
         this.syncKnobs(true);
+        this.startMic();
         if (this.rade && this.rade.active) setTimeout(() => this.rade.applySideband(true), 600);
       });
       this.radio.addEventListener("disconnected", () => {
@@ -32708,6 +33316,7 @@ registerProcessor('rtty-fsk', RttyFsk);
         this.audio.setTxMute(e.detail !== "rx", cw ? 60 : 300);
         if (e.detail === "tx" && !cw) this.sfx.play("relay");
         if (e.detail === "rx" && !cw) this.sfx.play("relay", 0.7, 1.1);
+        if (e.detail === "tx" && /^(LSB|USB)$/.test(this.radio.state.mode) && !this.rade.active && !this.rtty.active && !this.ardop && this.settings.get("audio").txRoute && !this.txAudio.ready) this.toast("The PC microphone is not connected \u2013 press SSB", "warn", 5e3);
         this.txAudio.setActive(e.detail === "tx" && !this.radio.state.mode.startsWith("CW") && !this.rade.active && !this.rtty.active && !this.ardop);
         if (e.detail === "rx" && this.ardop && this.ardop.keyed) this.ardop.txLost();
         if (e.detail === "rx" && this.rade.tx.on && !this.rade.tx.ending) this.rade.abort();
@@ -32828,10 +33437,56 @@ registerProcessor('rtty-fsk', RttyFsk);
       const base = /^q/.test(r.profileId) ? 12e3 + (cw ? pitch : 0) : 0;
       return base - (a.iqOffset || 0);
     }
+    /** 4.25: the SSB filter in the computer, moved by IF SHIFT. null when it is not plain speech in LSB or USB (RADE, RTTY and Winlink need the whole width). */
+    ssbFilter() {
+      const m = this.radio.state.mode;
+      if (m !== "LSB" && m !== "USB" || this.rade.active || this.rtty.active || this.ardop) return null;
+      const f = this.settings.get("ssb"), sh = f.on ? this.audio.ifShift || 0 : 0, lo = Math.max(50, f.lo + sh);
+      return { on: f.on, lo, hi: Math.max(lo + 300, f.hi + sh) };
+    }
+    /** width → both edges: up to 2400 Hz the lower edge stays at 300 Hz, wider filters also take more of the bass */
+    ssbWidth(w) {
+      w = Math.max(1e3, Math.min(3400, Math.round(w / 50) * 50));
+      const lo = w <= 2400 ? 300 : Math.round((300 - (w - 2400) * 0.2) / 10) * 10;
+      this.settings.patch("ssb", { on: true, lo, hi: lo + w });
+    }
+    /** the PC microphone for SSB: connected again by itself at every start (up to 4.24 only the button "Use these devices" did that) */
+    async startMic() {
+      const a = this.settings.get("audio");
+      if (!a.txRoute || !a.micId || this.txAudio.ready || this.micBusy) return this.txAudio.ready;
+      this.micBusy = true;
+      try {
+        const out = await this.rigOut();
+        if (!out) throw new Error("the sound card of the radio was not found");
+        if (out !== a.txOutId) this.settings.patch("audio", { txOutId: out });
+        await this.txAudio.configure();
+        this.txAudio.setMicGain(this.settings.get("ssb").gain);
+        return this.txAudio.ready;
+      } catch (e) {
+        this.toast("PC microphone not connected: " + (e.name === "OverconstrainedError" || e.name === "NotFoundError" ? "it is not plugged in" : e.message) + ". Press SSB to choose it.", "warn", 8e3);
+        return false;
+      } finally {
+        this.micBusy = false;
+      }
+    }
+    /** where speech goes to the radio: the output chosen by the operator if it is still there, otherwise the one named like the radio. Never a loudspeaker by guess. */
+    async rigOut() {
+      const a = this.settings.get("audio"), outs = (await this.audio.devices()).outputs.filter((d2) => !/^(default|communications)$/.test(d2.deviceId)), pat = /^q/.test(this.radio.profileId) ? /QMX|QDX|QRP|Digital Audio Interface/i : /USB Audio CODEC/i;
+      const d = outs.find((x) => x.deviceId === a.txOutId) || outs.find((x) => pat.test(x.label)) || outs.find((x) => this.radioAudioPattern().test(x.label));
+      this.rigOutName = d ? d.label : "";
+      return d ? d.deviceId : null;
+    }
     /** Keep the PC receiver on the dial, in the right passband for the mode. */
     updateIq() {
       const note = this.radio.state.cwPitch ?? this.settings.get("cw").pitch ?? 700;
       if (this.audio.started && this.audio.cwNote !== note) this.audio.cwConfig({ pitch: note });
+      this.audio.setVoice(this.ssbFilter());
+      {
+        const iq = this.audio.source === "iq", nb = iq && this.local.nb ? 9 - 4.5 * (this.audio.dsp.nbLevel ?? 0.5) : 0;
+        this.audio.setClean(iq && this.settings.get("ssb").led, nb);
+        const own = this.local.nb && !iq;
+        if (this.audio.dsp.nb !== own) this.audio.setDsp({ nb: own });
+      }
       if (this.audio.source !== "iq") {
         if (this.audio.subWay && this.audio.subWay !== "off") this.audio.setDual(null);
         return;
@@ -32839,7 +33494,10 @@ registerProcessor('rtty-fsk', RttyFsk);
       const st = this.radio.state, m = st.mode || "USB", pitch = st.cwPitch ?? this.settings.get("cw").pitch ?? 700;
       let pb;
       if (/^CW/.test(m)) pb = { lo: pitch - 450, hi: pitch + 450, shift: -pitch };
-      else if (m === "LSB") pb = { lo: -2700, hi: -300, shift: 0 };
+      else if (this.ssbFilter() && this.ssbFilter().on) {
+        const f = this.ssbFilter();
+        pb = m === "LSB" ? { lo: -f.hi, hi: -f.lo, shift: 0 } : { lo: f.lo, hi: f.hi, shift: 0 };
+      } else if (m === "LSB") pb = { lo: -2700, hi: -300, shift: 0 };
       else if (m === "LSB-D") pb = { lo: -3e3, hi: -100, shift: 0 };
       else if (m === "AM" || m === "FM") pb = { lo: -4500, hi: 4500, shift: 0, am: true };
       else if (m === "USB-D" || m === "DATA") pb = { lo: 100, hi: 3e3, shift: 0 };
@@ -33062,7 +33720,10 @@ registerProcessor('rtty-fsk', RttyFsk);
         }, localTxt: (v) => "PC VOLUME " + Math.round(v * 100) + " %  (" + (v <= 0 ? "off" : (afDb(v) >= 0 ? "+" : "") + Math.round(afDb(v)) + " dB") + ")", localTag: "PC LOUDSPEAKERS" }),
         rf: lvl2("rf"),
         sql: Object.assign(lvl2("sql", true), { get: () => st.sql ?? this.knobVals.sql ?? 0, localFn: (v) => this.audio.setDsp({ sql: v }), localTxt: (v) => v < 0.01 ? "SQUELCH OPEN" : "SQL " + Math.round(v * 100) + " %" }),
-        mic: Object.assign(lvl2("mic", true), { localFn: (v) => this.txAudio.setMicGain(v * 2) }),
+        mic: Object.assign(lvl2("mic", true), { get: () => st.mic ?? this.settings.get("ssb").gain / 2, localFn: (v) => {
+          this.settings.patch("ssb", { gain: Math.round(v * 200) / 100 });
+          this.txAudio.setMicGain(v * 2);
+        } }),
         monLevel: Object.assign(lvl2("monLevel", true), { localFn: (v) => this.txAudio.setMonitor(this.local.moni, v) }),
         nrLevel: Object.assign(lvl2("nrLevel", true), { localFn: (v) => this.audio.setDsp({ nrLevel: v, nbLevel: v }) }),
         pwr: { min: caps.qrp ? 0.5 : 5, max: Math.min(caps.maxPower, this.settings.get("maxPower") || caps.maxPower), get: () => st.pwr ?? this.knobVals.pwr ?? caps.maxPower, fmt: (v) => v.toFixed(caps.qrp ? 1 : 0) + " W" },
@@ -33074,7 +33735,10 @@ registerProcessor('rtty-fsk', RttyFsk);
           this.audio.applyFilters();
         }, local: true },
         ifShift: { min: -1200, max: 1200, get: () => st.ifShift ?? this.knobVals.ifShift ?? 0, fmt: (v) => (v > 0 ? "+" : "") + Math.round(v / 20) * 20 + " Hz", local: true, localFn: (v) => this.audio.setIfShift(Math.round(v / 20) * 20) },
-        width: { min: 50, max: 4e3, get: () => a.bpWidth, fmt: (v) => Math.round(v / 10) * 10 + " Hz", localFn: (v) => {
+        width: st.mode === "LSB" || st.mode === "USB" ? { min: 1e3, max: 3400, get: () => {
+          const f = this.settings.get("ssb");
+          return f.on ? f.hi - f.lo : 2400;
+        }, fmt: (v) => Math.round(v / 50) * 50 + " Hz", localFn: (v) => this.ssbWidth(v), local: true } : { min: 50, max: 4e3, get: () => a.bpWidth, fmt: (v) => Math.round(v / 10) * 10 + " Hz", localFn: (v) => {
           this.settings.patch("audio", { bp: true, bpWidth: Math.round(v), bpCenter: st.mode.startsWith("CW") ? cw.pitch : 1500 });
           this.settings.patch("cw", { bw: Math.round(v) });
           this.audio.applyFilters();
@@ -33656,8 +34320,8 @@ registerProcessor('rtty-fsk', RttyFsk);
         o.press = Math.max(0, o.press - dt * 6);
         o.grp.position.z = -o.press * 0.1;
         if (o.round) continue;
-        const lit = pw ? on ? 1 : 0 : 0;
-        o.ledMat.color.setHex(lit ? col : 1182211).multiplyScalar(lit ? 2.2 * br.leds : 1);
+        const lit2 = pw ? on ? 1 : 0 : 0;
+        o.ledMat.color.setHex(lit2 ? col : 1182211).multiplyScalar(lit2 ? 2.2 * br.leds : 1);
         o.lmat.emissiveIntensity = pw ? (enabled ? 0.55 : 0.12) * br.buttons * (on ? 1.4 : 1) : 0;
         o.lmat.emissive.setHex(on ? col : 16773854);
       }
