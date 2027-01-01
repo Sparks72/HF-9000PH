@@ -10,6 +10,7 @@ The HF-9000PH (MIT, see LICENSE) contains these components by others. Their noti
 | ardopcf (ARDOP modem) | Winlink over ARDOP | MIT |
 | Roboto | panel and display text | SIL Open Font License 1.1 |
 | Inter, Inter Display | panel lettering and frequency digits | SIL Open Font License 1.1 |
+| Fira Sans | text in the Cito window | SIL Open Font License 1.1 |
 
 ## three.js
 
@@ -317,6 +318,10 @@ https://datatracker.ietf.org/ipr/1526/
 ## Roboto
 
 Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)
+
+## Fira Sans
+
+Digitized data copyright (c) 2012-2015, The Mozilla Foundation and Telefonica S.A.
 
 ## Inter and Inter Display
 

@@ -293,17 +293,11 @@ export class RadeV1 extends EventTarget {
   async micDevice() {
     const a = this.app.settings.get('audio'), pat = this.app.radioAudioPattern();
     const ins = (await this.app.audio.devices()).inputs.filter(d => !/^(default|communications)$/.test(d.deviceId));
-    if (a.micId) return a.micId;
+    if (a.micId && ins.some(d => d.deviceId === a.micId)) return a.micId;
     const m = ins.find(d => d.label && !pat.test(d.label)); return m ? m.deviceId : null;
   }
-  /** The radio's USB sound-card output: the chosen one, or the output named like the radio. */
-  async rigOutDevice() {
-    const a = this.app.settings.get('audio'), pid = this.app.radio.profileId;
-    if (a.txOutId) return a.txOutId;
-    const pat = /^q/.test(pid) ? /QMX|QDX|QRP|Digital Audio Interface/i : /USB Audio CODEC/i;
-    const outs = (await this.app.audio.devices()).outputs.filter(d => !/^(default|communications)$/.test(d.deviceId));
-    const o = outs.find(d => pat.test(d.label)); return o ? o.deviceId : null;
-  }
+  /** The radio's USB sound-card output: the chosen one if it is still there, otherwise the output named like the radio (4.27: a remembered card that Windows no longer knows was used without a check). */
+  async rigOutDevice() { return this.app.rigOut(); }
   async ensureTxAudio() {
     const mic = await this.micDevice(), out = await this.rigOutDevice();
     if (!mic) throw new Error('no microphone found – choose one under Settings → Audio (advanced) → Microphone');

@@ -108,7 +108,7 @@ export class ArdopStation extends EventTarget {
     if (r.modeOk && !['USB', 'USB-D', 'DATA'].some(m => r.modeOk(m))) throw new Error('this radio has no upper sideband or data mode');
     this.setStatus('Starting ARDOP…', 'amber');
     try {
-      if (A.rade.active) await A.rade.exit(); if (A.rtty.active) { await A.rtty.exit(); A.win.close('rtty'); }
+      await A.citoOff(); if (A.rade.active) await A.rade.exit(); if (A.rtty.active) { await A.rtty.exit(); A.win.close('rtty'); }
       // ARDOP turns round between receive and transmit within a fraction of a second: the QMX's I/Q mode cannot be switched that fast
       if (A.settings.get('audio').iq) { this.iqBack = true; await A.setIqMode(false); }
       const t = this.t = new Tnc('HF9000PH');

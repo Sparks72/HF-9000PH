@@ -28,7 +28,7 @@ async def main():
         for m,e in (('CW','CW'),('USB','USB'),('DATA',None)):
             await btn('mode:'+m,900); md=await ev("SIM.sim.mode"); ok(md==e if e else md in('DATA','USB-D'),'mode button '+m,md)
         await pg.click('#modes [data-mode="AM"]'); await w(900); ok(await ev("SIM.sim.mode")=='AM','mode list: one click selects AM')
-        await btn('modes'); n=await pg.locator('.bigmodes button').count(); ok(n==11,'MODE opens the large mode buttons',n)
+        await btn('modes'); n=await pg.locator('.bigmodes button').count(); ok(n==12,'MODE opens the large mode buttons',n)
         ok(await pg.locator('.bigmodes [data-m="FM"]').is_disabled(),'FM is greyed for the QMX+'); await pg.click('.bigmodes [data-m="USB"]'); await w(900); ok(await ev("SIM.sim.mode")=='USB' and await ev("HF.win.stack.length")==0,'choosing there changes mode and closes it')
         await ev("HF.radio.setFreq(14074000)"); await w(900)
         await pg.click('#freq [data-pow="3"]'); await w(); ok(await ev("HF.settings.get('step')")==1000,'click on a digit sets the step'); ok('1 kHz' in await pg.inner_text('#step'),'step shown',await pg.inner_text('#step'))

@@ -39,6 +39,11 @@
 - **Radio control through the SCS modem** *(new in 4.9)*: the radio is wired to the modem's
   control socket and needs no cable of its own to the PC. *Since 4.10* for normal operation too,
   without Winlink: **CONNECT** → *My radio is wired to an SCS modem (PTC)*.
+- **Cito: messages, pictures and small files in short bursts of sound** *(new in 4.27)*: press **CITO**, next to RADE. See [Cito](#cito) below.
+  A received text, picture or file is shown as correct only when its checksum is right. *Sent from a QMX+ on a dummy load to a small receiver beside it; not yet
+  tried over a distance – reports are welcome!*
+- **The radio's sound card is found again** *(new in 4.27)*: if Windows has given it a new number, RADE, RTTY, Winlink and Cito now find it by its
+  name. Before, they stopped with "the device … is not found". **CONNECT** now has a button **DISCONNECT** (it was called "Release port").
 - **SSB: one window for listening and talking** *(new in 4.25)*: press **SSB**, next to CW. See [SSB](#ssb) below.
   - **Filter width** 1.8 to 3.0 kHz, or your own low and high cut, with steep edges. The WIDTH knob, NAR, IF SHIFT and the shaded
     part of the scope follow. Before, WIDTH and NAR used a filter made for Morse in SSB too.
@@ -154,6 +159,27 @@ SSB is the mode buttons **LSB** (160, 80, 40 m) and **USB** (60 m and above 10 M
 
 The QDX cannot transmit speech; it is for digital modes only.
 
+### Cito
+
+[![The Cito window: a picture has arrived](cito.jpg)](cito.jpg)
+
+*A test picture, received out of the I/Q band (simulated radio).*
+
+[Cito](https://github.com/Sparks72/Cito) is a way to send a message, a picture or a small file by SSB, made by DJ0CU. The other station needs the HF-9000PH 4.27
+or the free [Cito page](https://sparks72.github.io/Cito/) 0.26 or later; older versions cannot read the two ONE TONE speeds.
+
+1. Press **CITO**. The radio goes to upper sideband, or to its data mode if it has one, and the program listens. A QMX / QMX+ is set to take its sound from the PC; it gets
+   its old setting back when you choose another mode.
+2. To tune, click the **middle** of a Cito signal on the scope. It is 2400 Hz wide. Up to 300 Hz beside it is good enough.
+3. To send, write a text or choose a picture, choose a speed, then **TX ENABLE** and **SEND**.
+
+- Start on a dummy load. The fast speeds need a clean signal: keep **Drive to the radio** low enough that the radio shows little or no ALC.
+- SEND, STOP, PTT, ESC or TX ENABLE off end a transmission at once.
+- **AUTOMATIC R** lets two stations repeat missing blocks by themselves. It is off at every start. Keep to the rules for automatic transmissions in your country.
+- If a picture would take longer than the transmit time limit (SETTINGS → Transmit protection), the program says so before it sends.
+- Closing the window only hides it; Cito goes on listening. Another mode ends it.
+- The QDX can receive Cito but not send it.
+
 Large, simple controls throughout: every knob also turns with the mouse wheel. Click a
 frequency digit to tune in that step; **ENT** opens a number pad.
 
@@ -170,6 +196,7 @@ frequency digit to tune in that step; **ENT** opens a number pad.
 | **CW break-in** | **4.23**, used on the air by a user; its clicks were removed in **4.24** – tested with his keying and a simulated QMX+ – **reports welcome** |
 | **Power on the meter, CW panel in its own window** | **new in 4.23** – tested with a simulated QMX+ – **reports welcome** |
 | **SSB window**: filter, noise filters, PC microphone | **new in 4.25** – tested with simulated radios and test tones; not yet on the air – **reports welcome** |
+| **Cito** | **new in 4.27** – message and picture sent from a QMX+ (dummy load) to a receiver beside it; other radios with simulated ones only; not yet over a distance – **reports welcome** |
 | **Sidetone from the PC** | **new in 4.24** – tested with a simulated QMX+; not yet on the air – **reports welcome** |
 | **DUAL RX and TUNE** (QMX / QMX+) | **new in 4.7** – tested with a simulated QMX only; **reports welcome** |
 | Receive audio to the PC loudspeakers, scope, waterfall | tested on the air |
@@ -237,7 +264,7 @@ If the radio did something unexpected, say what you pressed just before.
   (12 kHz below the dial) is hidden, and the tuned frequency can be kept in the centre
   (SETTINGS → Spectrum).
 - The display lists every mode the connected radio has, plus the modes the PC adds
-  (RTTY, RADE) – the current one lit; one click on a mode changes to it.
+  (RTTY, RADE, CITO) – the current one lit; one click on a mode changes to it.
 - Help tips on every knob and button – switch them off with the TIPS button or in SETTINGS → Display.
 - Click a frequency digit to make it the tuning step; click the small VFO to make it the
   main one; the 10 Hz and 1 Hz digits can be dimmed or hidden (SETTINGS → Display).
@@ -257,7 +284,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The front panel shows the version beside the name; the loading screen shows it
-together with when it was built (for example *VERSION 4.25 BETA*), and so does
+together with when it was built (for example *VERSION 4.27 BETA*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## ASK AI
@@ -282,7 +309,7 @@ the simulated radios, PTC and Winlink gateway they use.
 ## Licence
 
 MIT – see [LICENSE](LICENSE). Components by others (three.js, the RADE engines, the ardopcf modem,
-the Winlink engine after wl2k-go, the Roboto and Inter fonts) are listed with their
+the Winlink engine after wl2k-go, the Roboto, Inter and Fira Sans fonts) are listed with their
 licences in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 73, Paul DJ0CU / G4ADF

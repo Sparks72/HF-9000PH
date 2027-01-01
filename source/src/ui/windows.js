@@ -519,7 +519,7 @@ export class Windows {
           <label>Level <select id="cm_trxl"><option value="V">RS-232 (V24)</option><option value="T" ${pt.trxLevel === 'T' ? 'selected' : ''}>TTL</option></select></label></div>
         <div class="row"><button class="big go" id="cm_go">CONNECT THROUGH THE MODEM</button></div></details>
       <p class="note">The first time, Chrome shows a list of COM ports: pick the radio's. Connecting never transmits.</p>`
-      : `<h3 class="step">① Your radio</h3><div class="row"><span class="stat big1">${esc(r.profile.name)} – ${esc(r.status)}</span><button class="big" id="cd_change">Change radio</button><button class="big" id="cd_rel">Release port</button></div>`; };
+      : `<h3 class="step">① Your radio</h3><div class="row"><span class="stat big1">${esc(r.profile.name)} – ${esc(r.status)}</span><button class="big" id="cd_change">Change radio</button><button class="big" id="cd_rel" title="Closes the COM port: another program can then use the radio">DISCONNECT</button></div>`; };
     const body = () => radioOnly ? `${radioPart()}
       <p class="note">After connecting, the radio's sound card and your PC loudspeakers are chosen automatically. To check or change them, open the <b>Sound</b> tab.</p>
       <div class="row"><button class="big go" id="cd_tosound">Sound →</button><button class="big" id="cd_more">Baud rate, DTR/RTS and other CAT settings…</button></div>` : `

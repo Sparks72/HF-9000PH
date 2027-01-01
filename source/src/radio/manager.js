@@ -75,6 +75,7 @@ export class RadioManager extends EventTarget {
   }
   async disconnect() {
     clearTimeout(this.pollTimer); this.queue.clear(); this.sentF = {};
+    if (this.leaveWith && this.serial.isOpen) { try { await this.serial.write(new TextEncoder().encode(this.leaveWith)); await new Promise(r => setTimeout(r, 60)); } catch (e) { } } this.leaveWith = null;   // a setting lent by CITO goes back
     if (this.iqWanted && this.profile.caps.iq && this.serial.isOpen) { try { await this.serial.write(new TextEncoder().encode('Q90;')); await new Promise(r => setTimeout(r, 150)); } catch (e) { } }   // leave the radio in normal audio mode
     if (this.serial.isOpen) await this.serial.close();
     this.connected = false; this.setStatus('NOT CONNECTED – PORT RELEASED');

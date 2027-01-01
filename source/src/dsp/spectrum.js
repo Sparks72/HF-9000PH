@@ -113,6 +113,7 @@ export class SpectrumAnalyser {
   /** Receiver passband on the RF axis (for shading). */
   passband(radio, d = radio.freq) {
     const st = radio.state, cw = this.settings.get('cw'), side = MODE_SIDE[st.mode] || 1;
+    if (this.cito && side > 0 && !/^CW/.test(st.mode)) return [d + 300, d + 2700];   // exactly as wide as a Cito signal
     if (st.mode === 'CW' || st.mode === 'CW-R') return [d - cw.bw / 2, d + cw.bw / 2];
     if (st.mode === 'AM' || st.mode === 'FM') return [d - 3000, d + 3000];
     const f = this.settings.get('ssb'), a = (st.mode === 'LSB' || st.mode === 'USB') && f && f.on ? [f.lo, f.hi] : [150, 2950]; return side > 0 ? [d + a[0], d + a[1]] : [d - a[1], d - a[0]];
@@ -121,6 +122,10 @@ export class SpectrumAnalyser {
   snapToSignal(radio, f) {
     const d = this.display; if (!d || !d.length) return f;
     const v = this.view(radio, this.settings.get('spectrum')), N = d.length, span = v.fHi - v.fLo;
+    if (this.cito) {   // a Cito signal is 2400 Hz wide: the click goes to its middle, if one is there now; otherwise exactly where the mouse points
+      const n = Math.max(3, Math.round(2400 / span * N)), c = Math.round((f - v.fLo) / span * N - .5), med = Array.from(d).sort((a, b) => a - b)[N >> 1]; let best = f, bv = med + 5;
+      for (let m = Math.max(n >> 1, c - (n >> 1)); m <= Math.min(N - 1 - (n >> 1), c + (n >> 1)); m++) { let s = 0; for (let i = m - (n >> 1); i <= m + (n >> 1); i++) s += Math.min(d[i], med + 25); s /= (n >> 1) * 2 + 1; if (s > bv + .05) { bv = s; best = v.fLo + span * (m + .5) / N; } } return best;
+    }
     const c = Math.round((f - v.fLo) / span * N - .5), w = Math.max(6, Math.round(N / 70));
     let best = -1, bv = -999; for (let i = Math.max(0, c - w); i <= Math.min(N - 1, c + w); i++) if (d[i] > bv) { bv = d[i]; best = i; }
     const sorted = Array.from(d).sort((a, b) => a - b), med = sorted[N >> 1];
@@ -131,6 +136,7 @@ export class SpectrumAnalyser {
   dialFor(radio, f) {
     const m = radio.state.mode;
     let dial;
+    if (this.cito && !/^(CW|LSB)/.test(m)) return Math.round((f - 1500) / 10) * 10;   // the middle of a Cito signal is heard at 1500 Hz
     if (m === 'CW' || m === 'CW-R') dial = f;                                 // CW: the clicked carrier is heard at the pitch
     else if (m === 'USB-D' || m === 'DATA') dial = f - (this.settings.get('digiOffset') ?? 1500);   // data: signal at 1500 Hz audio
     else if (m === 'LSB-D') dial = f + (this.settings.get('digiOffset') ?? 1500);

@@ -24,6 +24,8 @@ import { VERSION } from './version.js';
 import { RttyModem } from './dsp/rtty.js';
 import { BaudotEncoder, codesToItems, B_LTRS } from './rtty/dsp.js';
 import { openRttyWindow } from './ui/rttywin.js';
+import { CitoLink } from './dsp/cito.js';
+import { openCito } from './ui/citowin.js';
 
 /* recent errors, for the problem report (Settings → Diagnostics) */
 window.__hfErrors = window.__hfErrors || [];
@@ -39,7 +41,7 @@ crumbs.steps = []; crumbs.clean = false; crumbs.start = new Date().toISOString()
 window.__hfBusy = 0;   // milliseconds spent in the HF-9000PH's own code (frames, buttons, windows, tabs)
 const LOG = (...a) => console.info('%c[HF-9000PH]', 'color:#e8a030;font-weight:bold', ...a);
 window.__hfStep = t => { LOG(t); crumbs.steps.push(new Date().toTimeString().slice(0, 8) + '  ' + t); if (crumbs.steps.length > 25) crumbs.steps.shift(); crumbs.alive = Date.now(); crumbSave(); };
-addEventListener('pagehide', () => { crumbs.clean = true; crumbSave(); const A = window.HF; if (A && A.tx && A.tx.tuning) A.tx.ptt(false); });   // closing the page: key up
+addEventListener('pagehide', () => { crumbs.clean = true; crumbSave(); const A = window.HF; if (A && A.tx && (A.tx.tuning || A.cito && A.cito.keyed)) A.tx.ptt(false); if (A && A.cito && A.cito.ssBack != null) A.radio.send(A.radio.driver.setSource(A.cito.ssBack)); });   // closing the page: key up, and the QMX gets its own sound source back
 if (lastRun) noteErr('LAST SESSION ENDED WITHOUT CLOSING (stuck or crashed?) – its last steps: ' + lastRun.steps.slice(-10).join('  |  '));
 // Chrome's own account of every long pause: how much was this page's scripts, and how much its layout and drawing
 try { new PerformanceObserver(l => { for (const e of l.getEntries()) { let js = 0, top = null; for (const x of e.scripts) { js += x.duration; if (!top || x.duration > top.duration) top = x; }
@@ -81,6 +83,7 @@ class App {
     this.tft = new TFTRenderer(this.panel.tftCanvas, ctx);
     this.meter = new MeterManager(this.panel.meterCanvas, ctx); this.meter.app = this;
     this.win = new Windows(this);
+    this.cito = new CitoLink(this);   // 4.26: Cito, started with the CITO mode button
     this.radio.driver.onScope = d => this.spectrum.nativeFrame(d);
     this.radio.addEventListener('profile', () => { this.radio.driver.onScope = d => this.spectrum.nativeFrame(d); this.syncKnobs(true); });
     this.radio.addEventListener('connected', () => { this.radio.driver.onScope = d => this.spectrum.nativeFrame(d); this.sfx.play('connect'); this.syncKnobs(true); this.startMic(); if (this.rade && this.rade.active) setTimeout(() => this.rade.applySideband(true), 600); });
@@ -88,8 +91,8 @@ class App {
     this.radio.addEventListener('lost', () => { this.sfx.play('warn'); this.toast('Connection to the radio lost', 'danger'); });
     this.radio.addEventListener('externalTune', () => this.saveBandState());
     this.tx.addEventListener('phase', e => { const cw = /^CW/.test(this.radio.state.mode); this.audio.setTxMute(e.detail !== 'rx', cw ? 60 : 300); /* 4.23: no relay sound in CW, it was heard as a thump after every dot */ if (e.detail === 'tx' && !cw) this.sfx.play('relay'); if (e.detail === 'rx' && !cw) this.sfx.play('relay', .7, 1.1);
-      if (e.detail === 'tx' && /^(LSB|USB)$/.test(this.radio.state.mode) && !this.rade.active && !this.rtty.active && !this.ardop && this.settings.get('audio').txRoute && !this.txAudio.ready) this.toast('The PC microphone is not connected – press SSB', 'warn', 5000);
-      this.txAudio.setActive(e.detail === 'tx' && !this.radio.state.mode.startsWith('CW') && !this.rade.active && !this.rtty.active && !this.ardop);   // in RADE / RTTY the modem audio goes to the radio, never the raw microphone
+      if (e.detail === 'tx' && /^(LSB|USB)$/.test(this.radio.state.mode) && !this.rade.active && !this.rtty.active && !this.cito.active && !this.ardop && this.settings.get('audio').txRoute && !this.txAudio.ready) this.toast('The PC microphone is not connected – press SSB', 'warn', 5000);
+      this.txAudio.setActive(e.detail === 'tx' && !this.radio.state.mode.startsWith('CW') && !this.rade.active && !this.rtty.active && !this.cito.active && !this.ardop);   // in RADE / RTTY / CITO the modem audio goes to the radio, never the raw microphone
       if (e.detail === 'rx' && this.ardop && this.ardop.keyed) this.ardop.txLost();
       if (e.detail === 'rx' && this.rade.tx.on && !this.rade.tx.ending) this.rade.abort();
       if (e.detail === 'rx' && ((this.rtty.tx.on && !this.rtty.tx.ending) || this.rtty.tx.tune)) this.rtty.abort(); });   // STOP, ESC, no confirmation: the RTTY tones stop too
@@ -165,7 +168,7 @@ class App {
   }
   /** 4.25: the SSB filter in the computer, moved by IF SHIFT. null when it is not plain speech in LSB or USB (RADE, RTTY and Winlink need the whole width). */
   ssbFilter() {
-    const m = this.radio.state.mode; if (m !== 'LSB' && m !== 'USB' || this.rade.active || this.rtty.active || this.ardop) return null;
+    const m = this.radio.state.mode; if (m !== 'LSB' && m !== 'USB' || this.rade.active || this.rtty.active || this.cito && this.cito.active || this.ardop) return null;
     const f = this.settings.get('ssb'), sh = f.on ? this.audio.ifShift || 0 : 0, lo = Math.max(50, f.lo + sh); return { on: f.on, lo, hi: Math.max(lo + 300, f.hi + sh) };
   }
   /** width → both edges: up to 2400 Hz the lower edge stays at 300 Hz, wider filters also take more of the bass */
@@ -182,7 +185,7 @@ class App {
   /** where speech goes to the radio: the output chosen by the operator if it is still there, otherwise the one named like the radio. Never a loudspeaker by guess. */
   async rigOut() {
     const a = this.settings.get('audio'), outs = (await this.audio.devices()).outputs.filter(d => !/^(default|communications)$/.test(d.deviceId)), pat = /^q/.test(this.radio.profileId) ? /QMX|QDX|QRP|Digital Audio Interface/i : /USB Audio CODEC/i;
-    const d = outs.find(x => x.deviceId === a.txOutId) || outs.find(x => pat.test(x.label)) || outs.find(x => this.radioAudioPattern().test(x.label)); this.rigOutName = d ? d.label : ''; return d ? d.deviceId : null;
+    const d = outs.find(x => x.deviceId === a.txOutId) || outs.find(x => pat.test(x.label)) || outs.find(x => this.radioAudioPattern().test(x.label)); this.rigOutName = d ? d.label : ''; if (d && a.txOutId && d.deviceId !== a.txOutId) { this.settings.patch('audio', { txOutId: d.deviceId }); this.radio.logLine('info', null, 'The remembered sound card of the radio has gone; now using "' + d.label + '"'); } return d ? d.deviceId : null;
   }
   /** Keep the PC receiver on the dial, in the right passband for the mode. */
   updateIq() {
@@ -191,7 +194,8 @@ class App {
     if (this.audio.source !== 'iq') { if (this.audio.subWay && this.audio.subWay !== 'off') this.audio.setDual(null); return; }
     const st = this.radio.state, m = st.mode || 'USB', pitch = st.cwPitch ?? this.settings.get('cw').pitch ?? 700;
     let pb;
-    if (/^CW/.test(m)) pb = { lo: pitch - 450, hi: pitch + 450, shift: -pitch };
+    if (this.cito.active && !/^(CW|LSB)/.test(m)) pb = { lo: 100, hi: 3000, shift: 0 };   // Cito needs 300 to 2700 Hz, and room for a station beside the dial
+    else if (/^CW/.test(m)) pb = { lo: pitch - 450, hi: pitch + 450, shift: -pitch };
     else if (this.ssbFilter() && this.ssbFilter().on) { const f = this.ssbFilter(); pb = m === 'LSB' ? { lo: -f.hi, hi: -f.lo, shift: 0 } : { lo: f.lo, hi: f.hi, shift: 0 }; }
     else if (m === 'LSB') pb = { lo: -2700, hi: -300, shift: 0 };
     else if (m === 'LSB-D') pb = { lo: -3000, hi: -100, shift: 0 };
@@ -225,6 +229,7 @@ class App {
   async tunePress() {
     if (this.rade.active) return this.toast('Leave RADE first: choose another mode, then press TUNE', 'info');
     if (this.rtty.active) return this.toast('RTTY has its own TUNE button, in the RTTY window (press RTTY)', 'info');
+    if (this.cito.sending) return this.toast('CITO is sending – press STOP first', 'warn');
     if (this.ardop && this.ardop.link.state !== 'free') return this.toast('Winlink is connected – press STOP first', 'warn');
     const on = !this.tx.tuning; if (await this.tx.tune(10) && on) this.toast('TUNE: carrier on for 10 seconds at most. TUNE, STOP or ESC ends it. The SWR is in the display.', 'info', 5000);
   }
@@ -419,7 +424,8 @@ class App {
     if (id === 'ptt' && this.ardop && this.ardop.link.state !== 'free') return this.toast('Winlink is transmitting by itself – STOP ends it', 'info');
     if (id === 'mode:RADE') return this.radeMode();
     if (id === 'mode:RTTY') return this.rttyMode();
-    if (id.startsWith('mode:')) { const m = id.slice(5); if (this.rade.active) this.rade.exit(); if (this.rtty.active) { this.rtty.exit(); this.win.close('rtty'); } if (!r.setMode(m)) this.toast(m + ' is not available on the ' + r.profile.name, 'info'); else { this.audio.applyFilters(); this.saveBandState(); } return; }
+    if (id === 'mode:CITO') return this.citoMode();
+    if (id.startsWith('mode:')) { const m = id.slice(5); this.citoOff(); if (this.rade.active) this.rade.exit(); if (this.rtty.active) { this.rtty.exit(); this.win.close('rtty'); } if (!r.setMode(m)) this.toast(m + ' is not available on the ' + r.profile.name, 'info'); else { this.audio.applyFilters(); this.saveBandState(); } return; }
     if (id === 'tuner' && r.profile.caps.tuneKey) return this.tunePress();
     if (id === 'dual') return this.dualPress();
     switch (id) {
@@ -456,7 +462,7 @@ class App {
       case 'scope': return this.win.open('settings', 'spectrum');
       case 'menu': return this.win.open('settings');
       case 'txen': return this.tx.armed ? this.tx.disarm('operator') : this.win.confirmArm();
-      case 'stop': if (this.ardop) this.ardop.abort(); this.tx.emergency(); r.stopCW(); return;
+      case 'stop': this.cito.stop(); if (this.ardop) this.ardop.abort(); this.tx.emergency(); r.stopCW(); return;
       case 'cat': return this.win.connectDialog();
       case 'full': return this.win.open('settings');
       case 'multi': return;
@@ -466,6 +472,7 @@ class App {
   /** RADE mode: FreeDV's digital voice, decoded and encoded in this computer. */
   /** RTTY mode button: the PC's RTTY station (receive and AFSK transmit in USB-D / DATA), in its own window */
   async rttyMode(open) {
+    await this.citoOff();
     const first = !this.rtty.active;
     if (!this.rtty.active) { await this.rtty.enter(); if (this.audio.source === 'none') this.autoAudio(); if (!this.panel.flat || open === true) this.toast('RTTY: listening at 1500 Hz – click a signal on the band scope. Choose another mode to leave RTTY.', 'info', 5000); }
     // the flat panel shows the tuning cross and the decoded text in its display: the first press only listens, the next one opens the window
@@ -479,7 +486,15 @@ class App {
     if (d == null) return this.toast('No RTTY signal found within 150 Hz. Click a signal on the band scope first.', 'info', 3500);
     this.sfx.play('button'); if (Math.abs(d) < 3) return; r.tune((/^(LSB|DATA-L|LSB-D)/.test(r.state.mode) ? -1 : 1) * d); if (R.cross) R.cross.moved();
   }
+  /** CITO mode button: messages, pictures and files in bursts, in its own window. Closing the window goes on listening; another mode leaves it. */
+  async citoMode() {
+    if (this.cito.active) return openCito(this);
+    if (this.rade.active) await this.rade.exit(); if (this.rtty.active) { await this.rtty.exit(); this.win.close('rtty'); }
+    if (!openCito(this)) return; this.cito.enter(); if (this.audio.source === 'none') this.autoAudio();
+  }
+  async citoOff() { if (this.cito.active) { this.win.close('cito'); await this.cito.exit(); } }
   async radeMode() {
+    await this.citoOff();
     if (this.rtty.active) { await this.rtty.exit(); this.win.close('rtty'); }
     if (this.rade.active) { this.toast('RADE is on. Choose another mode to leave it.', 'info'); return; }
     if (!this.rade.loaded) this.toast('Starting RADE V1…', 'info', 2500);
@@ -489,6 +504,7 @@ class App {
     }
   }
   pttPress() {
+    if (this.cito.active) { if (this.cito.sending) { this.cito.stop(); if (this.tx.phase !== 'rx') this.tx.ptt(false); } else { openCito(this); this.toast('CITO: press SEND in the window', 'info', 3000); } return; }
     if (this.rtty.active) { if (this.rtty.tx.on || this.rtty.tx.tune) this.rtty.requestRx(); else { if (this.panel.flat && !this.win.isOpen('rtty')) openRttyWindow(this); this.rtty.send(''); } return; }
     if (this.rade.active) { if (!this.rade.tx.on) this.rade.startOver(); else this.rade.endOver(); return; }
     const mode = this.settings.get('pttMode') || 'toggle', ph = this.tx.phase;
@@ -499,7 +515,7 @@ class App {
   /** the ARDOP station while it runs (Winlink over the radio's USB sound), otherwise null */
   get ardop() { const p = this.win && this.win.pactor; return p && p.ar || null; }
   pactorChanged() { const on = this.win.pactor.active; this.toast(on ? 'PTC connected in host mode – Pactor and Winlink ready' : 'PTC released – Pactor is off', on ? 'info' : 'info', 3500); }
-  pttRelease() { if ((this.settings.get('pttMode') || 'toggle') !== 'hold') return; if (this.rtty.active) { if (this.rtty.tx.on) this.rtty.requestRx(); return; } if (this.rade.active) { if (this.rade.tx.on) this.rade.endOver(); return; } if (this.tx.phase !== 'rx') this.tx.ptt(false); }
+  pttRelease() { if ((this.settings.get('pttMode') || 'toggle') !== 'hold') return; if (this.cito.active) return; if (this.rtty.active) { if (this.rtty.tx.on) this.rtty.requestRx(); return; } if (this.rade.active) { if (this.rade.tx.on) this.rade.endOver(); return; } if (this.tx.phase !== 'rx') this.tx.ptt(false); }
   /* band memories and band-stacking registers (three per band) */
   saveBandState() {
     const st = this.radio.state, b = bandOf(this.radio.freq); if (!b) return;
@@ -549,9 +565,10 @@ class App {
     if (id.startsWith('band:')) { on = band && band.id === id.slice(5); enabled = r.bandOk(id.slice(5)); }
     else if (id === 'mode:RADE') { on = this.rade.active; enabled = r.modeOk('USB'); }
     else if (id === 'mode:RTTY') { on = this.rtty.active; enabled = r.modeOk('USB') || r.modeOk('USB-D') || r.modeOk('DATA'); }
+    else if (id === 'mode:CITO') { on = this.cito.active; enabled = r.modeOk('USB') || r.modeOk('USB-D') || r.modeOk('DATA'); }
     else if (id === 'tuner' && r.profile.caps.tuneKey) { on = !!this.tx.tuning; enabled = on || this.tx.armed; col = 0xff6a3a; }
     else if (id === 'dual') { on = !!this.dual; enabled = !!r.profile.caps.iq; }
-    else if (id.startsWith('mode:')) { on = !this.rade.active && !this.rtty.active && st.mode === id.slice(5); enabled = r.modeOk(id.slice(5)); }
+    else if (id.startsWith('mode:')) { on = !this.rade.active && !this.rtty.active && !this.cito.active && st.mode === id.slice(5); enabled = r.modeOk(id.slice(5)); }
     else switch (id) {
       case 'agcF': case 'agcM': case 'agcS': { const rt = this.ctlRoute(id); on = rt === 'radio' ? st.agc === id.slice(3) : this.local.agc === id.slice(3); enabled = rt !== 'none'; col = 0x5bff8a; break; }
       case 'att': case 'pre': case 'nb': case 'nr': case 'anf': case 'vox': case 'bkin': case 'keyer': case 'tuner': case 'moni': { const rt = this.ctlRoute(id); on = rt === 'radio' ? !!st[id] : !!this.local[id]; enabled = rt !== 'none'; col = 0x5bff8a; break; }
@@ -685,7 +702,7 @@ class App {
       if (k === 'ArrowUp' || k === 'ArrowRight') { e.preventDefault(); this.knobDelta('vfo', 3.6 * (e.shiftKey ? 10 : 1)); }
       else if (k === 'ArrowDown' || k === 'ArrowLeft') { e.preventDefault(); this.knobDelta('vfo', -3.6 * (e.shiftKey ? 10 : 1)); }
       else if (k === 'PageUp') this.radio.tune(step * 100); else if (k === 'PageDown') this.radio.tune(-step * 100);
-      else if (k === 'Escape') { if (this.ardop && this.ardop.link.state !== 'free') { this.ardop.abort(); if (this.tx.phase !== 'rx') this.tx.emergency(); return; } if (this.tx.phase !== 'rx') this.tx.emergency(); this.win.closeTop(); }
+      else if (k === 'Escape') { if (this.cito.sending) { this.cito.stop(); if (this.tx.phase !== 'rx') this.tx.emergency(); return; } if (this.ardop && this.ardop.link.state !== 'free') { this.ardop.abort(); if (this.tx.phase !== 'rx') this.tx.emergency(); return; } if (this.tx.phase !== 'rx') this.tx.emergency(); this.win.closeTop(); }
       else if (k === 'F11') { e.preventDefault(); this.fullscreen(); }
       else if (/^F[1-8]$/.test(k) && this.win.isOpen('cw')) { e.preventDefault(); this.win.cwMemory(+k.slice(1) - 1); }
       else if (k === 's' || k === 'S') this.press('step');

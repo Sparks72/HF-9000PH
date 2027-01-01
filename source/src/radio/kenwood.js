@@ -63,6 +63,7 @@ export class KenwoodDriver extends RadioDriver {
       case 'AG': { const n = num(v.slice(1)); if (!isNaN(n)) st.af = n / this.kw.agMax; return true; }
       case 'RG': { const n = num(v); if (!isNaN(n)) st.rf = clamp(n / this.kw.rgMax, 0, 1); return true; }
       case 'SQ': { const n = num(v.slice(1)); if (!isNaN(n)) st.sql = n / 255; return true; }
+      case 'SS': if (!/^\d+$/.test(v)) return false; st.ssbSource = +v; return true;   // QMX: where the SSB sound comes from, 0 = USB
       case 'KS': { const n = num(v); if (!isNaN(n)) st.cwSpeed = n; return true; }
       case 'RT': st.rit = v === '1'; return true;
       case 'XT': st.xit = v === '1'; return true;
@@ -177,6 +178,9 @@ export class QMXDriver extends KenwoodDriver {
   askKey() { return [this.get('KD')]; }
   setKey(on) { if (!on) return this.setTx(false); this.keyed = true; this.released = false; return [cmd('KD1;', { key: 'tx', gap: 40 })]; }
   setTx(on) { if (on || !this.keyed) return super.setTx(on); this.released = true; return [cmd('KD0;RX;', { key: 'tx', gap: 40 })]; }   // key up first, then receive, in one go
+  /** SSB sound source: 0 = the PC by USB */
+  askSource() { return [this.get('SS')]; }
+  setSource(n) { return [this.set('SS' + n + ';', 'ss')]; }
   /** I/Q mode: Q91 = the USB sound card carries the whole 48 kHz band as I/Q, Q90 = normal demodulated audio (as in Radio Room). */
   setIq(on) { return [this.set(on ? 'Q91;' : 'Q90;', 'iq')]; }
 }

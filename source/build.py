@@ -48,11 +48,14 @@ rade = ''
 for sid, fn in (('rade-tx-src', 'rade/rade_tx_module.js'), ('rade-rx-src', 'rade/rade_rx_module.js'), ('ardop-src', 'ardop/ardop_module.js')):
     js = open(os.path.join(H, 'src', *fn.split('/')), encoding='utf-8').read(); assert '</script' not in js.lower()
     rade += f'<script type="text/plain" id="{sid}">' + js + '</script>\n'
+if FLAT:   # the Cito page, a whole page of its own: its closing tags are masked and put back by ui/citowin.js
+    ct = open(os.path.join(H, 'src', 'cito', 'cito_window.html'), encoding='utf-8').read(); assert '<@@/' not in ct
+    rade += '<script type="text/plain" id="cito-src">' + ct.replace('</', '<@@/').replace('<!--', '<!- -') + '</script>\n'
 lic = open(os.path.join(H, 'src', 'rade', 'RADE_LICENSE.txt'), encoding='utf-8').read() + '\n\n' + open(os.path.join(H, 'src', 'rade', 'THIRD_PARTY_LICENSES.md'), encoding='utf-8').read()
 lic += '\n\nARDOP modem: ardopcf (github.com/pflarue/ardop), compiled to WebAssembly\n\n' + open(os.path.join(H, 'src', 'ardop', 'ARDOPCF_LICENSE.txt'), encoding='utf-8').read()
 assert '</script' not in lic.lower()   # a script element's text is raw: nothing to escape
 rade += '<script type="text/plain" id="rade-licences">RADE V1 engines: rade-tx by DJ0CU (Sparks72)\n\n' + lic + '</script>\n'
-rade += "<script>globalThis.__hfText = {}; for (const i of ['rade-tx-src', 'rade-rx-src', 'ardop-src', 'rade-licences']) { const e = document.getElementById(i); __hfText[i] = e.textContent; e.remove(); } document.currentScript.remove();</script>\n"
+rade += "<script>globalThis.__hfText = {}; for (const i of ['rade-tx-src', 'rade-rx-src', 'ardop-src', 'cito-src', 'rade-licences']) { const e = document.getElementById(i); if (!e) continue; __hfText[i] = e.textContent; e.remove(); } document.currentScript.remove();</script>\n"
 assert page.count('</body>') == 1
 page = page.replace('</body>', rade + '</body>')
 out = os.path.join(H, 'dist', 'HF9000PH_flat.html' if FLAT else 'HF9000PH.html'); open(out, 'w', encoding='utf-8').write(page)

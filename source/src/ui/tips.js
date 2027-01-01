@@ -34,6 +34,7 @@ const MODE_HELP = {
   AM: 'Amplitude modulation.', FM: 'Frequency modulation.',
   DATA: 'The radio\'s data mode for sound-card modes.', 'USB-D': 'Upper sideband for data: FT8, WSPR, Winlink and other sound-card modes.',
   'LSB-D': 'Lower sideband for data.', RTTY: 'RTTY station in the PC: opens the RTTY window – decoders, macros and AFSK transmit through the radio\'s USB sound card (the radio goes to USB-D / DATA). Choose another mode to leave it.',
+  CITO: 'Messages, pictures and files in short bursts of sound, in their own window. Click the middle of a signal on the band scope. Sending needs TX ENABLE. Choose another mode to leave it.',
   RADE: 'FreeDV RADE V1 digital voice, decoded and sent by this computer through the radio\'s sound card.',
 };
 
@@ -105,7 +106,7 @@ function buttonTip(A, id) {
     return { title: b.label + ' BAND' + (here && here.id === b.id ? '  ·  HERE' : ''), help: 'Goes to the ' + b.label + ' band where you left it. Press again for the band\'s 2nd and 3rd stored frequency (band stack).' };
   }
   if (id.startsWith('mode:')) {
-    const m = id.slice(5), ok = m === 'RADE' ? r.modeOk('USB') : r.modeOk(m), on = m === 'RADE' ? A.rade.active : !A.rade.active && st.mode === m;
+    const m = id.slice(5), ok = m === 'RADE' ? r.modeOk('USB') : m === 'CITO' ? A.buttonState(id).enabled : r.modeOk(m), on = m === 'RADE' ? A.rade.active : m === 'CITO' ? A.cito.active : !A.rade.active && !A.cito.active && st.mode === m;
     return { title: m + (on ? '  ·  ON' : ''), help: ok ? MODE_HELP[m] : m + ' is not available on the ' + rn + '.' };
   }
   const route = A.ctlRoute(id), pc = route === 'local' ? ' (done in the PC)' : '';

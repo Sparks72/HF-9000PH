@@ -13,7 +13,7 @@ import { AskAI } from '../ai/ask.js';
 const TINT = { amber: '#ffb54d', icy: '#69e7ff', emerald: '#55f9a0', white: '#d9faff', analogue: '#ffe6b7', night: '#ff664d' };
 const KNOBS = [['af', 'AF'], ['rf', 'RF GAIN'], ['sql', 'SQL'], ['pwr', 'RF PWR'], ['mic', 'MIC'], ['cwSpeed', 'KEY SPEED'], ['cwPitch', 'PITCH'], ['ritKnob', 'RIT / XIT'],
   ['ifShift', 'IF SHIFT'], ['width', 'WIDTH'], ['notchFreq', 'NOTCH'], ['nrLevel', 'NR'], ['monLevel', 'MONI'], ['multi', 'MULTI']];
-const MODES_BIG = [['LSB', 'USB', 'CW', 'CW-R', 'AM', 'FM'], ['USB-D', 'LSB-D', 'DATA', 'RTTY', 'RADE']];
+const MODES_BIG = [['LSB', 'USB', 'CW', 'CW-R', 'AM', 'FM'], ['USB-D', 'LSB-D', 'DATA', 'RTTY', 'RADE', 'CITO']];
 const fmt = hz => String(Math.round(hz)).padStart(8, '0').replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 const stepTxt = v => v >= 1000 ? v / 1000 + ' kHz' : v + ' Hz';
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstChild; };
@@ -67,7 +67,7 @@ export class FrontPanel {
     for (const [id, l] of [['modes', 'MODE'], ['scope', 'SCOPE'], ['ssb', 'SSB'], ['cw', 'CW'], ['digi', 'DIGI'], ['pactor', 'WINLINK'], ['mrcl', 'MEM'], ['log', 'LOG'], ['diag', 'CAT']]) B('soft', id, l);
     for (const b of ['160', '80', '60', '40', '30', '20', '17', '15', '12', '10', '6']) B('bands', 'band:' + b, b + 'm'); B('bands', 'gen', 'GEN');
     B('vkeys', 'talk', 'TALK', 'gold'); for (const [id, l] of [['vfoAB', 'A / B'], ['aeqb', 'A = B'], ['swap', 'A ↔ B'], ['lock', 'LOCK'], ['step', 'STEP'], ['keypad', 'FREQ']]) B('vkeys', id, l);
-    for (const m of ['LSB', 'USB', 'CW', 'CW-R', 'DATA', 'RTTY', 'RADE']) B('tkeys', 'mode:' + m, m);
+    for (const m of ['LSB', 'USB', 'CW', 'CW-R', 'DATA', 'RTTY', 'RADE', 'CITO']) B('tkeys', 'mode:' + m, m);
     for (const [id, label] of KNOBS) {
       const box = el(`<div><small>${label}</small><div class="dial"><i></i></div><output></output></div>`); $('controls').append(box);
       const d = box.children[1]; d.dataset.knob = id; this.knobs[id] = { el: d, hand: d.firstChild, out: box.lastChild, target: 0, angle: 0, box };
@@ -256,7 +256,7 @@ export class FrontPanel {
     const V = this.knobs.vfo; V.angle = V.target; this.turnDial(V.angle);
     for (const id in this.knobs) { const k = this.knobs[id]; if (!k.hand) continue; k.angle = k.target; const a = Math.round(-k.angle * 1800 / Math.PI) / 10; if (a !== k.shown) { k.shown = a; k.hand.style.transform = `rotate(${a}deg)`; } }
     const now = performance.now(); if (now - (this.upT || 0) < 32 && !/[?&]test/.test(location.search)) return; this.upT = now;
-    const r = A.radio, st = r.state, s = A.settings, ph = A.tx.phase, pw = A.powered, au = s.get('audio'), rade = A.rade.active, rtty = A.rtty.active;
+    const r = A.radio, st = r.state, s = A.settings, ph = A.tx.phase, pw = A.powered, au = s.get('audio'), rade = A.rade.active, rtty = A.rtty.active, cito = A.cito.active;
     this.look(s);
     // buttons
     for (const [id, o] of Object.entries(this.buttons)) {
@@ -285,7 +285,7 @@ export class FrontPanel {
     this.put('state', state); const sc = tx ? 'tx' : ph !== 'rx' ? 'pending' : r.connected && r.status === 'CONNECTED' ? 'rx' : r.connected ? 'pending' : 'offl'; if (sc !== this._sc) { this._sc = sc; this.$('state').className = sc; }
     this.put('model', r.profile.name + (st.identity ? '  ' + st.identity : '')); const d = new Date();
     this.put('utc', (s.get('operator').call || '') + '   ' + d.toISOString().slice(11, 19) + ' Z  /  ' + d.toTimeString().slice(0, 5) + ' LT');
-    this.put('mainmode', st.vfo + ' • ' + (rade ? 'RADE ' : '') + (rtty ? 'RTTY' : st.mode + (st.filter ? ' ' + st.filter : ''))); this.put('other', (b ? 'A ' : 'B ') + fmt(o));
+    this.put('mainmode', st.vfo + ' • ' + (rade ? 'RADE ' : '') + (rtty ? 'RTTY' : cito ? 'CITO' : st.mode + (st.filter ? ' ' + st.filter : ''))); this.put('other', (b ? 'A ' : 'B ') + fmt(o));
     const band = bandOf(f); this.put('band', (band ? band.label : 'GEN') + (st.split ? '  SPLIT' : '') + (st.lock || A.local.lock ? '  LOCK' : ''));
     this.put('filter', /^(LSB|USB)$/.test(st.mode) ? (s.get('ssb').on ? 'SSB FILTER ' + (s.get('ssb').hi - s.get('ssb').lo) + ' Hz' : 'WIDE') : au.bp ? 'NAR ' + Math.round(au.bpWidth) + ' Hz' : 'WIDE');
     const sub = A.subInfo();
@@ -293,7 +293,7 @@ export class FrontPanel {
     this.put('step', 'STEP ' + stepTxt(s.get('step')));
     const v = A.tft.view; this.put('source', [A.spectrum.sourceLabel, A.spectrum.display && v ? ((v.fHi - v.fLo) / 1000).toFixed(1) + ' kHz wide' : '', A.spectrum.frozen ? 'FROZEN' : '', sub && sub.dual ? (sub.ok ? 'DUAL RX: ' + sub.vfo : 'VFO ' + sub.vfo + ' OUTSIDE – RIGHT-CLICK A SIGNAL') : '', rade ? A.rade.statusText : '', A.local.mute ? 'MUTED' : ''].filter(Boolean).join('   /   '));
     this.rttyShow(A);
-    this.modeList(A, rade ? 'RADE' : rtty ? 'RTTY' : st.mode);
+    this.modeList(A, rade ? 'RADE' : rtty ? 'RTTY' : cito ? 'CITO' : st.mode);
   }
   look(s) {
     const br = s.get('bright'), key = s.get('theme') + JSON.stringify(br); if (key === this._look) return; this._look = key; const st = this.rig.style, root = document.documentElement.style, tint = TINT[s.get('theme')] || TINT.icy;
@@ -317,7 +317,7 @@ export class FrontPanel {
   modeList(A, cur) {
     const r = A.radio, caps = r.profile.caps.modes || [], key = r.profileId + cur; if (key === this._ml) return; this._ml = key;
     const item = m => `<span data-mode="${m}" class="${m === cur ? 'on' : ''}">${m}</span>`;
-    this.$('modes').innerHTML = caps.filter(m => m !== 'RTTY').map(item).join('') + '<i>PC MODES</i>' + ['RTTY', 'RADE'].map(item).join('');
+    this.$('modes').innerHTML = caps.filter(m => m !== 'RTTY').map(item).join('') + '<i>PC MODES</i>' + ['RTTY', 'RADE', 'CITO'].map(item).join('');
   }
 }
 const DIAL_V = `varying vec3 pos;varying vec2 uv0;void main(){pos=position;uv0=(modelMatrix*vec4(position,1.)).xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
