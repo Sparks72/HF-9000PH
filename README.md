@@ -41,6 +41,7 @@
   without Winlink: **CONNECT** → *My radio is wired to an SCS modem (PTC)*.
 - **FreeDV V2: digital voice with the stations of FreeDV 3.0** *(new in 4.28)*: press **FREEDV** (the button was called RADE). See [FreeDV](#freedv) below.
   *Receives FreeDV's own test recording; not yet tried on a real radio or on the air – reports are welcome!*
+- **I/Q BAND and sending** *(corrected in 4.29)*: with a QMX in I/Q BAND, FREEDV and SSB with the PC microphone sent no speech. The QMX now goes to audio for each over and back to I/Q after it.
 - **Cito: messages, pictures and small files in short bursts of sound** *(new in 4.27)*: press **CITO**, next to FREEDV. See [Cito](#cito) below.
   A received text, picture or file is shown as correct only when its checksum is right. *Sent from a QMX+ on a dummy load to a small receiver beside it; not yet
   tried over a distance – reports are welcome!*
@@ -306,7 +307,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The front panel shows the version beside the name; the loading screen shows it
-together with when it was built (for example *VERSION 4.28 BETA*), and so does
+together with when it was built (for example *VERSION 4.29 BETA*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## ASK AI

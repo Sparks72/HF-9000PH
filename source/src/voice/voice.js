@@ -355,6 +355,7 @@ export class VoiceControl {
         if (!c.on) { if (A.rade && A.rade.tx && A.rade.tx.on) { A.rade.endOver(); return 'Receive'; } if (A.tx.phase !== 'rx') A.tx.ptt(false); return 'Receive'; }
         if (A.rade && A.rade.active) { if (!A.rade.tx.on) A.rade.startOver(); return 'Transmit'; }
         { const why = A.tx.blockReason && A.tx.blockReason(); if (why) { A.toast(why, 'warn'); return 'Transmit is not enabled'; } }
+        if (A.iqNeeded && !A.tx.blockReason()) { A.pttAudio(); return 'Transmit'; }
         return A.tx.ptt(true) ? 'Transmit' : 'Transmit refused';
     }
     return '';

@@ -83,6 +83,7 @@ class App {
     this.tft = new TFTRenderer(this.panel.tftCanvas, ctx);
     this.meter = new MeterManager(this.panel.meterCanvas, ctx); this.meter.app = this;
     this.win = new Windows(this);
+    this.pttSeq = 0; this.pttWait = this.iqAway = false;
     this.cito = new CitoLink(this);   // 4.26: Cito, started with the CITO mode button
     this.radio.driver.onScope = d => this.spectrum.nativeFrame(d);
     this.radio.addEventListener('profile', () => { this.radio.driver.onScope = d => this.spectrum.nativeFrame(d); this.syncKnobs(true); });
@@ -93,6 +94,7 @@ class App {
     this.tx.addEventListener('phase', e => { const cw = /^CW/.test(this.radio.state.mode); this.audio.setTxMute(e.detail !== 'rx', cw ? 60 : 300); /* 4.23: no relay sound in CW, it was heard as a thump after every dot */ if (e.detail === 'tx' && !cw) this.sfx.play('relay'); if (e.detail === 'rx' && !cw) this.sfx.play('relay', .7, 1.1);
       if (e.detail === 'tx' && /^(LSB|USB)$/.test(this.radio.state.mode) && !this.rade.active && !this.rtty.active && !this.cito.active && !this.ardop && this.settings.get('audio').txRoute && !this.txAudio.ready) this.toast('The PC microphone is not connected – press SSB', 'warn', 5000);
       this.txAudio.setActive(e.detail === 'tx' && !this.radio.state.mode.startsWith('CW') && !this.rade.active && !this.rtty.active && !this.cito.active && !this.ardop);   // in RADE / RTTY / CITO the modem audio goes to the radio, never the raw microphone
+      if (e.detail === 'rx') this.iqReturn();
       if (e.detail === 'rx' && this.ardop && this.ardop.keyed) this.ardop.txLost();
       if (e.detail === 'rx' && this.rade.tx.on && !this.rade.tx.ending) this.rade.abort();
       if (e.detail === 'rx' && ((this.rtty.tx.on && !this.rtty.tx.ending) || this.rtty.tx.tune)) this.rtty.abort(); });   // STOP, ESC, no confirmation: the RTTY tones stop too
@@ -462,7 +464,7 @@ class App {
       case 'scope': return this.win.open('settings', 'spectrum');
       case 'menu': return this.win.open('settings');
       case 'txen': return this.tx.armed ? this.tx.disarm('operator') : this.win.confirmArm();
-      case 'stop': this.cito.stop(); if (this.ardop) this.ardop.abort(); this.tx.emergency(); r.stopCW(); return;
+      case 'stop': this.pttCancel(); this.cito.stop(); if (this.ardop) this.ardop.abort(); this.tx.emergency(); r.stopCW(); return;
       case 'cat': return this.win.connectDialog();
       case 'full': return this.win.open('settings');
       case 'multi': return;
@@ -503,11 +505,23 @@ class App {
       if (this.audio.source === 'none') this.autoAudio();
     }
   }
+  /** 4.29: a QMX in I/Q mode sends the sound from the PC only in normal audio mode: out of I/Q for the over (FREEDV, and SSB with the PC microphone), back after it. CITO and RTTY do the same by themselves. */
+  get iqNeeded() { const r = this.radio; return !!(r.connected && r.iqWanted && r.profile.caps.iq && r.driver.setIq) && (this.rade.active || /^(LSB|USB)$/.test(r.state.mode) && !!this.settings.get('audio').txRoute); }
+  async pttAudio() {
+    const r = this.radio, me = ++this.pttSeq; this.pttWait = true;
+    if (!this.tx.blockReason()) { this.iqAway = true; r.send(r.driver.setIq(false)); await new Promise(x => setTimeout(x, 150)); }
+    if (me !== this.pttSeq) { this.iqReturn(); return false; } this.pttWait = false;   // STOP or PTT again in the meantime
+    const ok = this.tx.ptt(true); if (!ok) this.iqReturn(); return ok;
+  }
+  pttCancel() { this.pttSeq++; this.pttWait = false; }
+  async iqReturn() { if (!this.iqAway) return; await new Promise(x => setTimeout(x, 80)); const r = this.radio; if (!this.iqAway || this.pttWait || this.tx.phase !== 'rx') return; this.iqAway = false; if (r.connected && r.iqWanted && r.driver.setIq) r.send(r.driver.setIq(true)); }
   pttPress() {
     if (this.cito.active) { if (this.cito.sending) { this.cito.stop(); if (this.tx.phase !== 'rx') this.tx.ptt(false); } else { openCito(this); this.toast('CITO: press SEND in the window', 'info', 3000); } return; }
     if (this.rtty.active) { if (this.rtty.tx.on || this.rtty.tx.tune) this.rtty.requestRx(); else { if (this.panel.flat && !this.win.isOpen('rtty')) openRttyWindow(this); this.rtty.send(''); } return; }
     if (this.rade.active) { if (!this.rade.tx.on) this.rade.startOver(); else this.rade.endOver(); return; }
     const mode = this.settings.get('pttMode') || 'toggle', ph = this.tx.phase;
+    if (this.pttWait) { if (mode === 'toggle') this.pttCancel(); return; }
+    if (ph === 'rx' && this.iqNeeded) { this.pttAudio(); return; }
     if (mode === 'toggle') { if (ph === 'rx') { if (this.tx.ptt(true) && /^CW/.test(this.radio.state.mode) && this.radio.profile.caps.tuneKey) this.toast('CW: PTT only switches the QMX to transmit. The key, the CW window or TUNE makes the signal.', 'info', 4500); } else this.tx.ptt(false); }
     else this.tx.ptt(true);
   }
@@ -515,7 +529,7 @@ class App {
   /** the ARDOP station while it runs (Winlink over the radio's USB sound), otherwise null */
   get ardop() { const p = this.win && this.win.pactor; return p && p.ar || null; }
   pactorChanged() { const on = this.win.pactor.active; this.toast(on ? 'PTC connected in host mode – Pactor and Winlink ready' : 'PTC released – Pactor is off', on ? 'info' : 'info', 3500); }
-  pttRelease() { if ((this.settings.get('pttMode') || 'toggle') !== 'hold') return; if (this.cito.active) return; if (this.rtty.active) { if (this.rtty.tx.on) this.rtty.requestRx(); return; } if (this.rade.active) { if (this.rade.tx.on) this.rade.endOver(); return; } if (this.tx.phase !== 'rx') this.tx.ptt(false); }
+  pttRelease() { if ((this.settings.get('pttMode') || 'toggle') !== 'hold') return; if (this.cito.active) return; if (this.rtty.active) { if (this.rtty.tx.on) this.rtty.requestRx(); return; } if (this.rade.active) { if (this.rade.tx.on) this.rade.endOver(); return; } if (this.pttWait) this.pttCancel(); if (this.tx.phase !== 'rx') this.tx.ptt(false); }
   /* band memories and band-stacking registers (three per band) */
   saveBandState() {
     const st = this.radio.state, b = bandOf(this.radio.freq); if (!b) return;
@@ -702,7 +716,7 @@ class App {
       if (k === 'ArrowUp' || k === 'ArrowRight') { e.preventDefault(); this.knobDelta('vfo', 3.6 * (e.shiftKey ? 10 : 1)); }
       else if (k === 'ArrowDown' || k === 'ArrowLeft') { e.preventDefault(); this.knobDelta('vfo', -3.6 * (e.shiftKey ? 10 : 1)); }
       else if (k === 'PageUp') this.radio.tune(step * 100); else if (k === 'PageDown') this.radio.tune(-step * 100);
-      else if (k === 'Escape') { if (this.cito.sending) { this.cito.stop(); if (this.tx.phase !== 'rx') this.tx.emergency(); return; } if (this.ardop && this.ardop.link.state !== 'free') { this.ardop.abort(); if (this.tx.phase !== 'rx') this.tx.emergency(); return; } if (this.tx.phase !== 'rx') this.tx.emergency(); this.win.closeTop(); }
+      else if (k === 'Escape') { this.pttCancel(); if (this.cito.sending) { this.cito.stop(); if (this.tx.phase !== 'rx') this.tx.emergency(); return; } if (this.ardop && this.ardop.link.state !== 'free') { this.ardop.abort(); if (this.tx.phase !== 'rx') this.tx.emergency(); return; } if (this.tx.phase !== 'rx') this.tx.emergency(); this.win.closeTop(); }
       else if (k === 'F11') { e.preventDefault(); this.fullscreen(); }
       else if (/^F[1-8]$/.test(k) && this.win.isOpen('cw')) { e.preventDefault(); this.win.cwMemory(+k.slice(1) - 1); }
       else if (k === 's' || k === 'S') this.press('step');

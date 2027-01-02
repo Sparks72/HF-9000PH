@@ -352,7 +352,8 @@ export class Rade extends EventTarget {
     try { await this.ensureTxAudio(); }
     catch (e) { A.toast('FreeDV transmit: ' + e.message, 'warn', 9000); return false; }
     this.applySideband(true);
-    if (!A.tx.ptt(true)) return false;                       // not armed, outside the band plan, no CAT… – the protection explains
+    if (A.pttWait) { A.pttCancel(); return false; }
+    if (!(A.iqNeeded ? await A.pttAudio() : A.tx.ptt(true))) return false;                       // not armed, outside the band plan, no CAT… – the protection explains
     this.openTx(); this.tx.frames = 0;
     this.outNode.port.postMessage({ cmd: 'pre', n: Math.max(1920, PREBUFFER_FRAMES * this.M._tx_n_out()) }); this.outNode.port.postMessage({ cmd: 'reset' });
     this.tx.on = true; this.tx.ending = false; this.rx.paused = true; this.rx.sync = 0;
