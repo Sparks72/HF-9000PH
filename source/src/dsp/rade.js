@@ -1,31 +1,35 @@
 /* =====================================================================
-   RADE V1 inside the HF-9000PH
+   FreeDV (RADE V2 and V1) inside the HF-9000PH
    ---------------------------------------------------------------------
-   The engines are Paul's rade-tx (FreeDV's rade_c with Opus/FARGAN, compiled to
-   WebAssembly with the network weights built in), byte for byte the modules
-   published in rade-tx and in Radio Room. They are kept in the page as text and
-   started only the first time RADE is chosen.
+   The engine is FreeDV's own rade_c v2.0.0 with Opus/FARGAN and FreeDV's callsign
+   channel (rade_text), compiled to WebAssembly with the network weights built in
+   (source/fdv_engine). One module sends and receives both versions. It is kept in
+   the page as text and started only the first time FREEDV is chosen.
+   Compatible with FreeDV, not made by the FreeDV project.
+
+   V2 is the signal of FreeDV 3.0 (December 2026): upper sideband on every band.
+   V1 is the signal of FreeDV 2.x: lower sideband below 10 MHz. They cannot hear each other.
 
    Receive: the radio's receive audio (after the I/Q receiver in I/Q mode) is taken
-   before any of the HF-9000PH's own DSP, brought down to 8 kHz and fed to the decoder,
-   exactly as rade-tx feeds it; the decoded speech (16 kHz) plays on the PC
-   loudspeakers with rade-tx's drift-free speaker buffer. Band audio is heard only
-   while no RADE signal is decoded (optional).
+   before any of the HF-9000PH's own DSP, brought down to 8 kHz and fed to the decoder;
+   the decoded speech (16 kHz) plays on the PC loudspeakers with a drift-free buffer.
+   Band audio is heard only while nothing is decoded (optional).
 
    Transmit: microphone at 16 kHz -> encoder -> 8 kHz modem audio -> the radio's USB
-   sound card, with rade-tx's player. Keying always goes through the HF-9000PH's
-   transmit protection (TX ENABLE, band plan, watchdog); the end of an over sends
-   RADE's end-of-over signal and waits for it to finish before unkeying.
+   sound card. Keying always goes through the HF-9000PH's transmit protection
+   (TX ENABLE, band plan, watchdog); the end of an over sends the end-of-over signal
+   and waits for it to finish before unkeying.
    ===================================================================== */
 export const SPEECH_RATE = 16000, MODEM_RATE = 8000;
 const PREBUFFER_FRAMES = 2, SPK_PRE = 4000, SPK_TARGET = 2000;
 
-/* FreeDV's usual frequencies (as rade-tx); 60 m as rade-tx gives it for IARU Region 1 */
-export const RADE_BANDS = { 160: 1870000, 80: 3625000, 60: 5363000, 40: 7177000, 20: 14236000, 17: 18118000, 15: 21313000, 12: 24933000, 10: 28330000 };
-/* FreeDV's standard sideband: LSB below 10 MHz (except 60 m), USB from 10 MHz up */
-export const radeSideband = hz => (hz < 10e6 && !(hz >= 5250000 && hz <= 5450000)) ? 'LSB' : 'USB';
+/* FreeDV's usual frequencies: V2 as in FreeDV 3.0 (upper sideband everywhere), V1 as in FreeDV 2.x; 60 m for IARU Region 1 */
+const V1_BANDS = { 160: 1870000, 80: 3625000, 60: 5363000, 40: 7177000, 20: 14236000, 17: 18118000, 15: 21313000, 12: 24933000, 10: 28330000 };
+const isLow = hz => hz < 10e6 && !(hz >= 5250000 && hz <= 5450000);   // where V1 uses the lower sideband
+export const freedvBands = v => v === 1 ? V1_BANDS : Object.fromEntries(Object.entries(V1_BANDS).map(([b, f]) => [b, isLow(f) ? f - 3000 : f]));
+export const radeSideband = (hz, v = 2) => v === 1 && isLow(hz) ? 'LSB' : 'USB';
 
-/* the worklets: rade-tx's capture, player and speaker, plus a 48 kHz -> 8 kHz tap for the HF-9000PH's audio graph */
+/* the worklets: capture, player and speaker, plus a 48 kHz -> 8 kHz tap for the HF-9000PH's audio graph */
 const WORKLETS = `
 class Capture extends AudioWorkletProcessor {
   constructor(){ super(); this.b = new Int16Array(160); this.n = 0; }
@@ -146,18 +150,28 @@ registerProcessor('rade-down8k', Down8k);
 `;
 const workletURL = () => 'data:application/javascript;charset=utf-8,' + encodeURIComponent(WORKLETS);
 
-export class RadeV1 extends EventTarget {
+export class Rade extends EventTarget {
   constructor(app) {
     super();
     this.app = app; this.active = false; this.loaded = false; this.loading = null; this.error = '';
-    this.rx = { fifo: new Float32Array(8192), fl: 0, sync: 0, snr: 0, foff: 0, eooT: -1e9, paused: false, syncT: 0 };
-    this.tx = { on: false, ending: false, filled: 0, frames: 0 };
-    this.D = null; this.M = null; this.E = null;
+    this.rx = { fifo: new Float32Array(8192), fl: 0, sync: 0, snr: 0, foff: 0, eooT: -1e9, paused: false, syncT: 0, call: '', callT: -1e9, off: 0 };
+    this.tx = { on: false, ending: false, frames: 0 };
+    this.M = null;   // the engine
     this.spkCtx = this.spkNode = this.tap = null;
     this.capCtx = this.capNode = this.micStream = null;
     this.outCtx = this.outNode = null; this.drainResolve = null;
   }
-  get cfg() { return Object.assign({ hearBand: true, bpf: true, drive: -6, boost: 0 }, this.app.settings.get('rade') || {}); }
+  get cfg() { return Object.assign({ hearBand: true, bpf: true, drive: -6, boost: 0, v: 2, call: true }, this.app.settings.get('rade') || {}); }
+
+  get v() { return this.cfg.v === 1 ? 1 : 2; }
+  get name() { return 'FREEDV' + (this.v === 1 ? ' V1' : ''); }
+  /** V2 or V1. The dial moves by 3 kHz where the sideband changes, so the signal stays at the same place on the band (as FreeDV does it). */
+  async setVersion(v) {
+    if (v === this.v || this.tx.on) return false; const A = this.app, r = A.radio; A.settings.set('rade', Object.assign({}, this.cfg, { v })); this.lastGain = null;
+    if (this.active) { if (isLow(r.freq)) r.setFreq(r.freq + (v === 1 ? 3000 : -3000)); this.openRx(); this.applySideband(true); this.scope(); this.dispatchEvent(new CustomEvent('change')); } return true;
+  }
+  /** what the band scope shows and where a click lands: the middle of the signal is heard at 1500 Hz */
+  scope() { this.app.spectrum.rade = !this.active ? null : this.v === 1 ? { lo: 750, hi: 2250 } : { lo: 1070, hi: 1930 }; }
 
   /* ---------- engines: injected from the page text the first time ---------- */
   load() {
@@ -165,42 +179,43 @@ export class RadeV1 extends EventTarget {
     if (this.loading) return this.loading;
     this.loading = (async () => {
       const t0 = performance.now();
-      for (const [id, fn] of [['rade-tx-src', 'createRadeTx'], ['rade-rx-src', 'createRadeRx']]) {
-        if (typeof window[fn] === 'function') continue;
-        const src = (globalThis.__hfText || {})[id];
-        if (!src) throw new Error('the RADE engines are missing from this copy of the HF-9000PH');
-        const s = document.createElement('script'); s.textContent = src + `\n;window.${fn} = ${fn};`; document.head.appendChild(s); s.remove();   // it has run: keep its 7 MB of text out of the page
+      if (typeof window.createRade2 !== 'function') {
+        const src = (globalThis.__hfText || {})['rade2-src'];
+        if (!src) throw new Error('the FreeDV engine is missing from this copy of the HF-9000PH');
+        const s = document.createElement('script'); s.textContent = src + '\n;window.createRade2 = createRade2;'; document.head.appendChild(s); s.remove();   // it has run: keep its 13 MB of text out of the page
       }
-      // decoder (needs WebAssembly SIMD, as in rade-tx)
-      const R = await window.createRadeRx();
-      if (R._rr_init() !== 0) throw new Error('the RADE decoder did not initialise');
-      const NINMAX = R._rr_nin_max(), PCMMAX = R._rr_pcm_max();
-      this.D = { R, NINMAX, PCMMAX, pIn: R._malloc(NINMAX * 4), pPcm: R._malloc(PCMMAX * 4) };
-      // encoder
-      const M = this.M = await window.createRadeTx();
-      if (M._rw_init(this.cfg.bpf ? 1 : 0) !== 0) throw new Error('the RADE encoder did not initialise');
-      const E = this.E = { FR: M._rw_frame_pcm(), NF: M._rw_nb_features(), NIN: M._rw_n_features_in(), NOUT: M._rw_n_samples_out(), NEOO: M._rw_n_eoo_out() };
-      E.per = E.NIN / E.NF; E.pPcm = M._malloc(E.FR * 2); E.pFeat = M._malloc(E.NF * 4); E.pIn = M._malloc(E.NIN * 4); E.pIq = M._malloc(Math.max(E.NOUT, E.NEOO) * 8);
+      this.M = await window.createRade2({ printErr() { } }); this.openRx(); this.openTx();   // needs WebAssembly SIMD
+      this.pPcm = this.M._malloc(320);
       this.loaded = true; this.loadMs = Math.round(performance.now() - t0);
       return true;
     })().catch(e => { this.error = e.message; this.loading = null; throw e; });
     return this.loading;
   }
 
-  /* ---------- RADE mode on / off ---------- */
+  openRx() {
+    const M = this.M; if (!M) return; if (M._rx_open(this.v) !== 0) throw new Error('the FreeDV decoder did not start');
+    if (this.pIn) { M._free(this.pIn); M._free(this.pOut); } this.pIn = M._malloc(M._rx_nin_max() * 4); this.pOut = M._malloc(M._rx_pcm_max() * 4); this.texts = M._rx_text_n();
+    const rx = this.rx; rx.fl = 0; rx.sync = 0; rx.off = 0; rx.call = '';
+  }
+  openTx() {
+    const M = this.M; if (M._tx_open(this.v, this.cfg.bpf ? 1 : 0) !== 0) throw new Error('the FreeDV encoder did not start');
+    const call = this.cfg.call ? String((this.app.settings.get('operator') || {}).call || '').toUpperCase().replace(/[^A-Z0-9/]/g, '').slice(0, 32) : '', p = M._malloc(40);
+    for (let i = 0; i <= call.length; i++) M.HEAPU8[p + i] = call.charCodeAt(i) || 0; M._tx_call(p); M._free(p);
+  }
+  /* ---------- FREEDV mode on / off ---------- */
   async enter() {
     const A = this.app;
     try { await this.load(); }
-    catch (e) { A.toast('RADE could not start: ' + e.message, 'danger', 9000); return false; }
-    this.active = true; this.rx.sync = 0; this.decoderReset();
+    catch (e) { A.toast('FreeDV could not start: ' + e.message, 'danger', 9000); return false; }
+    this.active = true; this.decoderReset(); this.scope();
     await this.startReceive();
-    this.applySideband(true);
+    this.applySideband(true); A.cito.lend();   // a QMX must take its speech from USB
     this.dispatchEvent(new CustomEvent('change'));
     return true;
   }
   async exit() {
     if (this.tx.on) await this.endOver(true);
-    this.active = false; this.rx.sync = 0;
+    this.active = false; this.rx.sync = 0; this.scope(); this.app.cito.giveBack();
     this.stopReceive();
     this.app.audio.setRadeMute(false);
     await this.unload();
@@ -213,20 +228,19 @@ export class RadeV1 extends EventTarget {
     await this.closeCapture();
     for (const k of ['outCtx', 'spkCtx']) if (this[k]) { try { await this[k].close(); } catch (e) { } this[k] = null; }
     this.outNode = this.outAn = this.outId = this.spkNode = null; this.lastGain = null; this.drainResolve = null;
-    this.D = this.M = this.E = null; this.loaded = false; this.loading = null;
-    for (const s of this.scripts || []) s.remove(); this.scripts = [];
-    window.createRadeTx = window.createRadeRx = undefined;   // declared with var by the engine code, so they can be emptied but not deleted
+    this.M = this.pIn = this.pOut = this.pPcm = null; this.loaded = false; this.loading = null;
+    window.createRade2 = undefined;   // declared with var by the engine code, so they can be emptied but not deleted
     this.rx.fifo = new Float32Array(8192); this.rx.fl = 0;
   }
   /** FreeDV's sideband for the frequency the radio is on (not while transmitting). */
   applySideband(force) {
     const r = this.app.radio; if (!this.active || this.tx.on) return;
-    const want = radeSideband(r.freq);
+    const want = radeSideband(r.freq, this.v);
     if (r.state.mode !== want && (force || performance.now() - (this.sbT || 0) > 1500)) { this.sbT = performance.now(); r.setMode(want); this.app.audio.applyFilters(); }
   }
 
   /* ---------- receive ---------- */
-  decoderReset() { if (!this.D) return; this.D.R._rr_init(); this.rx.fl = 0; this.rx.sync = 0; }
+  decoderReset() { this.openRx(); }
   async startReceive() {
     const a = this.app.audio; await a.start();
     if (!this.tap) {
@@ -262,30 +276,33 @@ export class RadeV1 extends EventTarget {
     if (this.spkNode && g !== this.lastGain) { this.lastGain = g; this.spkNode.port.postMessage({ cmd: 'gain', g }); }
   }
   onRigAudio(blk) {
-    const rx = this.rx, D = this.D;
-    if (!this.active || !D || rx.paused || this.tx.on) return;
+    const rx = this.rx, M = this.M;
+    if (!this.active || !M || rx.paused || this.tx.on) return;
     if (rx.fl + blk.length > rx.fifo.length) { const f = new Float32Array(2 * (rx.fl + blk.length)); f.set(rx.fifo.subarray(0, rx.fl)); rx.fifo = f; }
     rx.fifo.set(blk, rx.fl); rx.fl += blk.length;
     let nin;
-    while (rx.fl >= (nin = D.R._rr_nin())) {
-      D.R.HEAPF32.set(rx.fifo.subarray(0, nin), D.pIn >> 2);
-      const n = D.R._rr_process(D.pIn, D.pPcm);
+    while (rx.fl >= (nin = M._rx_nin())) {
+      M.HEAPF32.set(rx.fifo.subarray(0, nin), this.pIn >> 2);
+      const n = M._rx_process(this.pIn, this.pOut);
       rx.fifo.copyWithin(0, nin, rx.fl); rx.fl -= nin;
-      const sync = D.R._rr_sync();
-      if (D.R._rr_eoo()) rx.eooT = performance.now();
-      if (sync && !rx.sync) rx.syncT = performance.now();
-      rx.sync = sync;
-      if (sync) { rx.snr = D.R._rr_snr(); rx.foff = D.R._rr_foff(); }
-      if (n) { const pcm = D.R.HEAPF32.slice(D.pPcm >> 2, (D.pPcm >> 2) + n); this.spkNode && this.spkNode.port.postMessage({ cmd: 'push', buf: pcm }, [pcm.buffer]); this.pcmOut = (this.pcmOut || 0) + n; }
+      const sync = M._rx_sync();
+      if (M._rx_eoo()) rx.eooT = performance.now();
+      if (sync && !rx.sync) { rx.syncT = performance.now(); rx.call = ''; }
+      rx.sync = sync; rx.off = sync ? 0 : M._rx_mistune();
+      if (sync) { rx.snr = M._rx_snr(); rx.foff = M._rx_foff(); }
+      if (M._rx_text_n() !== this.texts) { this.texts = M._rx_text_n(); let s = ''; for (let q = M._rx_text(); M.HEAPU8[q]; q++) s += String.fromCharCode(M.HEAPU8[q]); rx.callT = performance.now(); if (s !== rx.call) { rx.call = s; this.dispatchEvent(new CustomEvent('call', { detail: s })); } }
+      if (n) { const pcm = M.HEAPF32.slice(this.pOut >> 2, (this.pOut >> 2) + n); this.spkNode && this.spkNode.port.postMessage({ cmd: 'push', buf: pcm }, [pcm.buffer]); this.pcmOut = (this.pcmOut || 0) + n; }
     }
     // the band audio is heard only while nothing is decoded (if wanted)
     this.app.audio.setRadeMute(!!rx.sync || !this.cfg.hearBand || !!this.spkPlaying);
   }
   get statusText() {
     if (!this.active) return '';
-    if (this.tx.on) return this.tx.ending ? 'RADE  END OF OVER…' : 'RADE  TRANSMITTING';
-    if (performance.now() - this.rx.eooT < 2500) return 'RADE  END OF OVER';
-    return this.rx.sync ? `RADE  SYNC  ${Math.round(this.rx.snr)} dB` : 'RADE  searching…';
+    const N = this.name, rx = this.rx, now = performance.now();
+    if (this.tx.on) return this.tx.ending ? N + '  END OF OVER…' : N + '  TRANSMITTING';
+    if (rx.sync) return `${N}  SYNC  ${Math.round(rx.snr)} dB${rx.call ? '  ' + rx.call : ''}`;
+    if (now - rx.eooT < 2500) return N + '  END OF OVER' + (rx.call ? '  ' + rx.call : '');
+    return rx.off ? `${N}  TUNE ${(rx.off > 0) === (this.app.radio.state.mode !== 'LSB') ? 'UP' : 'DOWN'} ABOUT 60 Hz` : N + '  searching…';
   }
 
   /* ---------- transmit ---------- */
@@ -318,7 +335,6 @@ export class RadeV1 extends EventTarget {
       this.outNode = new AudioWorkletNode(this.outCtx, 'rade-player', { numberOfInputs: 0, outputChannelCount: [2] });
       this.outAn = this.outCtx.createAnalyser(); this.outAn.fftSize = 512; this.outNode.connect(this.outAn);
       this.outNode.connect(this.outCtx.destination);
-      this.outNode.port.postMessage({ cmd: 'pre', n: PREBUFFER_FRAMES * this.E.NOUT });
       this.outNode.port.onmessage = e => { const m = e.data; if (m.drained) { if (this.drainResolve) { const r = this.drainResolve; this.drainResolve = null; r(); } return; } this.txAvail = m.avail; this.txUnder = m.under; };
     }
     if (this.outId !== out) { if (this.outCtx.setSinkId) await this.outCtx.setSinkId(out); this.outId = out; }
@@ -329,16 +345,16 @@ export class RadeV1 extends EventTarget {
     if (this.capCtx) try { await this.capCtx.close(); } catch (e) { }
     this.micStream = this.capCtx = this.capNode = null; this.capMic = null;
   }
-  /** PTT pressed in RADE mode: open the audio, key through the transmit protection, start the over. */
+  /** PTT pressed in FREEDV mode: open the audio, key through the transmit protection, start the over. */
   async startOver() {
     const A = this.app;
     if (this.tx.on || !this.active) return false;
     try { await this.ensureTxAudio(); }
-    catch (e) { A.toast('RADE transmit: ' + e.message, 'warn', 9000); return false; }
+    catch (e) { A.toast('FreeDV transmit: ' + e.message, 'warn', 9000); return false; }
     this.applySideband(true);
     if (!A.tx.ptt(true)) return false;                       // not armed, outside the band plan, no CAT… – the protection explains
-    this.M._rw_init(this.cfg.bpf ? 1 : 0); this.tx.filled = 0; this.tx.frames = 0;
-    this.outNode.port.postMessage({ cmd: 'reset' });
+    this.openTx(); this.tx.frames = 0;
+    this.outNode.port.postMessage({ cmd: 'pre', n: Math.max(1920, PREBUFFER_FRAMES * this.M._tx_n_out()) }); this.outNode.port.postMessage({ cmd: 'reset' });
     this.tx.on = true; this.tx.ending = false; this.rx.paused = true; this.rx.sync = 0;
     if (this.spkNode) this.spkNode.port.postMessage({ cmd: 'reset' });
     this.dispatchEvent(new CustomEvent('change'));
@@ -348,28 +364,22 @@ export class RadeV1 extends EventTarget {
     let pk = 0; for (let k = 0; k < pcm.length; k++) { const a = Math.abs(pcm[k]); if (a > pk) pk = a; }
     this.micPeak = pk / 32768;
     if (!this.tx.on || this.tx.ending || !this.M) return;
-    const M = this.M, E = this.E;
-    M.HEAP16.set(pcm, E.pPcm >> 1);
-    M._rw_features(E.pPcm, E.pFeat);
-    const f = E.pFeat >> 2;
-    M.HEAPF32.copyWithin((E.pIn >> 2) + this.tx.filled * E.NF, f, f + E.NF);
-    if (++this.tx.filled < E.per) return;
-    this.tx.filled = 0;
-    this.push(this.realPart(M._rw_tx(E.pIn, E.pIq))); this.tx.frames++;
+    const M = this.M, h = M.HEAP16, p = this.pPcm >> 1; for (let k = 0; k < pcm.length; k++) h[p + k] = pcm[k] < -32767 ? -32767 : pcm[k];
+    const n = M._tx_speech(this.pPcm); if (n) { this.push(this.modem(n)); this.tx.frames++; }
   }
-  realPart(n) { const h = this.M.HEAPF32, b = this.E.pIq >> 2, re = new Float32Array(n); for (let k = 0; k < n; k++) re[k] = h[b + 2 * k]; return re; }
+  modem(n) { const p = this.M._tx_out() >> 2; return this.M.HEAPF32.slice(p, p + n); }
   push(re) {
     const g = Math.pow(10, (this.cfg.drive ?? -6) / 20), s = new Float32Array(re.length);
     let pk = 0; for (let k = 0; k < re.length; k++) { s[k] = re[k] * g; const a = Math.abs(s[k]); if (a > pk) pk = a; }
     this.txPeak = pk;
     this.outNode.port.postMessage({ cmd: 'push', buf: s }, [s.buffer]);
   }
-  /** PTT released: send RADE's end-of-over, wait for the audio to finish, then unkey. quick = no end-of-over (mode change). */
+  /** PTT released: send the end-of-over, wait for the audio to finish, then unkey. quick = no end-of-over (mode change). */
   async endOver(quick) {
     if (!this.tx.on || this.tx.ending) return;
     this.tx.ending = true; this.dispatchEvent(new CustomEvent('change'));
     if (!quick && this.M) {
-      this.push(this.realPart(this.M._rw_eoo(this.E.pIq)));
+      this.push(this.modem(this.M._tx_eoo())); this.push(new Float32Array(1200));   // and 150 ms of silence, so that the sound card has played all of it before the radio goes back to receive
       await new Promise(res => { this.drainResolve = res; this.outNode.port.postMessage({ cmd: 'end' }); setTimeout(() => { if (this.drainResolve === res) { this.drainResolve = null; res(); } }, 3000); });
     } else if (this.outNode) this.outNode.port.postMessage({ cmd: 'reset' });
     this.tx.on = false; this.tx.ending = false;

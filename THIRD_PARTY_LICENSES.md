@@ -5,7 +5,7 @@ The HF-9000PH (MIT, see LICENSE) contains these components by others. Their noti
 | Component | Used for | Licence |
 |---|---|---|
 | three.js r160 | the 3D panel | MIT |
-| RADE V1: rade_c, radae, Opus (via rade-tx) | RADE digital voice | BSD |
+| RADE V2 and V1: rade_c, radae, freedv-backend, Opus | FreeDV digital voice | BSD |
 | wl2k-go (ported to JavaScript in World Wide Packet) | Winlink compression, message format, B2F session | MIT |
 | ardopcf (ARDOP modem) | Winlink over ARDOP | MIT |
 | Roboto | panel and display text | SIL Open Font License 1.1 |
@@ -98,9 +98,9 @@ directory of the repository. Each subdirectory there identifies the author of
 that library and the license under which it may be used.
 ```
 
-## RADE V1 engines (rade-tx)
+## FreeDV engine (RADE V2 and V1)
 
-The RADE V1 engines are those of rade-tx (https://github.com/Sparks72/rade-tx), unchanged.
+The engine is built for the browser from the programs below (source/fdv_engine). It is not made by the FreeDV project.
 
 ```
 BSD 2-Clause License
@@ -137,9 +137,10 @@ require these notices to accompany binary redistribution.
 
 | Component | Used for | Licence |
 |---|---|---|
-| [rade_c](https://github.com/freedv/rade_c) — C port of RADE | RADE V1 encoder and decoder, OFDM modulator and receiver, acquisition, end-of-over, filters, network weights | BSD 2-Clause (files carry the notices below) |
+| [rade_c](https://github.com/freedv/rade_c) — C port of RADE, version 2.0.0 | RADE V2 and V1: encoder and decoder, OFDM modulator and receiver, acquisition, end-of-over, filters, network weights | BSD 2-Clause (files carry the notices below) |
 | [radae](https://github.com/drowe67/radae) — the RADE reference implementation | origin of the RADE model and algorithms; `verify/loss_np.py` ports its `loss.py` | BSD 2-Clause |
-| [Opus](https://opus-codec.org/) 1.5 | speech feature extraction (LPCNet features, PitchDNN), the FARGAN vocoder, and the neural-network runtime | BSD 3-Clause, with royalty-free patent licences |
+| [freedv-backend](https://github.com/freedv/freedv-backend) 2.0.0 — `rade_text` | the callsign sent and received with the speech (RADE V2) | BSD 2-Clause, Copyright (c) Mooneer Salem; the conditions are the same as those of rade_c below |
+| [Opus](https://opus-codec.org/) 1.6.1 | speech feature extraction (LPCNet features, PitchDNN), the FARGAN vocoder, and the neural-network runtime | BSD 3-Clause, with royalty-free patent licences |
 
 ---
 
@@ -171,6 +172,10 @@ CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
 OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
+
+`rade_speech.c` and freedv-backend (`rade_text.cpp`, `ldpc_code.h`, `HRA_56_56.h`): the same BSD 2-Clause licence, Copyright (c) 2021-2026, Mooneer Salem.
+
+The network tables are packed for the web page (16-bit numbers, unpacked at the start); nothing else in rade_c is changed.
 
 Individual rade_c source files used here also carry these notices:
 

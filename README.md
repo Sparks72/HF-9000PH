@@ -18,8 +18,8 @@
   also on a PC without a strong graphics card. Only the main dial is still 3D, and it is
   drawn only while it turns.
 - **A main dial that stays under your hand**, however fast you spin it.
-- **All modes at a glance.** The display lists every mode of your radio, plus RTTY and
-  RADE from the PC. One click changes mode; **MODE** opens them as large buttons.
+- **All modes at a glance.** The display lists every mode of your radio, plus RTTY,
+  FreeDV and Cito from the PC. One click changes mode; **MODE** opens them as large buttons.
 - **EXPAND** gives the scope and waterfall the full width of the panel.
 - **Winlink e-mail over the radio's own USB cable (ARDOP)** – no extra modem. Choose a
   gateway, press **Check mail**. *New, and not yet tried on the air.*
@@ -39,10 +39,12 @@
 - **Radio control through the SCS modem** *(new in 4.9)*: the radio is wired to the modem's
   control socket and needs no cable of its own to the PC. *Since 4.10* for normal operation too,
   without Winlink: **CONNECT** → *My radio is wired to an SCS modem (PTC)*.
-- **Cito: messages, pictures and small files in short bursts of sound** *(new in 4.27)*: press **CITO**, next to RADE. See [Cito](#cito) below.
+- **FreeDV V2: digital voice with the stations of FreeDV 3.0** *(new in 4.28)*: press **FREEDV** (the button was called RADE). See [FreeDV](#freedv) below.
+  *Receives FreeDV's own test recording; not yet tried on a real radio or on the air – reports are welcome!*
+- **Cito: messages, pictures and small files in short bursts of sound** *(new in 4.27)*: press **CITO**, next to FREEDV. See [Cito](#cito) below.
   A received text, picture or file is shown as correct only when its checksum is right. *Sent from a QMX+ on a dummy load to a small receiver beside it; not yet
   tried over a distance – reports are welcome!*
-- **The radio's sound card is found again** *(new in 4.27)*: if Windows has given it a new number, RADE, RTTY, Winlink and Cito now find it by its
+- **The radio's sound card is found again** *(new in 4.27)*: if Windows has given it a new number, FreeDV, RTTY, Winlink and Cito now find it by its
   name. Before, they stopped with "the device … is not found". **CONNECT** now has a button **DISCONNECT** (it was called "Release port").
 - **SSB: one window for listening and talking** *(new in 4.25)*: press **SSB**, next to CW. See [SSB](#ssb) below.
   - **Filter width** 1.8 to 3.0 kHz, or your own low and high cut, with steep edges. The WIDTH knob, NAR, IF SHIFT and the shaded
@@ -159,6 +161,26 @@ SSB is the mode buttons **LSB** (160, 80, 40 m) and **USB** (60 m and above 10 M
 
 The QDX cannot transmit speech; it is for digital modes only.
 
+### FreeDV
+
+[![A FreeDV V2 over with the callsign in the display](freedv.jpg)](freedv.jpg)
+
+*An over in V2, with the callsign in the display (simulated radio).*
+
+FreeDV 3.0 (22 December 2026) changed its signal from RADE V1 to **RADE V2**. The two cannot hear each other. The HF-9000PH 4.28 has both; older versions have V1 only.
+
+1. Press **FREEDV**. The program listens and plays the decoded speech on the PC loudspeakers. A QMX / QMX+ is set to take its sound from the PC; it gets its old setting
+   back when you choose another mode.
+2. The band buttons now go to the usual FreeDV frequencies, for example 3.622, 7.174 and 14.236 MHz. V2 is upper sideband on every band.
+3. To talk: **TX ENABLE**, then **PTT**, speak into the PC microphone, **PTT** again.
+
+- V2 must be tuned to within 30 Hz. If a station is a little beside that, the display says **TUNE UP** or **TUNE DOWN**. A click on the middle of a signal on the scope is usually exact.
+- Your callsign goes out with your speech (V2), and the display shows the callsign of the other station. You can switch yours off.
+- **V1** is for stations that still have FreeDV 2.x: SETTINGS → FreeDV. Below 10 MHz (not on 60 m) it is lower sideband, and the dial moves by 3 kHz.
+- Start on a dummy load with low drive. The average power is about half of the peak power all the time you transmit.
+
+Compatible with [FreeDV](https://freedv.org), not made by the FreeDV project. The engine is its free [rade_c](https://github.com/freedv/rade_c) 2.0.0, built for the browser.
+
 ### Cito
 
 [![The Cito window: a picture has arrived](cito.jpg)](cito.jpg)
@@ -201,7 +223,7 @@ frequency digit to tune in that step; **ENT** opens a number pad.
 | **DUAL RX and TUNE** (QMX / QMX+) | **new in 4.7** – tested with a simulated QMX only; **reports welcome** |
 | Receive audio to the PC loudspeakers, scope, waterfall | tested on the air |
 | IC-7300, FT-710, generic Icom / Yaesu / Kenwood | **written from the manuals, never tried on a real radio** |
-| **RADE V1** digital voice (FreeDV's RADE) | **experimental** – decodes in tests; not yet tried on the air |
+| **FreeDV** digital voice, V2 and V1 | **V2 new in 4.28** – reads FreeDV 3.0's own recording and reaches the same figure in FreeDV's quality check; simulated radios only, not yet on the air – **reports welcome** |
 | **Pactor 1–4 and Winlink** through an SCS PTC (host mode) | **experimental** – a user connected to a real Winlink gateway in Pactor (4.9, with the channel set by hand; automatic since 4.10); mail waits for Winlink's registration, see above – **reports welcome** |
 | **Elecraft K3 / K3S** | **works on a user's K3** (frequency and DATA A over RS-232); the rest from the manual, tested with a simulated K3 |
 | Radio control through the SCS modem | **new** – tested with a simulated modem only – **reports welcome** |
@@ -232,8 +254,8 @@ If the radio did something unexpected, say what you pressed just before.
 - Frequency digits in three styles: normal, seven-segment LCD or dot matrix.
 - **QMX I/Q mode**: the QMX sends I/Q and the PC is the receiver, with a ±24 kHz band
   view.
-- **RADE V1** as a mode button: the panel's dial, PTT and transmit protection drive
-  FreeDV's RADE digital voice (experimental).
+- **FREEDV** as a mode button: the panel's dial, PTT and transmit protection drive
+  FreeDV's digital voice, V2 and V1 (experimental).
 - **WINLINK over ARDOP**: the ardopcf modem runs in the page and uses the connected radio's
   USB sound card and CAT. Load the current gateway list from winlink.org (CSV file); a click
   tunes the radio, **Check mail** does the rest. It transmits only in a connection you have
@@ -264,7 +286,7 @@ If the radio did something unexpected, say what you pressed just before.
   (12 kHz below the dial) is hidden, and the tuned frequency can be kept in the centre
   (SETTINGS → Spectrum).
 - The display lists every mode the connected radio has, plus the modes the PC adds
-  (RTTY, RADE, CITO) – the current one lit; one click on a mode changes to it.
+  (RTTY, FREEDV, CITO) – the current one lit; one click on a mode changes to it.
 - Help tips on every knob and button – switch them off with the TIPS button or in SETTINGS → Display.
 - Click a frequency digit to make it the tuning step; click the small VFO to make it the
   main one; the 10 Hz and 1 Hz digits can be dimmed or hidden (SETTINGS → Display).
@@ -284,7 +306,7 @@ version – it reads the version and build time from inside each file, so a rena
 or re-downloaded copy cannot fool it. The black window shows which file it is serving.
 
 **Which version am I running?** The front panel shows the version beside the name; the loading screen shows it
-together with when it was built (for example *VERSION 4.27 BETA*), and so does
+together with when it was built (for example *VERSION 4.28 BETA*), and so does
 the SETTINGS title bar. Every new build gets a new number.
 
 ## ASK AI
@@ -308,7 +330,7 @@ the simulated radios, PTC and Winlink gateway they use.
 
 ## Licence
 
-MIT – see [LICENSE](LICENSE). Components by others (three.js, the RADE engines, the ardopcf modem,
+MIT – see [LICENSE](LICENSE). Components by others (three.js, the FreeDV engine, the ardopcf modem,
 the Winlink engine after wl2k-go, the Roboto, Inter and Fira Sans fonts) are listed with their
 licences in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 

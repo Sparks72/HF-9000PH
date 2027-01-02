@@ -24,7 +24,7 @@ const wake = (el, all) => {   // Chrome only starts editing properly when the bo
   if (all || el.type !== 'text') el.select(); else el.setSelectionRange(el.value.length, el.value.length);
 };
 const sleep = el => { if (el.type === 'button') return; const v = el.value; el.type = 'button'; el.value = v; };   // set again: an emptied box would otherwise show its old text
-const TABS = [['connect', 'Connect radio'], ['sound', 'Sound'], ['radio', 'Radio & operator'], ['cat', 'CAT (advanced)'], ['audio', 'Audio (advanced)'], ['display', 'Display'], ['spectrum', 'Spectrum & waterfall'], ['cwset', 'CW'], ['digital', 'Digital modes'], ['rade', 'RADE V1'], ['rtty', 'RTTY'], ['ptc', 'Winlink · PTC'], ['transmit', 'Transmit protection'], ['keys', 'Keyboard'], ['bandplan', 'Band plan'], ['diag', 'Diagnostics'], ['backup', 'Backup & restore']];
+const TABS = [['connect', 'Connect radio'], ['sound', 'Sound'], ['radio', 'Radio & operator'], ['cat', 'CAT (advanced)'], ['audio', 'Audio (advanced)'], ['display', 'Display'], ['spectrum', 'Spectrum & waterfall'], ['cwset', 'CW'], ['digital', 'Digital modes'], ['rade', 'FreeDV'], ['rtty', 'RTTY'], ['ptc', 'Winlink · PTC'], ['transmit', 'Transmit protection'], ['keys', 'Keyboard'], ['bandplan', 'Band plan'], ['diag', 'Diagnostics'], ['backup', 'Backup & restore']];
 
 import { PactorUI, parseGateways } from './pactor.js';
 import { VERSION } from '../version.js';
@@ -187,15 +187,21 @@ export class Windows {
         <div class="grid2" style="grid-template-columns:200px 1fr">${fld('rm_l', 'Button name', c.macros[0].label)}${fld('rm_t', 'Text it sends', c.macros[0].text)}</div>
         <div class="row"><button class="big go" id="rm_save">Save this macro</button><button class="big" id="rm_def">Back to the standard macros</button></div>`; },
       rade: () => { const R = A.rade, rc = R.cfg;
-        return `<p class="note">RADE V1 is FreeDV's digital voice. Press <b>START RADE V1</b> below, or <b>RADE</b> among the mode buttons: the HF-9000PH sets FreeDV's sideband (LSB below 10 MHz except 60 m, USB above), listens, and plays decoded speech on your PC loudspeakers. <b>PTT</b> sends a RADE over through the normal transmit protection (TX ENABLE first); PTT again ends it with RADE's end-of-over. In RADE mode the band buttons go to the usual FreeDV frequencies. The engines are G4ADF's rade-tx (FreeDV's rade_c, Opus and FARGAN as WebAssembly).</p>
-        <h3>Status</h3><div class="row"><button class="big huge ${R.active ? '' : 'go'}" id="rd_go">${R.active ? 'LEAVE RADE' : 'START RADE V1'}</button><span class="stat" id="rd_stat">${R.loaded ? 'Engines running (started in ' + R.loadMs + ' ms)' : R.error ? 'Failed: ' + esc(R.error) : 'Not running. The engines load when RADE starts and are unloaded again when you leave it.'}</span></div>
-        <h3>Receive</h3><div class="row">${chk('rd_hear', 'Hear the band when no RADE is decoded', rc.hearBand)}</div>
+        const cs = (s.get('operator') || {}).call || '', low = R.v === 1;
+        return `<p class="note">FreeDV is digital voice. Press <b>START FREEDV</b> below, or <b>FREEDV</b> among the mode buttons: the HF-9000PH sets the sideband, listens, and plays decoded speech on your PC loudspeakers. <b>PTT</b> starts an over through the normal transmit protection (TX ENABLE first); PTT again ends it. In this mode the band buttons go to the usual FreeDV frequencies.</p>
+        <h3>Version</h3><div class="row"><button class="big huge ${R.v === 2 ? 'go' : ''}" id="rd_v2" aria-pressed="${R.v === 2}">${R.v === 2 ? '✓ ' : ''}V2 · FreeDV 3.0</button><button class="big huge ${low ? 'go' : ''}" id="rd_v1" aria-pressed="${low}">${low ? '✓ ' : ''}V1 · FreeDV 2.x</button></div>
+        <p class="note">The two versions cannot hear each other. <b>V2</b> is what FreeDV has used since December 2026: upper sideband on every band, and only half as wide. <b>V1</b> is for stations that still have FreeDV 2.x: lower sideband below 10 MHz, except on 60 m. When you change the version on one of these bands, the dial moves by 3 kHz, so that the signal stays at the same place.</p>
+        <h3>Status</h3><div class="row"><button class="big huge ${R.active ? '' : 'go'}" id="rd_go">${R.active ? 'LEAVE FREEDV' : 'START FREEDV'}</button><span class="stat" id="rd_stat">${R.loaded ? 'Running (started in ' + R.loadMs + ' ms)' : R.error ? 'Failed: ' + esc(R.error) : 'Not running. It loads when you start it and is unloaded again when you leave it.'}</span></div>
+        <h3>Receive</h3><div class="row">${chk('rd_hear', 'Hear the band when nothing is decoded', rc.hearBand)}</div>
         <div class="row">${rng('rd_boost', 'Speech boost', 0, 12, 1, rc.boost, ' dB')}</div>
+        <p class="note">V2 must be tuned to within 30 Hz. If a station is a little beside that, the display says <b>TUNE UP</b> or <b>TUNE DOWN</b>. A click on the middle of a signal on the band scope is usually exact.</p>
         <h3>Transmit</h3>${R.active ? `<div class="row rd-txrow"><button class="big huge" id="rd_txen"></button><button class="big huge" id="rd_ptt"></button><span class="stat" id="rd_txstat"></span></div>` : ''}
         <div class="row">${rng('rd_drive', 'Drive to the radio', -24, 0, 1, rc.drive, ' dB')}</div>
-        <div class="row">${chk('rd_bpf', 'Transmit bandpass filter (rade_c\'s V1 filter; trims the skirts)', rc.bpf)}</div>
-        <p class="note">Start with the drive low and raise it while watching the radio's power, as for FreeDV. RADE is close to a steady carrier: mind the PA's duty cycle. Microphone and the radio's USB audio output are under <b>Audio (advanced)</b>; if they are left on automatic, the first microphone that is not a radio and the output named like the radio are used.</p>
-        <div class="row"><button class="big" id="rd_lic">Licences (RADE, rade_c, Opus)</button></div><pre id="rd_lictext" class="lic" hidden></pre>`; },
+        <div class="row">${chk('rd_call', 'Send my callsign with the speech (V2)' + (cs ? ': ' + esc(cs) : ' – enter it under Radio & operator first'), rc.call)}</div>
+        <div class="row">${chk('rd_bpf', 'Transmit filter (keeps the signal narrow)', rc.bpf)}</div>
+        <p class="note">Start with the drive low and raise it while watching the radio's power. The ALC should hardly move. The average power is about half of the peak power all the time you transmit: mind the PA. Microphone and the radio's USB audio output are under <b>Audio (advanced)</b>; if they are left on automatic, the first microphone that is not a radio and the output named like the radio are used.</p>
+        <p class="note">Compatible with FreeDV (freedv.org), not made by the FreeDV project. The signal is its RADE, built from its free rade_c 2.0.0.</p>
+        <div class="row"><button class="big" id="rd_lic">Licences (RADE, Opus)</button></div><pre id="rd_lictext" class="lic" hidden></pre>`; },
       digital: () => `<p class="note">Presets for FT8, FT4, WSPR, JS8, RTTY and PSK31 are in the <b>DIGI</b> window. This application does not encode or decode those modes – use WSJT-X, JTDX, JS8Call or fldigi alongside it.</p>
         <div class="grid2">${fld('g_off', 'Click-to-tune audio offset for USB-D / DATA (Hz)', s.get('digiOffset') ?? 1500, 'number')}</div>
         <h3>Working with other software</h3><p class="note">A serial port can only be opened by one program at a time. Either release the CAT port here and let WSJT-X control the radio, or let this console keep CAT and set WSJT-X's rig to "None" with VOX or its own PTT method. The radio's USB audio can be shared between programs.</p>
@@ -311,10 +317,12 @@ export class Windows {
     if (t === 'rade') {
       const put = p => { s.set('rade', Object.assign({}, A.rade.cfg, p)); A.rade.lastGain = null; };
       this.on('rd_hear', 'change', () => put({ hearBand: c('rd_hear') }));
+      for (const n of [2, 1]) this.on('rd_v' + n, 'click', async () => { if (A.rade.tx.on) return A.toast('End the over first', 'warn'); A.sfx.play('button'); await A.rade.setVersion(n); this.tab('rade'); });
+      this.on('rd_call', 'change', () => put({ call: c('rd_call') }));
       this.on('rd_bpf', 'change', () => put({ bpf: c('rd_bpf') }));
       this.on('rd_go', 'click', async () => {   // the same as the RADE mode button; leaving keeps the radio on FreeDV's sideband
         const b = this.$('rd_go'); b.disabled = true;
-        if (A.rade.active) { await A.rade.exit(); A.audio.applyFilters(); A.toast('RADE off – the radio stays in ' + A.radio.state.mode + '. Choose another mode with the mode buttons.', 'info', 3500); }
+        if (A.rade.active) { await A.rade.exit(); A.audio.applyFilters(); A.toast('FreeDV off – the radio stays in ' + A.radio.state.mode + '. Choose another mode with the mode buttons.', 'info', 3500); }
         else { A.sfx.play('button'); b.textContent = 'STARTING…'; await A.radeMode(); }
         if (this.curTab === 'rade' && this.isOpen('settings')) this.tab('rade');
       });
@@ -327,7 +335,7 @@ export class Windows {
           te.textContent = armed ? 'TX ENABLED ✓' : 'TX ENABLE'; te.className = 'big huge' + (armed ? '' : ' go'); te.disabled = !A.radio.connected;
           pt.textContent = on ? (R.tx.ending ? 'ENDING…' : '■ END OVER') : '● TRANSMIT'; pt.className = 'big huge ' + (on ? 'danger' : 'go'); pt.disabled = !armed || R.tx.ending;
           st.textContent = !A.radio.connected ? 'Connect the radio first (CONNECT).' : !armed ? 'Press TX ENABLE first: transmitting is blocked until you allow it.'
-            : on ? 'Transmitting RADE – speak into the PC microphone. Press END OVER to go back to receive.' : 'Ready: TRANSMIT starts an over with the PC microphone; press it again (END OVER) to receive. Pressing TX ENABLED blocks transmitting again.';
+            : on ? 'Transmitting FreeDV – speak into the PC microphone. Press END OVER to go back to receive.' : 'Ready: TRANSMIT starts an over with the PC microphone; press it again (END OVER) to receive. Pressing TX ENABLED blocks transmitting again.';
         };
         R.addEventListener('change', upd); clearInterval(this._rdT); this._rdT = setInterval(upd, 400); upd();
         this.on('rd_txen', 'click', () => { A.press('txen'); setTimeout(upd, 100); });
@@ -624,7 +632,7 @@ export class Windows {
     add('CAT queue', r.queue ? 'sent ' + r.queue.sent + ', missed replies ' + r.queue.misses : '');
     L.push('', '--- Sound');
     add('Audio', au.ctx ? au.ctx.state + ', ' + au.ctx.sampleRate + ' Hz' : 'not started'); add('Source', au.source); add('I/Q mode', !!A.settings.get('iq'));
-    add('RADE', A.rade ? (A.rade.active ? 'on' : 'off') + (A.rade.loaded ? ', engines loaded' : '') + (A.rade.error ? ', error: ' + A.rade.error : '') : '—');
+    add('FreeDV', A.rade ? 'V' + A.rade.v + ', ' + (A.rade.active ? 'on' : 'off') + (A.rade.loaded ? ', engines loaded' : '') + (A.rade.error ? ', error: ' + A.rade.error : '') : '—');
     add('ARDOP', this.pactor && this.pactor.ar ? this.pactor.ar.status + ' · link ' + this.pactor.ar.link.state : 'off');
     add('PTC', this.pactor && this.pactor.active ? 'connected · ' + this.pactor.st.status : 'not connected');
     L.push('', '--- Recent errors (newest last)');

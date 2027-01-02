@@ -35,7 +35,7 @@ const MODE_HELP = {
   DATA: 'The radio\'s data mode for sound-card modes.', 'USB-D': 'Upper sideband for data: FT8, WSPR, Winlink and other sound-card modes.',
   'LSB-D': 'Lower sideband for data.', RTTY: 'RTTY station in the PC: opens the RTTY window – decoders, macros and AFSK transmit through the radio\'s USB sound card (the radio goes to USB-D / DATA). Choose another mode to leave it.',
   CITO: 'Messages, pictures and files in short bursts of sound, in their own window. Click the middle of a signal on the band scope. Sending needs TX ENABLE. Choose another mode to leave it.',
-  RADE: 'FreeDV RADE V1 digital voice, decoded and sent by this computer through the radio\'s sound card.',
+  RADE: 'FreeDV digital voice (RADE V2, as in FreeDV 3.0), decoded and sent by this computer through the radio\'s sound card. Version and drive: SETTINGS, FreeDV.',
 };
 
 const onOff = b => b ? 'ON' : 'OFF';
@@ -91,7 +91,7 @@ export function tipFor(A, ctl, extra = {}) {
 
 const LED_TIPS = {
   cat: A => ({ title: 'CAT LAMP  ·  ' + (A.radio.connected ? (A.radio.status === 'CONNECTED' ? 'CONNECTED' : 'NOT ANSWERING') : 'OFF'), help: 'Green: the radio is connected and answering. Amber: connected but the radio is not answering. Dark: no radio.' }),
-  rxaudio: A => ({ title: 'RX AUDIO LAMP  ·  ' + onOff(A.audio.source !== 'none'), help: 'Lit when the radio\'s sound comes into the PC – needed for the band scope, the PC filters and RADE.' }),
+  rxaudio: A => ({ title: 'RX AUDIO LAMP  ·  ' + onOff(A.audio.source !== 'none'), help: 'Lit when the radio\'s sound comes into the PC – needed for the band scope, the PC filters and FreeDV.' }),
   armed: A => ({ title: 'TX EN LAMP  ·  ' + onOff(A.tx.armed), help: 'Lit when transmitting is allowed (TX ENABLE).' }),
   rx: () => ({ title: 'RX LAMP', help: 'Lit while receiving.' }),
   tx: () => ({ title: 'TX LAMP', help: 'Lit while transmitting.' }),
@@ -159,7 +159,7 @@ function buttonTip(A, id) {
     case 'power': return { title: 'POWER  ·  ' + onOff(A.powered), help: 'Switches this console on or off. The radio itself stays on.' };
     case 'ptt': {
       const hold = (s.get('pttMode') || 'toggle') === 'hold', ph = A.tx.phase;
-      if (A.rade.active) return { title: 'PTT  ·  RADE ' + (A.rade.tx.on ? 'TRANSMITTING' : 'RECEIVING'), help: (hold ? 'Hold down to send a RADE over; let go to receive.' : 'Click to start a RADE over, click again to end it.') + (A.tx.armed ? '' : ' Press TX ENABLE first.') };
+      if (A.rade.active) return { title: 'PTT  ·  FREEDV ' + (A.rade.tx.on ? 'TRANSMITTING' : 'RECEIVING'), help: (hold ? 'Hold down to send a FreeDV over; let go to receive.' : 'Click to start a FreeDV over, click again to end it.') + (A.tx.armed ? '' : ' Press TX ENABLE first.') };
       return { title: 'PTT  ·  ' + (ph === 'rx' ? 'RECEIVE' : 'TRANSMIT'), help: (hold ? 'Hold down to transmit; let go to receive.' : 'Click to transmit, click again to receive.') + (A.tx.armed ? '' : ' Press TX ENABLE first.') + (s.get('spaceIsPtt') ? ' The space bar works too.' : '') };
     }
   }

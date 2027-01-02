@@ -20,17 +20,23 @@ export class CitoLink extends EventTarget {
   /** the radio: upper sideband; a QMX must also take its speech from USB and not from its microphone */
   async setup() {
     const A = this.app, r = A.radio, m = /^q/.test(r.profileId) ? 'USB' : ['USB-D', 'DATA', 'USB'].find(x => r.modeOk(x)), want = m === 'USB' && !r.modeOk('USB') ? 'USB-D' : m; if (want && r.state.mode !== want) r.setMode(want);
+    return this.lend();
+  }
+  /** a QMX takes the sound of SSB from the PC (SS0) as long as CITO or FREEDV is on */
+  async lend() {
+    const r = this.app.radio, on = () => this.active || this.app.rade.active;
     if (!this.qmx || !r.connected || !r.driver.askSource) return; r.state.ssbSource = null; await sleep(350);   // after the change of mode
-    for (let i = 0; i < 3 && r.state.ssbSource == null && r.connected && this.active; i++) { r.send(r.driver.askSource()); await sleep(400); }
-    const s = r.state.ssbSource; if (s == null || !this.active) return; if (s !== 0) { if (this.ssBack == null) this.ssBack = s; r.leaveWith = 'SS' + this.ssBack + ';'; r.send(r.driver.setSource(0)); r.state.ssbSource = 0; r.logLine('info', null, 'CITO: the SSB sound now comes from the PC (it was SS' + s + ')'); }
+    for (let i = 0; i < 3 && r.state.ssbSource == null && r.connected && on(); i++) { r.send(r.driver.askSource()); await sleep(400); }
+    const s = r.state.ssbSource; if (s == null || !on()) return; if (s !== 0) { if (this.ssBack == null) this.ssBack = s; r.leaveWith = 'SS' + this.ssBack + ';'; r.send(r.driver.setSource(0)); r.state.ssbSource = 0; r.logLine('info', null, 'The SSB sound now comes from the PC (it was SS' + s + ')'); }
   }
   /** the page is loaded, or CITO was chosen again */
   async begin() { const A = this.app; if (!this.page || !this.active) return; this.page.myCall((A.settings.get('operator') || {}).call); await this.page.start(); this.page.armed(A.tx.armed); this.page.show(); }
   async exit() {
     if (!this.active) return; if (this.page) this.page.rest(); this.active = this.app.spectrum.cito = false; if (this.page) this.page.armed(false);
     if (this.hum) { try { this.hum.stop(); } catch (e) { } this.hum = null; } if (this.out && this.out.state === 'running') this.out.suspend().catch(() => { });
-    const r = this.app.radio; if (this.ssBack != null && r.connected) { r.send(r.driver.setSource(this.ssBack)); r.logLine('info', null, 'CITO off: SSB sound source back to SS' + this.ssBack); } this.ssBack = r.leaveWith = null; this.app.audio.applyFilters(); this.app.updateIq();
+    this.giveBack(); this.app.audio.applyFilters(); this.app.updateIq();
   }
+  giveBack() { const r = this.app.radio; if (this.ssBack != null && r.connected) { r.send(r.driver.setSource(this.ssBack)); r.logLine('info', null, 'SSB sound source back to SS' + this.ssBack); } this.ssBack = r.leaveWith = null; }
   /** STOP button: also ends a Cito that is waiting for an answer */
   stop() { return !!(this.page && this.page.halt('Stopped')); }
 

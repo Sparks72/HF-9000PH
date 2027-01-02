@@ -306,7 +306,7 @@ export class VoiceControl {
       case 'tune': { if (locked()) return 'The dial is locked'; this.remember(); const step = A.settings.get('step'), d = c.hz != null ? c.hz : c.steps * step; r.setFreq(Math.round((r.freq + d) / 10) * 10); return c.hz != null ? (d > 0 ? 'Up ' : 'Down ') + (Math.abs(d) >= 1000 ? Math.abs(d) / 1000 + ' k' : Math.abs(d)) : (d > 0 ? 'Up' : 'Down'); }
       case 'step': A.settings.set('step', c.hz); return 'Step ' + (c.hz >= 1000 ? c.hz / 1000 + ' k' : c.hz + ' hertz');
       case 'mode': {
-        if (c.mode === 'RADE') { if (A.rade && A.rade.active) return 'RADE is on'; A.press('mode:RADE'); return 'Starting RADE'; }
+        if (c.mode === 'RADE') { if (A.rade && A.rade.active) return 'Free D V is on'; A.press('mode:RADE'); return 'Starting Free D V'; }
         let m = c.mode; if (m === 'USB-D' && !r.modeOk(m)) m = r.modeOk('DATA') ? 'DATA' : 'USB'; if (m === 'RTTY') { A.press('mode:RTTY'); return 'R T T Y'; }
         if (!r.modeOk(m)) return modeSay(m) + ' is not on this radio';
         this.remember(); A.press('mode:' + m); return modeSay(m);

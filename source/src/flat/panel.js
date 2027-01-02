@@ -67,7 +67,7 @@ export class FrontPanel {
     for (const [id, l] of [['modes', 'MODE'], ['scope', 'SCOPE'], ['ssb', 'SSB'], ['cw', 'CW'], ['digi', 'DIGI'], ['pactor', 'WINLINK'], ['mrcl', 'MEM'], ['log', 'LOG'], ['diag', 'CAT']]) B('soft', id, l);
     for (const b of ['160', '80', '60', '40', '30', '20', '17', '15', '12', '10', '6']) B('bands', 'band:' + b, b + 'm'); B('bands', 'gen', 'GEN');
     B('vkeys', 'talk', 'TALK', 'gold'); for (const [id, l] of [['vfoAB', 'A / B'], ['aeqb', 'A = B'], ['swap', 'A ↔ B'], ['lock', 'LOCK'], ['step', 'STEP'], ['keypad', 'FREQ']]) B('vkeys', id, l);
-    for (const m of ['LSB', 'USB', 'CW', 'CW-R', 'DATA', 'RTTY', 'RADE', 'CITO']) B('tkeys', 'mode:' + m, m);
+    for (const m of ['LSB', 'USB', 'CW', 'CW-R', 'DATA', 'RTTY', 'RADE', 'CITO']) B('tkeys', 'mode:' + m, m === 'RADE' ? 'FREEDV' : m);
     for (const [id, label] of KNOBS) {
       const box = el(`<div><small>${label}</small><div class="dial"><i></i></div><output></output></div>`); $('controls').append(box);
       const d = box.children[1]; d.dataset.knob = id; this.knobs[id] = { el: d, hand: d.firstChild, out: box.lastChild, target: 0, angle: 0, box };
@@ -246,7 +246,7 @@ export class FrontPanel {
     this.xr = end;
   }
   modeWindow(A) {
-    const w = A.win.frame('modes', 'MODE', `<div class="bigmodes">${MODES_BIG.map((row, i) => `<h3>${i ? 'Data and digital voice' : 'Voice and Morse'}</h3><div>${row.map(m => { const s = A.buttonState('mode:' + m); return `<button data-m="${m}" class="${s.on ? 'on' : ''}" ${s.enabled ? '' : 'disabled'}>${m}</button>`; }).join('')}</div>`).join('')}</div>`);
+    const w = A.win.frame('modes', 'MODE', `<div class="bigmodes">${MODES_BIG.map((row, i) => `<h3>${i ? 'Data and digital voice' : 'Voice and Morse'}</h3><div>${row.map(m => { const s = A.buttonState('mode:' + m); return `<button data-m="${m}" class="${s.on ? 'on' : ''}" ${s.enabled ? '' : 'disabled'}>${m === 'RADE' ? 'FREEDV' : m}</button>`; }).join('')}</div>`).join('')}</div>`);
     w.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { A.win.close('modes'); A.press('mode:' + b.dataset.m); });
   }
 
@@ -285,7 +285,7 @@ export class FrontPanel {
     this.put('state', state); const sc = tx ? 'tx' : ph !== 'rx' ? 'pending' : r.connected && r.status === 'CONNECTED' ? 'rx' : r.connected ? 'pending' : 'offl'; if (sc !== this._sc) { this._sc = sc; this.$('state').className = sc; }
     this.put('model', r.profile.name + (st.identity ? '  ' + st.identity : '')); const d = new Date();
     this.put('utc', (s.get('operator').call || '') + '   ' + d.toISOString().slice(11, 19) + ' Z  /  ' + d.toTimeString().slice(0, 5) + ' LT');
-    this.put('mainmode', st.vfo + ' • ' + (rade ? 'RADE ' : '') + (rtty ? 'RTTY' : cito ? 'CITO' : st.mode + (st.filter ? ' ' + st.filter : ''))); this.put('other', (b ? 'A ' : 'B ') + fmt(o));
+    this.put('mainmode', st.vfo + ' • ' + (rade ? A.rade.name + ' ' : '') + (rtty ? 'RTTY' : cito ? 'CITO' : st.mode + (st.filter && !rade ? ' ' + st.filter : ''))); this.put('other', (b ? 'A ' : 'B ') + fmt(o));
     const band = bandOf(f); this.put('band', (band ? band.label : 'GEN') + (st.split ? '  SPLIT' : '') + (st.lock || A.local.lock ? '  LOCK' : ''));
     this.put('filter', /^(LSB|USB)$/.test(st.mode) ? (s.get('ssb').on ? 'SSB FILTER ' + (s.get('ssb').hi - s.get('ssb').lo) + ' Hz' : 'WIDE') : au.bp ? 'NAR ' + Math.round(au.bpWidth) + ' Hz' : 'WIDE');
     const sub = A.subInfo();
@@ -316,7 +316,7 @@ export class FrontPanel {
   }
   modeList(A, cur) {
     const r = A.radio, caps = r.profile.caps.modes || [], key = r.profileId + cur; if (key === this._ml) return; this._ml = key;
-    const item = m => `<span data-mode="${m}" class="${m === cur ? 'on' : ''}">${m}</span>`;
+    const item = m => `<span data-mode="${m}" class="${m === cur ? 'on' : ''}">${m === 'RADE' ? 'FREEDV' : m}</span>`;
     this.$('modes').innerHTML = caps.filter(m => m !== 'RTTY').map(item).join('') + '<i>PC MODES</i>' + ['RTTY', 'RADE', 'CITO'].map(item).join('');
   }
 }

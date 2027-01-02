@@ -21,7 +21,7 @@ const CHOOSE = `You are the voice control of an amateur radio program. The opera
 "say": empty if the phrases say it all. If he asks something about the radio, answer from the STATE in one short sentence, or say in one short sentence what cannot be done. It is read aloud.
 What he said comes from speech recognition and often has wrong words that only sound alike (for example "be a photo bee" for "VFO B", "forty meet us" for "40 metres"); think of what an operator would say. If you cannot tell, or it sounds like talk between other people, use {"do": [], "say": ""}.
 You cannot transmit, key the transmitter, tune the antenna or switch VOX. If he asks for that, say: Please say Radio, transmit, or use the button.
-Filters: FT8, data and RADE need "filter wide", voice "filter normal", CW "filter narrow". When you change to another kind of signal and the filter in the STATE does not suit it, add the filter phrase.
+Filters: FT8, data and FreeDV (RADE) need "filter wide", voice "filter normal", CW "filter narrow". When you change to another kind of signal and the filter in the STATE does not suit it, add the filter phrase.
 Usual frequencies in kHz: FT8 1840 3573 7074 10136 14074 18100 21074 24915 28074; CW is in the lower part of each band; lower sideband below 10 MHz and upper sideband above it for voice.
 
 LIST:
@@ -49,7 +49,7 @@ export class AskAI {
   /** VOICE: what was heard, the list of commands and the state of the radio → { do: [phrases of the list], say } */
   async command(heard) {
     const A = this.app, r = A.radio, st = r.state, s = A.settings, pc = v => v == null ? 'unknown' : Math.round(v * 100), on = v => v ? 'on' : 'off', k = id => { const d = A.knobDef(id); return A.knobVals[id] ?? (d && d.get()); }, sub = A.subInfo();
-    const state = [`Radio: ${r.profile.name}, ${r.connected ? 'connected' : 'NOT connected'}`, `VFO ${st.vfo} in use, A ${KHZ(st.freqA)}, B ${KHZ(st.freqB)}, mode ${A.rade && A.rade.active ? 'RADE' : st.mode}, step ${s.get('step')} Hz, dial ${st.lock || A.local.lock ? 'LOCKED' : 'free'}, split ${on(st.split)}, RIT ${on(st.rit)}`,
+    const state = [`Radio: ${r.profile.name}, ${r.connected ? 'connected' : 'NOT connected'}`, `VFO ${st.vfo} in use, A ${KHZ(st.freqA)}, B ${KHZ(st.freqB)}, mode ${A.rade && A.rade.active ? 'FreeDV (RADE)' : st.mode}, step ${s.get('step')} Hz, dial ${st.lock || A.local.lock ? 'LOCKED' : 'free'}, split ${on(st.split)}, RIT ${on(st.rit)}`,
       `Sound: ${A.audio.source === 'none' ? 'NOT switched on (press LISTEN)' : 'running, from ' + (A.micIn ? 'a microphone, not from the radio' : A.audio.deviceLabel)}, mute ${on(A.local.mute)}, volume ${pc(k('af'))}, squelch ${pc(k('sql'))} (0 is open), RF gain ${pc(k('rf'))}`,
       `Filter ${s.get('audio').bp ? Math.round(s.get('audio').bpWidth) + ' Hz' : 'wide'}, dual receiver ${on(sub && sub.dual)}, scope zoom ${s.get('spectrum').zoom || 1}, key speed ${Math.round(k('cwSpeed') || 0)}, CW pitch ${Math.round(k('cwPitch') || 0)}`,
       st.sDb != null ? `S-meter ${st.sDb <= 0 ? 'S' + Math.max(0, Math.round((st.sDb + 54) / 6)) : 'S9 +' + Math.round(st.sDb) + ' dB'}` : '', `Open window: ${A.win.stack.length ? A.win.stack[A.win.stack.length - 1].dataset.n || 'yes' : 'none'}`].filter(Boolean).join('\n');

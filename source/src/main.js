@@ -4,7 +4,7 @@
    Application controller: wires the managers together and handles every
    interaction with the front panel (mouse, wheel, keyboard, touch).
    ========================================================================== */
-import { RadeV1, RADE_BANDS } from './dsp/rade.js';
+import { Rade, freedvBands, radeSideband } from './dsp/rade.js';
 import * as T from 'three';
 import { SettingsManager } from './settings.js';
 import { RadioManager } from './radio/manager.js';
@@ -68,7 +68,7 @@ class App {
     this.spectrum = new SpectrumAnalyser(this.audio, this.settings); this.spectrum.app = this;
     this.txAudio.rx = this.audio;
     this.rtty = new RttyModem(this);   // RTTY (decoders and AFSK from RTTY Station for QMX), started with the RTTY mode button
-    this.rade = new RadeV1(this);   // RADE V1 (rade-tx engines), started the first time RADE is chosen
+    this.rade = new Rade(this);   // FreeDV (RADE V2 and V1), started the first time FREEDV is chosen
     this.radio.iqWanted = !!this.settings.get('audio').iq;   // put the radio back into I/Q mode when it connects
     // version 1.9: the old I/Q wording invited ticking it for an ordinary QMX, which silences the speakers – reset it once
     if (!this.settings.get('iqReset19')) { this.settings.patch('audio', { iq: false }); this.settings.set('iqReset19', true); }
@@ -227,7 +227,7 @@ class App {
   }
   /** TUNE (QMX): a steady carrier for ten seconds, press again to stop */
   async tunePress() {
-    if (this.rade.active) return this.toast('Leave RADE first: choose another mode, then press TUNE', 'info');
+    if (this.rade.active) return this.toast('Leave FREEDV first: choose another mode, then press TUNE', 'info');
     if (this.rtty.active) return this.toast('RTTY has its own TUNE button, in the RTTY window (press RTTY)', 'info');
     if (this.cito.sending) return this.toast('CITO is sending – press STOP first', 'warn');
     if (this.ardop && this.ardop.link.state !== 'free') return this.toast('Winlink is connected – press STOP first', 'warn');
@@ -469,7 +469,7 @@ class App {
     }
     if (this.panel.special) return this.panel.special(id, this);   // buttons only the flat panel has
   }
-  /** RADE mode: FreeDV's digital voice, decoded and encoded in this computer. */
+  /** FREEDV mode button (inside the program its name is still RADE): FreeDV's digital voice, decoded and encoded in this computer. */
   /** RTTY mode button: the PC's RTTY station (receive and AFSK transmit in USB-D / DATA), in its own window */
   async rttyMode(open) {
     await this.citoOff();
@@ -496,10 +496,10 @@ class App {
   async radeMode() {
     await this.citoOff();
     if (this.rtty.active) { await this.rtty.exit(); this.win.close('rtty'); }
-    if (this.rade.active) { this.toast('RADE is on. Choose another mode to leave it.', 'info'); return; }
-    if (!this.rade.loaded) this.toast('Starting RADE V1…', 'info', 2500);
+    if (this.rade.active) { this.toast(this.rade.name + ' is on. Choose another mode to leave it.', 'info'); return; }
+    if (!this.rade.loaded) this.toast('Starting FreeDV…', 'info', 2500);
     if (await this.rade.enter()) {
-      this.toast('RADE V1: listening' + (this.audio.source === 'none' ? ' – choose the radio\'s sound card under Settings → Sound' : '') + '. PTT transmits a RADE over.', 'info', 5000);
+      this.toast('FreeDV V' + this.rade.v + ': listening' + (this.audio.source === 'none' ? ' – choose the radio\'s sound card under Settings → Sound' : '') + '. PTT starts an over.', 'info', 5000);
       if (this.audio.source === 'none') this.autoAudio();
     }
   }
@@ -525,7 +525,7 @@ class App {
   bandPress(id, cycle = false) {
     if (!id) return; const r = this.radio, b = BANDS.find(x => x.id === id);
     if (!r.bandOk(id)) return this.toast(b.label + ' is not available on this radio (set its bands in Settings → Radio)', 'info');
-    if (this.rade.active && RADE_BANDS[id]) { this.saveBandState(); r.setFreq(RADE_BANDS[id]); this.rade.applySideband(true); this.toast('RADE: ' + (RADE_BANDS[id] / 1e6).toFixed(3) + ' MHz ' + (RADE_BANDS[id] < 10e6 && id !== '60' ? 'LSB' : 'USB') + ' – the usual FreeDV frequency', 'info', 3000); return; }   // RADE: FreeDV's frequency on that band
+    if (this.rade.active && freedvBands(this.rade.v)[id]) { const f = freedvBands(this.rade.v)[id]; this.saveBandState(); r.setFreq(f); this.rade.applySideband(true); this.toast(this.rade.name + ': ' + (f / 1e6).toFixed(3) + ' MHz ' + (radeSideband(f, this.rade.v)) + ' – the usual FreeDV frequency', 'info', 3000); return; }   // FreeDV's frequency on that band
     const rc = this.settings.radio(r.profileId), cur = bandOf(r.freq);
     this.saveBandState();
     const stack = rc.bandMem[id] || (rc.bandMem[id] = { i: 0, regs: [] });

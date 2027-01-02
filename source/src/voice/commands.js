@@ -192,14 +192,14 @@ export function findCommand(text, { armed = false, transmitting = false } = {}) 
   return null;
 }
 
-const MODE_SAY = { USB: 'upper sideband', LSB: 'lower sideband', CW: 'C W', 'CW-R': 'C W reverse', AM: 'A M', FM: 'F M', DATA: 'data', 'USB-D': 'data, upper sideband', 'LSB-D': 'data, lower sideband', RTTY: 'R T T Y', RADE: 'RADE digital voice' };
+const MODE_SAY = { USB: 'upper sideband', LSB: 'lower sideband', CW: 'C W', 'CW-R': 'C W reverse', AM: 'A M', FM: 'F M', DATA: 'data', 'USB-D': 'data, upper sideband', 'LSB-D': 'data, lower sideband', RTTY: 'R T T Y', RADE: 'Free D V digital voice' };
 export const modeSay = m => MODE_SAY[m] || m;
 /** 7074000 → "7.074", 14230850 → "14.23085": read aloud as "seven point zero seven four" */
 export function freqSay(hz) { let s = (hz / 1e6).toFixed(6).replace(/0+$/, ''); const [a, b] = s.split('.'); return a + '.' + (b || '').padEnd(3, '0'); }
 
 /** What the AI may choose from when a sentence is not understood: [phrase with a place for a value, an example that parseCommand must understand]. Nothing here transmits. */
 export const AI_LIST = [
-  ['<band> metres   (160 80 60 40 30 20 17 15 12 10 6)', '40 metres'], ['frequency <kHz>', 'frequency 7074'], ['upper sideband'], ['lower sideband'], ['CW'], ['CW reverse'], ['AM'], ['FM'], ['data   (FT8 and other digital modes, upper sideband)', 'data'], ['RTTY'], ['RADE   (digital voice)', 'RADE'],
+  ['<band> metres   (160 80 60 40 30 20 17 15 12 10 6)', '40 metres'], ['frequency <kHz>', 'frequency 7074'], ['upper sideband'], ['lower sideband'], ['CW'], ['CW reverse'], ['AM'], ['FM'], ['data   (FT8 and other digital modes, upper sideband)', 'data'], ['RTTY'], ['FreeDV   (digital voice)', 'FreeDV'],
   ['up <hertz>', 'up 500'], ['down <hertz>', 'down 1000 hertz'], ['step <hertz>', 'step 100'], ['undo   (back to the last frequency and mode)', 'undo'],
   ['volume <0 to 100>', 'volume 30'], ['volume up'], ['volume down'], ['turn the volume down a bit'], ['turn the volume up a lot'], ['mute'], ['unmute'],
   ['vfo alpha'], ['vfo bravo'], ['other vfo'], ['swap   (exchange VFO A and B)', 'swap'], ['a to b   (copy A to B)', 'a to b'], ['split on'], ['split off'], ['dual receiver on   (hear both VFOs)', 'dual receiver on'], ['dual receiver off'], ['vfo b volume <0 to 100>', 'vfo b volume 50'],
@@ -213,7 +213,7 @@ export const AI_LIST = [
 export const aiMay = c => !!c && ['band', 'freq', 'mode', 'tune', 'step', 'undo', 'volume', 'subVolume', 'mute', 'vfo', 'press', 'switch', 'dual', 'filter', 'agc', 'knob', 'memRecall', 'memStore', 'zoom', 'open', 'close', 'report', 'time', 'ask', 'help', 'voiceOff', 'rxsound', 'speak'].includes(c.type) && !(c.type === 'switch' && ['vox', 'tuner', 'bkin', 'moni'].includes(c.id)) && !(c.type === 'press' && !['swap', 'aeqb'].includes(c.id));
 
 export const HELP_LINES = [
-  'Radio, forty metres', 'Radio, seven oh seven four', 'Radio, upper sideband  ·  C W  ·  data  ·  RADE',
+  'Radio, forty metres', 'Radio, seven oh seven four', 'Radio, upper sideband  ·  C W  ·  data  ·  FreeDV',
   'Radio, up five hundred  ·  down one k', 'Radio, turn down the volume  ·  volume thirty  ·  mute', 'Radio, V F O bravo  ·  V F O alpha', 'Radio, what is that signal?', 'TALK key: the same without "Radio", and the receiver is quiet', 'Radio, open log  ·  zoom in  ·  squelch twenty', 'Radio, noise reduction on  ·  filter narrow',
   'Radio, memory three  ·  store memory', 'Radio, what frequency?  ·  time  ·  radio sound  ·  spoken answers off / on', 'Radio, transmit  ·  receive', 'Radio, undo  ·  stop listening', 'Stop – always, without "Radio"',
 ];
